@@ -32,7 +32,7 @@ inspect의 첫 JSON 줄은 요약이고 이후 줄은 수신 순서의 사건이
 
 native/Menu.swift가 번들의 spka를 호출한다. Rust가 녹화 준비 후 첫 JSON 줄에 회차 ID, 마이크 여부와 범위 종류를 쓴다. 선택한 앱 이름과 창 제목은 보관하지 않는다. 앱은 저장 완료가 도착할 때까지 프로세스를 유지한다. 긴 녹화의 출력과 짧은 제어 명령은 독립적으로 읽는다. 메뉴가 열려 있지 않아도 CLI로 시작한 녹화를 제어할 수 있게 저장 폴더의 변경 때 status를 확인한다. 화면의 경과 시간은 표시에만 쓰고 표시와 중지에는 현재 회차 ID를 붙인다.
 
-native/Selection.swift가 [시스템 선택기](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker)와 녹화 스트림을 한 프로세스에서 연결한다. 선택 범위를 바꾸지 않도록 유형을 하나로 제한한다. 주 화면 영역 지정은 별도의 투명 패널에서 선택한 사각형을 [sourceRect](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/sourcerect)에 전달한다. 선택 취소 시 미디어가 생기지 않은 빈 회차만 정리한다.
+native/Selection.swift가 [시스템 선택기](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker)와 녹화 스트림을 한 프로세스에서 연결한다. 선택 범위를 바꾸지 않도록 유형을 하나로 제한한다. 영역 지정은 각 디스플레이의 투명 패널에서 선택한 사각형을 [sourceRect](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/sourcerect)에 전달한다. 선택 취소 시 미디어가 생기지 않은 빈 회차만 정리한다.
 
 ## 기술 선택
 
@@ -73,6 +73,6 @@ native/Mark.swift에서 같은 말풍선과 파형을 그려 메뉴와 앱 아�
 
 ## 선택과 복구
 
-메뉴의 네 대상은 Target에서 제목과 macOS 선택 모드를 정한다. 모두 spka start --pick을 거친다. 이름이나 좌표를 직접 준 CLI에서만 SCShareableContent를 조회한다. 선택 영역은 디스플레이 선택, 해당 화면에서 사각형 확정, 스트림 설정 순서로 진행한다. 각 축에 대해 Lean에서 생성한 fits를 사용한다. 영역 녹화의 sourceRect가 없거나 범위를 벗어나면 스트림을 만들지 않는다.
+메뉴의 대상과 녹화 중 표시는 Target의 같은 이름을 사용한다. --pick으로 받은 대상의 첫 동작은 proofs/Route.lean이 정하고 native/Route.swift를 생성한다. 앱, 윈도우, 전체 화면은 각각 해당 macOS 선택기를 연다. 선택 영역은 각 화면에 드래그 패널부터 연다. 처음 누른 화면에 사각형을 한정하고 확정한 뒤에만 SCShareableContent를 조회한다. 화면 ID와 경계를 대조하고 권한 대기 후 스트림 설정 직전에도 다시 검사한다. 각 축에 대해 Lean에서 생성한 fits를 사용한다. 영역 녹화의 sourceRect가 없거나 범위를 벗어나면 스트림을 만들지 않는다.
 
 취소는 종료 코드 2에서 Rust가 빈 회차를 정리하고 cancelled를 돌려준다. 화면, 마이크, 디스플레이 변경, 저장 공간 오류는 각각 20부터 23까지 전달한다. 메뉴는 다음 시도까지 문제를 표시하고 권한 문제에는 해당 설정으로 가는 동작을 붙인다. 시작 오류에 별도 모달을 띄우지 않는다. macOS의 권한 창은 시스템이 관리한다.

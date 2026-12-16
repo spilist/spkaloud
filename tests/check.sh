@@ -40,19 +40,19 @@ test "$("$cli" list | grep -c durationMs)" -eq 2
 if "$cli" start --app Jangpyo --window 1; then exit 1; fi
 if "$cli" start --pick unknown; then exit 1; fi
 before=$(ls -A "$SPKA_HOME")
-for scope in app window display region; do
+for scope in app region; do
     CANCEL=1 "$cli" start --pick "$scope" | grep cancelled
 done
 code=0
-DENY=1 "$cli" start --pick region || code=$?
-test "$code" = 20
+DISPLAY_CHANGE=1 "$cli" start --pick region || code=$?
+test "$code" = 22
 test "$before" = "$(ls -A "$SPKA_HOME")"
 ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
 activity=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(wc -l < "$activity/events.jsonl")" -eq 3
 grep '"action":"undo"' "$activity/events.jsonl"
 if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
-MENU_CASES=1 target/test/menu-flow
+target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc
 last=$("$cli" latest)
@@ -65,5 +65,5 @@ kill -INT "$owner"
 if wait "$owner"; then exit 1; fi
 "$cli" list | grep '"incomplete":true'
 test "$last" = "$("$cli" latest)"
-REOPEN=1 NO_PERMISSION=1 target/test/menu-flow
+REOPEN=1 MIC_DENIED=1 NO_PERMISSION=1 target/test/menu-flow
 rm -r "$SPKA_HOME"

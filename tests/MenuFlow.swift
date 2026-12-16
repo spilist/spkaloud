@@ -40,7 +40,8 @@ import AppKit
                 let (updated,i) = await find(actions,state:.off)
                 precondition(updated.items[i].subtitle == nil && updated.items[i].submenu == nil)
                 await click(microphone)
-                _ = await find(microphone,state:.on)
+                let (micMenu,idx) = await find(microphone,state:.mixed)
+                precondition(micMenu.items[idx].subtitle != nil)
                 let testDomain = "com.spilist.spkaloud.test." + URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!).lastPathComponent
                 UserDefaults.standard.removePersistentDomain(forName:testDomain)
                 print("Restart and denied permissions verified")
@@ -53,15 +54,9 @@ import AppKit
             _ = await find(actions,state:.off)
             await click(actions)
             _ = await find(actions,state:.on)
-            if ProcessInfo.processInfo.environment["MENU_CASES"] != nil {
-                for target in [Target.window,.display,.region] {
-                    await click(target.title)
-                    _ = await find(Target.app.title)
-                    precondition(NSApp.modalWindow == nil)
-                }
-                _ = await find(CaptureIssue.screen.localizedDescription)
-                _ = await find(label("화면 기록 설정…","Screen Recording Settings…"))
-            }
+            await click(label("선택 영역…","Selected Portion…"))
+            _ = await find(label("화면 기록 설정…","Screen Recording Settings…"))
+            precondition(NSApp.modalWindow == nil)
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
             let width = delegate.item.button?.title.count

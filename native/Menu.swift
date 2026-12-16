@@ -41,6 +41,14 @@ struct Response: Decodable {
     private var setting = false
     private var preferenceRevision = 0
     private var actionEntry: NSMenuItem?
+    private var micEntry: NSMenuItem?
+    private var micBlocked: Bool {
+        #if FIXTURE
+        mic && ProcessInfo.processInfo.environment["MIC_DENIED"] != nil
+        #else
+        mic && [.denied,.restricted].contains(AVCaptureDevice.authorizationStatus(for:.audio))
+        #endif
+    }
     private var lastEntry: NSMenuItem?
     private var busy = false
     private var owned = false
@@ -119,6 +127,9 @@ struct Response: Decodable {
     }
 
     private func applySettings() {
+        let unavailable = micBlocked
+        micEntry?.state = unavailable ? .mixed : (mic ? .on : .off)
+        micEntry?.subtitle = unavailable ? label("마이크 접근 불가","Microphone unavailable") : nil
         let enabled = actions?.enabled == true
         let blocked = enabled && actions?.granted != true
         actionEntry?.title = label("조작 기록","Interactions") + (actions?.configured == false ? "…" : "")
@@ -263,6 +274,7 @@ struct Response: Decodable {
 
     private func render() {
         menu.removeAllItems()
+        micEntry = nil
         actionEntry = nil
         lastEntry = nil
         menu.autoenablesItems = false
@@ -278,8 +290,7 @@ struct Response: Decodable {
         if busy {
             _ = add(active == nil ? label("녹화 준비 중…","Preparing…") : label("저장 중…","Saving…"))
         } else if let active {
-            let names = ["app":label("앱","Application"),"window":label("윈도우","Window"),"display":label("전체 화면","Display"),"region":label("선택 영역","Selection")]
-            let name = names[active.scope ?? ""] ?? "spkaloud"
+            let name = active.scope.flatMap(Target.init(rawValue:))?.name ?? "spkaloud"
             let mic = active.microphone == true ? label("마이크 켜짐","Mic On") : label("마이크 꺼짐","Mic Off")
             let inputs = ["commands":label("조작 기록","Interactions"),"pointer":label("포인터만","Pointer Only")]
             let input = inputs[active.input ?? ""] ?? label("조작 기록 꺼짐","Interactions Off")
@@ -311,7 +322,7 @@ struct Response: Decodable {
                 add(target.title,#selector(start(_:))).representedObject = target.rawValue
             }
             menu.addItem(.separator())
-            add(label("마이크","Microphone"),#selector(toggle)).state = mic ? .on : .off
+            micEntry = add(label("마이크","Microphone"),#selector(toggle))
             actionEntry = add(label("조작 기록","Interactions"),#selector(review))
             applySettings()
         }
@@ -349,8 +360,7 @@ struct Response: Decodable {
     @objc private func start(_ sender:NSMenuItem) {
         guard !owned, !busy, !setting, active == nil, let scope = sender.representedObject as? String else { return }
         let selection = ["--pick",scope]
-        #if !FIXTURE
-        if mic && [.denied,.restricted].contains(AVCaptureDevice.authorizationStatus(for:.audio)) {
+        if micBlocked {
             let dialog = appAlert(CaptureIssue.microphone.localizedDescription,label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only."))
             dialog.addButton(withTitle:label("마이크 없이 녹화","Record Without Mic"))
             dialog.addButton(withTitle:label("시스템 설정…","System Settings…"))
@@ -362,7 +372,6 @@ struct Response: Decodable {
             }
             return
         }
-        #endif
         begin(selection,mic)
     }
 
@@ -445,7 +454,11 @@ struct Response: Decodable {
         readSettings(actions.enabled == true ? "off" : "on")
     }
 
-    @objc private func toggle() { mic.toggle(); render() }
+    @objc private func toggle() {
+        mic.toggle()
+        if !mic && problem == .microphone { problem = nil }
+        render()
+    }
     @objc private func folder() { NSWorkspace.shared.open(home) }
     @objc private func quit() { NSApp.terminate(nil) }
 

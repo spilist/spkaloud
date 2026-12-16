@@ -1,32 +1,37 @@
 import AppKit
 import ScreenCaptureKit
 
+struct Area {
+    let display: CGDirectDisplayID
+    let frame: CGRect
+    let rect: CGRect
+
+    func validate() throws {
+        guard CGDisplayIsOnline(display) != 0, CGDisplayBounds(display) == frame else { throw CaptureIssue.display }
+    }
+}
+
 struct Selection {
     let filter: SCContentFilter
-    private(set) var region: CGRect?
+    private(set) var area: Area?
+    var region: CGRect? { area?.rect }
     var size: CGSize { region?.size ?? filter.contentRect.size }
 
-    @MainActor static func resolve(_ kind: String, _ value: String,
-        pick: @MainActor (Target) async throws -> SCContentFilter = { try await Picker().select($0) },
-        lookup: @MainActor () async throws -> SCShareableContent = { try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
-    ) async throws -> Selection {
+    static func cropped(_ area:Area, in content:SCShareableContent) throws -> Selection {
+        try area.validate()
+        guard let display = content.displays.first(where:{ $0.displayID == area.display }),
+              display.frame == area.frame else { throw CaptureIssue.display }
+        return Selection(filter:SCContentFilter(display:display,excludingWindows:[]),area:area)
+    }
+
+    @MainActor static func resolve(_ kind:String, _ value:String) async throws -> Selection {
+        func lookup() async throws -> SCShareableContent {
+            try await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly:true)
+        }
         if kind == "--pick" {
             guard let target = Target(rawValue:value) else { throw Failure("Invalid selection") }
-            let filter = try await pick(target)
-            guard target == .region else { return Selection(filter:filter) }
-            let screen: NSScreen
-            if #available(macOS 15.2,*) {
-                guard filter.includedDisplays.count == 1, let display = filter.includedDisplays.first,
-                      let match = NSScreen.screens.first(where: { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == display.displayID }),
-                      match.frame.size == display.frame.size else { throw CaptureIssue.display }
-                screen = match
-            } else {
-                guard NSScreen.screens.count == 1, let only = NSScreen.screens.first,
-                      only.frame.size == filter.contentRect.size else { throw CaptureIssue.display }
-                screen = only
-            }
-            let rect = try await Region.choose(screen)
-            return Selection(filter:filter,region:rect)
+            return try await target.resolve(pick:{ try await Picker().select($0) },
+                                            drag:{ try await Region.choose() },lookup:lookup)
         }
         let content = try await lookup()
         if kind == "--window" {
@@ -47,7 +52,7 @@ struct Selection {
             return Selection(filter: SCContentFilter(display: display, including: apps, exceptingWindows: []))
         case "--region":
             let rect = try Region.parse(value,width:display.width,height:display.height)
-            return Selection(filter: SCContentFilter(display: display, excludingWindows: []), region: rect)
+            return Selection(filter: SCContentFilter(display: display, excludingWindows: []), area: Area(display:display.displayID,frame:display.frame,rect:rect))
         case "--display":
             return Selection(filter: SCContentFilter(display: display, excludingWindows: []))
         default: throw Failure("Unknown capture scope")
@@ -58,9 +63,9 @@ struct Selection {
 final class Picker: NSObject, SCContentSharingPickerObserver {
     private var answer: CheckedContinuation<SCContentFilter, Error>?
 
-    @MainActor func select(_ target:Target) async throws -> SCContentFilter {
+    @MainActor func select(_ mode:SCContentSharingPickerMode) async throws -> SCContentFilter {
         var config = SCContentSharingPickerConfiguration()
-        config.allowedPickerModes = target.mode
+        config.allowedPickerModes = mode
         config.allowsChangingSelectedContent = false
         let picker = SCContentSharingPicker.shared
         picker.defaultConfiguration = config
@@ -95,7 +100,9 @@ final class Picker: NSObject, SCContentSharingPickerObserver {
 final class RegionPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
 final class Region: NSView {
-    private var answer: CheckedContinuation<CGRect, Error>?
+    private var answer: ((Result<CGRect, Error>) -> Void)?
+    override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
+    override func rightMouseDown(with event:NSEvent) { cancelOperation(nil) }
     private var origin = CGPoint.zero
     private var box = CGRect.zero
     private var retry = false
@@ -139,7 +146,7 @@ final class Region: NSView {
     private func finish(_ result:Result<CGRect,Error>) {
         let pending = answer
         answer = nil
-        pending?.resume(with:result)
+        pending?(result)
     }
 
     override func cancelOperation(_ sender: Any?) { finish(.failure(Cancelled())) }
@@ -168,24 +175,49 @@ final class Region: NSView {
         return CGRect(x:n[0],y:n[1],width:n[2],height:n[3])
     }
 
-    static func choose(_ screen:NSScreen) async throws -> CGRect {
-        let bounds = CGRect(origin:.zero,size:screen.frame.size)
-        let panel = RegionPanel(contentRect:screen.frame,styleMask:[.borderless],backing:.buffered,defer:false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.level = .screenSaver
-        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
-        let view = Region(frame:bounds)
-        panel.contentView = view
-        panel.makeFirstResponder(view)
-        let center = NotificationCenter.default
-        center.addObserver(view,selector:#selector(changed(_:)),name:NSApplication.didChangeScreenParametersNotification,object:nil)
-        center.addObserver(view,selector:#selector(cancelOperation(_:)),name:NSWindow.didResignKeyNotification,object:panel)
+    static func choose(present: @MainActor ([RegionPanel]) -> Void = { panels in
         NSApp.activate(ignoringOtherApps:true)
-        defer { center.removeObserver(view); panel.orderOut(nil) }
+        for panel in panels { panel.orderFront(nil) }
+        (panels.first { $0.frame.contains(NSEvent.mouseLocation) } ?? panels.first)?.makeKeyAndOrderFront(nil)
+    }) async throws -> Area {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { throw CaptureIssue.display }
+        let center = NotificationCenter.default
+        var panels = [RegionPanel]()
+        var views = [Region]()
+        var pending: CheckedContinuation<Area,Error>?
+        defer {
+            for view in views {
+                center.removeObserver(view)
+                view.answer = nil
+            }
+            for panel in panels { panel.orderOut(nil) }
+        }
+        for screen in screens {
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { throw CaptureIssue.display }
+            let frame = CGDisplayBounds(id)
+            guard frame.size == screen.frame.size else { throw CaptureIssue.display }
+            let panel = RegionPanel(contentRect:screen.frame,styleMask:[.borderless],backing:.buffered,defer:false)
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.level = .screenSaver
+            panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+            let view = Region(frame:CGRect(origin:.zero,size:screen.frame.size))
+            panel.contentView = view
+            panel.makeFirstResponder(view)
+            center.addObserver(view,selector:#selector(changed(_:)),name:NSApplication.didChangeScreenParametersNotification,object:nil)
+            center.addObserver(view,selector:#selector(cancelOperation(_:)),name:NSApplication.didResignActiveNotification,object:nil)
+            view.answer = { result in
+                let reply = pending
+                pending = nil
+                reply?.resume(with:result.map { Area(display:id,frame:frame,rect:$0) })
+            }
+            views.append(view)
+            panels.append(panel)
+        }
         return try await withCheckedThrowingContinuation {
-            view.answer = $0
-            panel.makeKeyAndOrderFront(nil)
+            pending = $0
+            present(panels)
         }
     }
 }

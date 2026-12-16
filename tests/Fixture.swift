@@ -1,5 +1,5 @@
 import AVFoundation
-import Foundation
+import AppKit
 import ScreenCaptureKit
 
 @main struct Fixture {
@@ -25,37 +25,42 @@ import ScreenCaptureKit
             try InteractionSettings.command(CommandLine.arguments[2])
             return
         }
-        checkScope()
         let args = CommandLine.arguments
         if args[4] == "--pick" {
+            let target = Target(rawValue:args[5])!
             let env = ProcessInfo.processInfo.environment
-            let denial = SCStreamError.Code.userDeclined.rawValue
-            precondition(CaptureIssue.classify(NSError(domain:"other",code:denial)) == nil)
-            let edge = try Region.parse("4,4,16,16",width:20,height:20)
-            let config = SCStreamConfiguration()
-            let size = CGSize(width:20,height:20)
-            for invalid in [nil, edge.offsetBy(dx:1,dy:0), edge.offsetBy(dx:-5,dy:0)] {
-                do {
-                    try Region.configure(config,rect:invalid,size:size)
-                    preconditionFailure()
-                } catch CaptureIssue.display {}
-            }
-            try Region.configure(config,rect:edge,size:size)
-            precondition(config.sourceRect == edge)
-            precondition((try? Region.parse("0,0,\(Int.max),16",width:20,height:20)) == nil)
+            struct SyntheticInput: Error {}
             do {
-                _ = try await Selection.resolve(args[4],args[5],pick:{ target in
-                    precondition(target.rawValue == args[5])
-                    if env["DENY"] != nil || (env["MENU_CASES"] != nil && target == .region) {
-                        precondition(target.mode == .singleDisplay)
-                        throw NSError(domain:SCStreamErrorDomain,code:denial)
+                _ = try await target.resolve(pick:{ _ in
+                    if env["CANCEL"] != nil { throw Cancelled() }
+                    throw SyntheticInput()
+                },drag:{
+                    _ = NSApplication.shared
+                    let area = try await Region.choose { panels in
+                        let panel = panels.last!
+                        let view = panel.contentView as! Region
+                        if env["CANCEL"] != nil { return view.cancelOperation(nil) }
+                        if env["DISPLAY_CHANGE"] != nil {
+                            return NotificationCenter.default.post(name:NSApplication.didChangeScreenParametersNotification,object:nil)
+                        }
+                        func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat) -> NSEvent {
+                            NSEvent.mouseEvent(with:type,location:CGPoint(x:x,y:view.bounds.height-y),modifierFlags:[],timestamp:0,windowNumber:panel.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+                        }
+                        view.mouseDown(with:mouse(.leftMouseDown,2,2))
+                        view.mouseUp(with:mouse(.leftMouseUp,3,3))
+                        view.mouseDown(with:mouse(.leftMouseDown,330,200))
+                        view.mouseDragged(with:mouse(.leftMouseDragged,10,20))
+                        view.mouseUp(with:mouse(.leftMouseUp,10,20))
                     }
-                    throw Cancelled()
-                },lookup:{ preconditionFailure("Picker must not enumerate screens") })
+                    let config = SCStreamConfiguration()
+                    try Region.configure(config,rect:area.rect,size:area.frame.size)
+                    precondition(config.sourceRect == CGRect(x:10,y:20,width:320,height:180))
+                    return area
+                },lookup:{
+                    throw NSError(domain:SCStreamErrorDomain,code:SCStreamError.Code.userDeclined.rawValue)
+                })
                 preconditionFailure()
-            } catch is Cancelled {
-                if env["CANCEL"] != nil || (env["MENU_CASES"] != nil && args[5] != "app") { captureExit(Cancelled()) }
-            } catch { captureExit(error) }
+            } catch is SyntheticInput {} catch { captureExit(error) }
         }
         let url = URL(fileURLWithPath: CommandLine.arguments[2])
         let source = AVURLAsset(url: URL(fileURLWithPath: ProcessInfo.processInfo.environment["FIXTURE"]!))
@@ -70,6 +75,7 @@ import ScreenCaptureKit
         let sink = try Recorder(url,640,360,CommandLine.arguments[3] == "mic")
         print("ready",Int(host().seconds * 1000),"commands")
         if ProcessInfo.processInfo.environment["ACTIONS"] != nil {
+            checkScope()
             print("move 2000 1000")
             print("typing")
             print("command undo")

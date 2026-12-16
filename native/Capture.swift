@@ -156,6 +156,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         options.width = max(2,Int(size.width * scale) / 2 * 2)
         options.height = max(2,Int(size.height * scale) / 2 * 2)
         if scopeName == "region" {
+            try target.area?.validate()
             try Region.configure(options,rect:target.region,size:target.filter.contentRect.size)
         }
         options.minimumFrameInterval = CMTime(value: 1,timescale: 10)
