@@ -2,7 +2,7 @@
 
 ## 현재 실행 경로
 
-    사용자 · 선택한 호스트 → spka (src/main.rs)
+    메뉴 앱 · 터미널 · 호스트 → spka (src/main.rs)
                                 ├─ session → timeline ← Lean
                                 │     └─ archive
                                 ├─ archive
@@ -27,11 +27,11 @@
 
 inspect의 첫 JSON 줄은 요약이고 이후 줄은 수신 순서의 사건이다. 같은 ms를 허용한다. 응답 유실 시 실제로 기록됐을 수도 있다. 현재 중복 제거는 없으므로 자동 재전송하지 않는다. ID는 상관관계 확인용이며 인증 수단이 아니다. 같은 사용자 계정의 프로세스를 신뢰한다. 이벤트에 민감한 본문 대신 불투명한 식별자를 권한다. 호스트에는 원본 파일이 자동 전송되지 않는다.
 
-## Mac 앱 후보
+## 메뉴 막대 앱
 
-사람에게는 메뉴 막대, 자동화에는 CLI를 제공한다. 새 앱을 도입할 때도 세션 규칙과 보관 절차는 Rust 한 곳에 둔다. 메뉴의 표시와 중지 동작은 기존 명령을 사용한다. 시스템 선택기와 스트림은 같은 네이티브 프로세스에서 관리한다. 선택 결과인 SCContentFilter를 문자열로 바꿔 프로세스 사이에 넘긴다는 가정을 두지 않는다. 첫 실험은 Rust가 시작한 캡처 프로세스가 직접 선택기를 띄우는 방식이다. 서명된 번들에서 권한 귀속과 취소를 먼저 확인한다.
+native/Menu.swift가 번들의 spka를 호출한다. Rust가 녹화 준비 후 첫 JSON 줄에 회차 ID, 마이크 여부와 범위 종류를 쓴다. 선택한 앱 이름과 창 제목은 보관하지 않는다. 앱은 저장 완료가 도착할 때까지 프로세스를 유지한다. 긴 녹화의 출력과 짧은 제어 명령은 독립적으로 읽는다. 메뉴가 열려 있지 않아도 CLI로 시작한 녹화를 제어할 수 있게 저장 폴더의 변경 때 status를 확인한다. 화면의 경과 시간은 표시에만 쓰고 표시와 중지에는 현재 회차 ID를 붙인다.
 
-창·화면 선택은 [시스템 선택기](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker)로 검토한다. 임의 영역은 별도 드래그 UI와 [sourceRect](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/sourcerect)가 필요하다. 선택을 취소하거나 창을 닫으면 전체 화면으로 대체하지 않는다. 창 이동, 다른 배율과 외부 모니터 경계를 확인한 뒤 영역 지원을 판단한다.
+native/Selection.swift가 [시스템 선택기](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker)와 녹화 스트림을 한 프로세스에서 연결한다. 선택 범위를 바꾸지 않도록 유형을 하나로 제한한다. 주 화면 영역 지정은 별도의 투명 패널에서 선택한 사각형을 [sourceRect](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/sourcerect)에 전달한다. 선택 취소 시 미디어가 생기지 않은 빈 회차만 정리한다.
 
 ## 기술 선택
 
@@ -49,4 +49,4 @@ inspect의 첫 JSON 줄은 요약이고 이후 줄은 수신 순서의 사건이
 | 발표 영상 전달하기 | 이미 열린 청중 창 하나 | 창을 닫았다가 다시 열면 새 대상이다. |
 | 브라우저와 장표 사이를 오가기 | 사용자가 직접 선택한 화면 | 다른 앱과 알림도 담긴다. |
 
-선택을 자동으로 넓히거나 포커스를 따라가지 않는다. 현재 첫 구현은 주 화면 전체만 지원한다. 위 표는 메뉴 앱을 위한 설계이며 새 창 포함 여부와 다른 공간으로 이동했을 때의 실제 결과는 확인해야 한다.
+선택을 자동으로 넓히거나 포커스를 따라가지 않는다. 새 창 포함 여부와 다른 공간으로 이동했을 때의 실제 결과는 확인해야 한다.
