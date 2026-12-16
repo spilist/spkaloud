@@ -1,69 +1,124 @@
 # spkaloud
 
-Mac에서 화면을 보며 말한 내용을 로컬에 저장하고, 불편했던 순간에 메모를 붙인다. macOS 15 이상에서 Rust와 Xcode로 빌드한다.
+[한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [MIT](LICENSE)
 
-## 메뉴 막대에서 시작하기
+**Talk through a bug on your Mac. Press ⌃⌥M when it happens.** Later, pull out the exact frame and your note without scrubbing through a long recording.
 
-```sh
-make run
-```
+A **1.25 MB** menu bar app and Rust CLI, measured together on Apple silicon. Video, microphone audio and timestamped events stay on your Mac. No account, server or subscription.
 
-기존 앱을 종료한 뒤 로그인한 Mac의 터미널에서 실행한다. 기본 빌드는 키체인의 Apple Development 인증서로 내부 실행 파일과 앱을 차례로 서명한다. 인증서가 여러 개면 SIGN_IDENTITY로 사용할 인증서를 지정한다. 서명과 검증을 마친 뒤에만 target/spkaloud.app에 복사한다. 인증서 없이 합성 검사를 실행하려면 `make check`를 사용한다.
+[![Illustrated workflow showing window selection, narration, a bookmark and replay](docs/media/guide-en.gif)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4)
 
-메뉴 막대의 말풍선 아이콘에서 마이크를 확인한 뒤 대상을 고른다. 장표 사용성 테스트라면 **앱**을 골라 장표를 선택한다. 같은 앱의 다른 프로젝트와 발표자 노트가 담길 수 있다. 청중 화면만 필요하면 **윈도우**를 고른다. 화면 전체와 영역 지정은 범위 안의 다른 앱과 알림도 녹화한다. **선택 영역**을 누르면 원하는 화면에서 바로 드래그한다. 한 디스플레이 안에서만 선택할 수 있다. 16 × 16포인트보다 작으면 다시 그린다. Esc 또는 우클릭으로 취소한다. 드래그를 마친 뒤 macOS가 화면 기록 권한을 요청할 수 있다. 마이크가 켜져 있지만 이미 권한을 거부했다면 대상 선택 전에 마이크 없이 계속할지 묻는다.
+[12-second illustrated guide · MP4](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4) · Silent example with simplified menus. macOS permission dialogs vary.
 
-처음 영역을 녹화하거나 대화형 선택 중 마이크를 새로 허용하면 화면 아래에 시작 막대가 나타난다. macOS 안내를 확인한 뒤 **녹화 시작**을 누른다. 영역 준비 중에는 마이크 없이 선택 범위의 화면 스트림을 잠시 열고 버린다. 이때 macOS의 화면 사용 표시가 보일 수 있다. 아직 녹화 파일과 타이머는 시작되지 않는다. 취소하면 저장하지 않는다. 같은 권한으로 다시 녹화할 때는 이 단계가 생략된다.
+## Install
 
-빨간 아이콘과 경과 시간이 뜨면 말하기 시작한다. 작업 중 ⌃⌥M 또는 메뉴의 **북마크 추가**로 메모 시각을 남긴다. ⌃⌥S 또는 **녹화 중지**로 마치고 **최근 녹화 열기**로 확인한다. 녹화 중에만 단축키를 독점 요청한다. 등록이 거절되거나 VoiceOver가 켜져 있을 때는 메뉴를 이용한다. 메뉴의 마이크는 처음에는 켜져 있고 이후 선택을 기억한다. 시스템 소리는 포함하지 않는다. CLI에서는 별도로 --screen-only를 지정한다.
+Build locally on **macOS 15 or later**. Interaction logging requires 15.2 or later.
 
-## 조작 기록
-
-macOS 15.2부터 선택 대상을 확인할 수 있으면 처음에 조작 기록 동의를 묻는다. **조작 기록**을 클릭해 켜거나 끈다. 체크는 켜짐을 뜻한다. 설정은 켜져 있지만 macOS가 허용하지 않으면 **조작 기록** 아래에 접근 불가 안내가 나타난다. 하위 메뉴에서 입력 모니터링 설정을 열거나 실행 중인 앱을 Finder에서 찾을 수 있다. 이전 임시 서명 앱이 허용된 상태라면 기존 spkaloud 항목을 제거하고 새로 서명한 앱을 추가한 뒤 다시 실행한다. `spka actions`는 상태만 읽고 `spka actions on`과 `spka actions off`는 다음 녹화 설정을 바꾼다. 동의하고 macOS 입력 모니터링 권한이 있으면 이후 녹화에 자동으로 포함한다. 거절해도 영상과 마이크는 사용할 수 있다.
-
-| 녹화 중 메뉴 | events.jsonl에 남는 정보 |
+| Prerequisite | How to check |
 |---|---|
-| 조작 기록 | 포인터, 일부 편집·이동 동작, 1초 단위 타이핑 여부 |
-| 포인터만 | 이동과 드래그 표본, 클릭·더블클릭·우클릭, 버튼 놓기, 스크롤 |
-| 조작 기록 꺼짐 | 직접 남긴 북마크와 호스트 이벤트만 |
+| [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) or Xcode, with a macOS 15.2+ SDK | `xcode-select -p` and `xcrun --sdk macosx --show-sdk-version` |
+| [Rust](https://rustup.rs/) 1.89+ and Cargo | `rustc --version` and `cargo --version` |
+| Git, Make and internet access for the first build | `git --version` and `make --version` |
 
-앱과 창에서만 편집 동작을 기록한다. 단일 창 선택 중 같은 앱의 다른 창이 열려 있거나 포커스가 불확실하면 동작을 생략한다. 화면과 영역은 포인터만 기록한다. 자동 이벤트에는 글자, 원시 키 코드, 클립보드 내용, 창 제목을 넣지 않는다. **녹화 영상 자체에는 화면에 보이는 민감한 정보가 그대로 담길 수 있다.** 공유 전 영상과 직접 입력한 메모를 확인한다.
-
-## CLI와 에이전트
+If Apple’s tools are missing, run `xcode-select --install` and finish the installer. After installing Rust, open a fresh terminal. The build uses checked-in generated code. Lean, Java and FFmpeg are only for development.
 
 ```sh
-cd target/release
-./spka start --pick app
+git clone https://github.com/spilist/spkaloud.git
+cd spkaloud
+make install
+open "$HOME/Applications/spkaloud.app"
 ```
 
-대상을 하나만 선택한다. 생략하면 주 화면 전체가 녹화된다.
+![Terminal installation and the speech bubble to look for in the menu bar](docs/media/install-en.png)
 
-| 선택 | 의미 |
+Look for the **speech bubble in the menu bar**. There is no Dock window. The app lives in `~/Applications` and the `~/.local/bin/spka` shortcut runs its bundled CLI. No sudo or Apple Developer account is needed. This is a local, ad hoc signed build.
+
+<details>
+<summary>Updates, signing and removal</summary>
+
+Quit spkaloud before running `git pull --ff-only` and `make install` again. An ad hoc rebuild can trigger new permission prompts. If you already have a suitable identity in Keychain, use `make install SIGN_IDENTITY="Apple Development"` consistently. Use the same copy of the app each time. Do not move the app without updating the CLI link.
+
+To remove it, quit the app, remove the shortcut and move the app to the Trash. Your recordings stay in `~/Movies/spkaloud`.
+
+</details>
+
+## Record your first minute
+
+1. Open the menu. Leave **Microphone** on to narrate. Choose **Window…** for one window, or **Application…** to follow windows of the same app on the selected display. **Selected Portion…** lets you drag immediately on one display. Esc cancels.
+2. Allow the access you want. If a start bar appears, finish the macOS prompts and click **Start Recording**. Speak when the red timer appears.
+3. Press **⌃⌥M** to drop a bookmark, then **⌃⌥S** to stop. Use the menu if a shortcut is unavailable. Choose **Open Last Recording** to replay the movie. The CLI below reads the bookmarks.
+
+During first-time area setup, the app briefly opens a microphone-free stream of the selected area and discards its samples. You may see the macOS capture indicator before recording starts. The bar also appears after new microphone approval in the interactive flow. Returning users normally go straight to recording. System audio is excluded.
+
+**Privacy.** Other windows and notifications can appear in a display or area recording. An application recording can include other documents. Optional **Interactions** uses Input Monitoring. It stores pointer actions and, for apps and windows, selected commands and typing activity. The automatic event log excludes typed characters, raw key codes and clipboard contents. **The movie can still show secrets.** Check the movie, notes and any host-supplied events before sharing.
+
+## CLI
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+spka start --pick window
+```
+
+Leave that terminal open. In another terminal, set the same PATH or use `~/.local/bin/spka`. Copy the string ID from `spka status` into `ID`.
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+spka status
+ID=REPLACE_WITH_RECORDING_ID
+spka mark "$ID" "Closing preview lost my place"
+spka stop "$ID"
+spka inspect "$ID"
+```
+
+Use a bookmark’s `ms` value from the inspection output instead of the example below.
+
+```sh
+spka frame "$ID" 1200 moment.png
+```
+
+Each session has a local folder under `~/Movies/spkaloud/` with `recording.mov`, `events.jsonl` and, after completion, `manifest.json`. Set `SPKA_HOME` consistently for all processes to change the root.
+
+<details>
+<summary>Capture targets, host apps and agents</summary>
+
+`spka start` defaults to picking a window with the mic on. Add `--screen-only` to omit audio. Choose at most one target.
+
+| Option | Scope |
 |---|---|
-| --pick app, --pick window, --pick display | 사용자가 macOS 선택기에서 결정 |
-| --pick region | 원하는 화면에서 바로 드래그 |
-| --app NAME | 주 화면의 실행 중인 앱 이름 또는 번들 ID와 정확히 하나가 일치할 때만 시작 |
-| --window ID, --display ID | 현재 장치의 창 또는 화면 번호 |
-| --region 10,20,800,600 | 주 화면 왼쪽 위 기준 x,y,폭,높이를 포인트로 지정 |
+| `--pick app`, `--pick window`, `--pick display`, `--pick region` | Interactive selection |
+| `--app NAME` | One running app by exact name or bundle ID on the main display |
+| `--window ID`, `--display ID`, `--display main` | A specific window or display |
+| `--region 10,20,800,600` | x, y, width, height in points from the main display’s top left |
 
-권한을 허용하고 첫 JSON 줄에 회차 id가 표시된 뒤 시작한다. 선택 취소 시 cancelled가 반환된다. 마이크 없이 쓰려면 start --screen-only를 사용한다. Ctrl+C로 마치고 완료 요약을 기다린다. 다른 터미널에서도 다음 명령을 쓸 수 있다.
+A host can attach an opaque event with `spka event "$ID" slide '{"id":"intro"}'`. Bind once to the current recording ID. Stop sending if it changes. An ID prevents stale writes but is not an access token. Processes under the same macOS account are trusted. Timestamps reflect receipt, and delivery retries are not deduplicated.
 
-```sh
-cd target/release
-./spka mark "미리보기를 닫으니 편집 위치를 잃었다"
-./spka status
-./spka stop
-./spka latest
-./spka list
-```
+`spka list` includes incomplete sessions. `spka latest` selects the newest valid recording. `spka actions` reads settings. Use `spka actions on` or `off` to change them.
 
-에이전트는 spka mark ID TEXT, spka stop ID처럼 회차를 명시해 다른 녹화를 건드리지 않도록 한다. 아래 ID는 status 또는 list에서 받은 값으로 바꾼다. 녹화 중에만 event가 동작한다. 완료 후 inspect로 사건별 ms를 찾아 frame으로 한 장을 꺼낸다.
+</details>
 
-```sh
-./spka event ID slide '{"id":"intro"}'
-./spka inspect ID
-./spka frame ID 1200 moment.png
-```
+## Measurements
 
-기본 위치는 ~/Movies/spkaloud/ID 다. SPKA_HOME으로 변경할 수 있다. recording.mov, events.jsonl, manifest.json을 같은 폴더에 보관한다. 두 실행 파일은 함께 둔다. HEVC 영상 목표 320 kbps와 AAC 음성 48 kbps를 합치면 시간당 약 166 MB이며 실제 용량은 달라진다.
+Apple M1 Max, macOS 27.0.1, local arm64 build. [Method and limits](docs/Measurements.md)
 
-[목표](docs/Goal.md) · [설계와 호스트 계약](docs/Architecture.md) · [검증과 다음 순서](docs/Verification.md) · [원칙](docs/Principles.md)
+| What was measured | Result |
+|---|---:|
+| Installed app, CLI, capture helper and icon | **1,251,149 bytes** |
+| Idle menu process, median resident memory | **45.1 MiB** |
+| Status lookup including CLI launch | **2.7–3.2 ms** median |
+| Bookmark write including CLI launch and data sync | **7.0–8.0 ms** median |
+| 5 s synthetic HEVC + AAC sample at 640 × 360 | **164–165 kB**, 0 dropped frames in 3 runs |
+
+The CLI ranges cover three runs of 50 calls each. Screen complexity, machine load and resolution affect results. The sample is not a storage forecast.
+
+## What the implementation guarantees
+
+Rust owns sessions, commands and archives. Swift uses AppKit, ScreenCaptureKit and AVFoundation. Lean 4 generates executable rules for both languages. TLA+ checks the ordering of concurrent steps in a finite model.
+
+- **Selection** starts with the chosen action. Area selection requests a drag before screen lookup. The crop must fit the display.
+- **Readiness** requires video and, when requested, microphone samples. The interactive setup gate requires confirmation before constructing the recorder.
+- **Scope** limits automatic command events to app and window sessions.
+- **Completion** requires a positive duration and a nonempty file whose byte count matches its manifest. The model checks that acknowledgements follow saves and publication follows media completion.
+
+These claims cover the generated rules and the modeled protocol. OS permissions, physical capture, the code generators themselves and power-loss durability are outside those proofs.
+
+[Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture (한국어)](docs/Architecture.md) · [Verification (한국어)](docs/Verification.md)
