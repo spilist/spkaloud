@@ -199,6 +199,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             }
             Err(e) => return Err(e.into()),
         };
+        peer.set_nonblocking(false)?;
         peer.set_read_timeout(Some(Duration::from_millis(500)))?;
         peer.set_write_timeout(Some(Duration::from_millis(500)))?;
         let mut data = Vec::new();

@@ -15,7 +15,7 @@ start() {
 }
 start
 if "$cli" start; then exit 1; fi
-"$cli" mark '시험'
+(cd "$SPKA_HOME" && { printf '"sta'; sleep .08; printf 'tus"'; } | nc -U -w 2 .control) | grep elapsedMs
 id=$(ls "$SPKA_HOME" | head -1)
 echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
 "$cli" status | grep "$id"
@@ -24,7 +24,7 @@ echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
 wait "$owner"
 id=$(ls "$SPKA_HOME" | head -1)
 "$cli" inspect "$id" | grep s2
-test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
+test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 1
 file="$SPKA_HOME/$id/recording.mp4"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
 ffprobe -v error -show_entries format_tags=major_brand -of csv=p=0 "$file" | grep -E '^(mp4[12]|iso[m0-9])'

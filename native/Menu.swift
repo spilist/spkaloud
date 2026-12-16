@@ -231,9 +231,12 @@ struct Response: Decodable {
     }
 
     private func update(_ response: Response?) {
-        if response?.id != active?.id { notice = nil; feedbackUntil = 0 }
+        if response?.id != active?.id {
+            notice = nil
+            feedbackUntil = 0
+            began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
+        }
         active = response
-        began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         timer?.invalidate()
         releaseKeys()
         if response != nil {
