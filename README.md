@@ -2,13 +2,31 @@
 
 [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [MIT](LICENSE)
 
-**Talk through a bug on your Mac. Press ⌃⌥M when it happens.** Later, pull out the exact frame and your note without scrubbing through a long recording.
+**Show your agent what went wrong on your Mac.** Work as usual and talk through the problem. The menu bar app saves your screen, voice and optional interactions locally. Nothing uploads automatically.
 
-A **1.27 MB** menu bar app and Rust CLI, measured together on Apple silicon. Video, microphone audio and timestamped events stay on your Mac. No account, server or subscription.
+## Record your first minute
 
-[![Illustrated workflow showing window selection, narration, a bookmark and replay](docs/media/guide-en.gif)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4)
+[![Illustrated workflow showing window selection, narration, stopping and replay](docs/media/guide-en.gif)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4)
 
 [12-second illustrated guide · MP4](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4) · Silent example with simplified menus. macOS permission dialogs vary.
+
+Choose **Window…** for one window or **Application…** for multiple windows on the same display. Drag to record a **Selected Portion…** or press Esc to cancel. Press **⌃⌥S** or choose **Stop Recording** when done.
+
+### First-run permissions
+
+![Choose a screen, allow the mic for narration, optionally enable Input Monitoring, then use the start bar if shown.](docs/media/permissions-en.png)
+
+These illustrations simplify the macOS and app prompts. Some may be skipped. If blocked, check **System Settings → Privacy & Security** for Screen Recording, Microphone or Input Monitoring. The macOS capture indicator can appear during area setup. Wait for the **red timer** before speaking.
+
+System audio is excluded. The interaction log excludes typed characters and clipboard contents. The movie can still reveal notifications and other documents. Review the video, audio and events before sharing.
+
+## Find the moment you meant
+
+![An example showing a preview on slide 18 at 11.8 seconds and the editor back on slide 1 at 12.2 seconds.](docs/media/review-en.png)
+
+> Find where I said “back on slide one.” Compare the screen before and after. Separate what I said from what you saw. Tell me if you couldn't hear the audio.
+
+In GPT‑6.3 Astra Work or Codex clients with [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding), attach a reviewed copy of `recording.mp4`. Audio delivery depends on the model and client. Use an H.264 copy if the client cannot decode HEVC.
 
 ## Install
 
@@ -42,52 +60,31 @@ To remove it, quit the app, remove the shortcut and move the app to the Trash. Y
 
 </details>
 
-## Record your first minute
-
-1. Open the menu. Leave **Microphone** on to narrate. Choose **Window…** for one window, or **Application…** to follow windows of the same app on the selected display. **Selected Portion…** lets you drag immediately on one display. Esc cancels.
-2. Allow the access you want. If a start bar appears, finish the macOS prompts and click **Start Recording**. Speak when the red timer appears.
-3. Press `⌃⌥M` to drop a bookmark, then `⌃⌥S` to stop. Use the menu if a shortcut is unavailable. Choose **Open Last Recording** to replay the movie. The CLI below reads the bookmarks.
-
-During first-time area setup, the app briefly opens a microphone-free stream of the selected area and discards its samples. You may see the macOS capture indicator before recording starts. The bar also appears after new microphone approval in the interactive flow. Returning users normally go straight to recording. System audio is excluded.
-
-**Privacy.** Other windows and notifications can appear in a display or area recording. An application recording can include other documents. Optional **Interactions** uses Input Monitoring. It stores pointer actions and, for apps and windows, selected commands and typing activity. The automatic event log excludes typed characters, raw key codes and clipboard contents. **The movie can still show secrets.** Check the movie, notes and any host-supplied events before sharing.
-
-## Find the moment you meant
-
-Press ⌃⌥M to say “right here” without interrupting your explanation. A bookmark adds a `mark` with elapsed milliseconds to `events.jsonl`. Recording continues. Ask your agent to review five seconds either side of the mark and distinguish what you said from what happened on screen.
-
-With [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding) in supported GPT‑6.3 Astra Work or Codex clients, attach a reviewed copy of `recording.mp4` you have permission to share. The video uses HEVC. If your client cannot decode it, export an H.264 copy. Audio delivery depends on the model and client. A timestamp in an answer alone does not establish that the model heard the speech.
-
 ## CLI
 
-The menu works on its own. These commands let your agent or script control recording and find the moment you meant.
+For agents, start with the existing recording. Start a new capture only when asked. Use the exact string returned in `latest` or the live `id` from `status`.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-spka start --pick window
-```
-
-Leave that terminal open. In another terminal, set the same PATH or use `~/.local/bin/spka`. Copy the string ID from `spka status` into `ID`.
-
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-spka status
+spka latest
 ID=REPLACE_WITH_RECORDING_ID
-spka mark "$ID" "Closing preview lost my place"
-spka stop "$ID"
 spka inspect "$ID"
+spka frame "$ID" 11800 before.png
+spka frame "$ID" 12200 after.png
 ```
 
-Use a bookmark’s `ms` value from the inspection output instead of the example below.
+`inspect` prints a JSON summary followed by one JSON event per line. Times are elapsed milliseconds. Files live in `~/Movies/spkaloud/<ID>/` as `recording.mp4`, `events.jsonl` and `manifest.json`.
+
+### Capture targets, host apps and agents
+
+Run `spka start --pick window` in a separate process. Keep it running and bind to the first ready response’s `id`.
 
 ```sh
-spka frame "$ID" 1200 moment.png
+spka status
+ID=REPLACE_WITH_LIVE_ID
+spka event "$ID" slide '{"id":"intro"}'
+spka stop "$ID"
 ```
-
-Folder names reflect local capture start time, e.g. `2026-12-17-09-30-05-123`. Each session has a local folder under `~/Movies/spkaloud/` with `recording.mp4`, `events.jsonl` and, after completion, `manifest.json`. Set `SPKA_HOME` consistently for all processes to change the root.
-
-<details>
-<summary>Capture targets, host apps and agents</summary>
 
 `spka start` defaults to picking a window with the mic on. Add `--screen-only` to omit audio. Choose at most one target.
 
@@ -98,27 +95,23 @@ Folder names reflect local capture start time, e.g. `2026-12-17-09-30-05-123`. E
 | `--window ID`, `--display ID`, `--display main` | A specific window or display |
 | `--region 10,20,800,600` | x, y, width, height in points from the main display’s top left |
 
-A host can attach an opaque event with `spka event "$ID" slide '{"id":"intro"}'`. Bind once to the current recording ID. Stop sending if it changes. An ID prevents stale writes but is not an access token. Processes under the same macOS account are trusted. Timestamps reflect receipt, and delivery retries are not deduplicated.
+Stop sending events if the session changes. Retrying a lost reply can duplicate events. An ID does not authenticate the caller. To change storage, set the same `SPKA_HOME` for all processes.
 
 `spka list` includes incomplete sessions. `spka latest` selects the newest valid recording. `spka actions` reads settings. Use `spka actions on` or `off` to change them.
 
-</details>
-
 ## Measurements
 
-**97 seconds in 5.72 MB** in one 1440 × 930 full-display MOV recording of reading and scrolling with spoken feedback. That works out to **3.53 MB/min** for this workload. Motion changes the result.
+**39 seconds in 3.30 MB** for one full-screen MP4 with narration. Motion and resolution affect size.
 
-Apple M1 Max, macOS 27.0.1, local arm64 build. [Method and limits](docs/Measurements.md)
-
-| What was measured | Result |
+| Measured on an Apple M1 Max | Result |
 |---|---:|
-| Installed app, CLI, capture helper and icon | **1.27 MB** |
-| Idle menu process, median resident memory | **45.1 MiB** |
-| Status lookup including CLI launch | **3.68 ms** median |
-| Bookmark write including CLI launch and data sync | **7.90 ms** median |
-| 5 s synthetic HEVC + AAC sample at 640 × 360 | **164 kB**, 0 dropped frames |
+| Menu app, CLI, helper and icon | 1.23 MB |
+| Idle menu physical footprint | 12.0 MiB |
+| Peak sampled footprint across three processes in a two-minute synthetic recording | 33.5 MiB |
+| CLI status median | 2.84–3.10 ms |
+| Host event write median | 7.01–7.94 ms |
 
-Each command ran 50 times. Idle memory comes from the earlier reference build. Screen complexity, machine load and resolution affect results. The sample is not a storage forecast.
+[100 cycles, recording CPU and estimated power, accelerated 15-minute workload](docs/Measurements.md)
 
 ## What the implementation guarantees
 
