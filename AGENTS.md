@@ -1,0 +1,1 @@
+Read [the operating principles](docs/Principles.md). Keep recording independent of Jangpyo, cloud services and agents. Rust owns the CLI and durable state. Swift owns Apple frameworks. Never capture a person's screen or voice in tests. Use make check.
