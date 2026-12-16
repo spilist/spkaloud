@@ -41,7 +41,6 @@ struct Response: Decodable {
     private var setting = false
     private var preferenceRevision = 0
     private var actionEntry: NSMenuItem?
-    private var permissionEntry: NSMenuItem?
     private var lastEntry: NSMenuItem?
     private var busy = false
     private var owned = false
@@ -124,7 +123,27 @@ struct Response: Decodable {
         actionEntry?.title = label("조작 기록","Interactions") + (actions?.configured == false ? "…" : "")
         actionEntry?.state = blocked ? .mixed : (enabled ? .on : .off)
         actionEntry?.isEnabled = actions?.supported == true && !setting
-        permissionEntry?.isHidden = !blocked
+        actionEntry?.subtitle = blocked ? label("입력 모니터링 접근 불가","Input Monitoring unavailable") : nil
+        if let entry = actionEntry {
+            if blocked && entry.submenu == nil {
+                let warning = NSImage(systemSymbolName:"exclamationmark.triangle.fill",accessibilityDescription:entry.subtitle)
+                entry.mixedStateImage = warning?.withSymbolConfiguration(.init(paletteColors:[.systemOrange]))
+                let options = NSMenu()
+                for (title,selector) in [
+                    (label("시스템 설정 열기…","Open System Settings…"),#selector(inputSettings)),
+                    (label("Finder에서 이 앱 보기","Show This App in Finder"),#selector(revealApp)),
+                    (label("조작 기록 끄기","Turn Off Interactions"),#selector(review))
+                ] {
+                    if selector == #selector(review) { options.addItem(.separator()) }
+                    options.addItem(withTitle:title,action:selector,keyEquivalent:"").target = self
+                }
+                entry.submenu = options
+            } else if !blocked && entry.submenu != nil {
+                entry.submenu = nil
+                entry.target = self
+                entry.action = #selector(review)
+            }
+        }
         actionEntry?.isHidden = actions?.supported == false
         for item in menu.items where item.action == #selector(start(_:)) {
             item.isEnabled = !setting
@@ -243,7 +262,6 @@ struct Response: Decodable {
     private func render() {
         menu.removeAllItems()
         actionEntry = nil
-        permissionEntry = nil
         lastEntry = nil
         menu.autoenablesItems = false
         func add(_ title:String,_ action:Selector? = nil) -> NSMenuItem {
@@ -285,7 +303,6 @@ struct Response: Decodable {
             menu.addItem(.separator())
             add(label("마이크","Microphone"),#selector(toggle)).state = mic ? .on : .off
             actionEntry = add(label("조작 기록","Interactions"),#selector(review))
-            permissionEntry = add(label("입력 모니터링 권한 필요…","Allow Input Monitoring…"),#selector(inputSettings))
             applySettings()
         }
         menu.addItem(.separator())
@@ -400,6 +417,10 @@ struct Response: Decodable {
         if let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_"+section) {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    @objc private func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
     @objc private func inputSettings() { openPrivacy("ListenEvent") }

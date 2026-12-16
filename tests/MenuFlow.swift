@@ -27,11 +27,18 @@ import AppKit
             let recent = label("최근 녹화 열기","Open Last Recording")
             if ProcessInfo.processInfo.environment["REOPEN"] != nil {
                 _ = await find(microphone,state:.off)
-                _ = await find(actions,state:.mixed)
-                _ = await find(label("입력 모니터링 권한 필요","Allow Input Monitoring"))
+                let (menu,index) = await find(actions,state:.mixed)
+                let row = menu.items[index]
+                precondition(row.subtitle == label("입력 모니터링 접근 불가","Input Monitoring unavailable"))
+                precondition(row.mixedStateImage != nil)
+                precondition(!menu.items.contains { $0.title.contains(label("입력 모니터링","Input Monitoring")) })
                 _ = await find(recent)
-                await click(actions)
-                _ = await find(actions,state:.off)
+                let options = row.submenu!
+                let disable = options.indexOfItem(withTitle:label("조작 기록 끄기","Turn Off Interactions"))
+                precondition(disable >= 0)
+                options.performActionForItem(at:disable)
+                let (updated,i) = await find(actions,state:.off)
+                precondition(updated.items[i].subtitle == nil && updated.items[i].submenu == nil)
                 await click(microphone)
                 _ = await find(microphone,state:.on)
                 let testDomain = "com.spilist.spkaloud.test." + URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!).lastPathComponent

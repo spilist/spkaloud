@@ -2,17 +2,30 @@ LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
 .PHONY: all check
 all: app
 
-APP ?= target/spkaloud.app/Contents
-.PHONY: app
-app: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
+APP := target/build/spkaloud.app
+CONTENTS := $(APP)/Contents
+SIGN_IDENTITY ?= Apple Development
+
+.PHONY: app bundle run
+app: bundle
+	@if pgrep -fx "$(CURDIR)/target/spkaloud.app/Contents/MacOS/spkaloud" >/dev/null; then echo "Quit spkaloud before updating." >&2; exit 1; fi
+	ditto $(APP) target/spkaloud.app
+	codesign --verify --deep --strict target/spkaloud.app
+
+run: app
+	open target/spkaloud.app
+
+bundle: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cargo build --release --locked
-	mkdir -p $(APP)/MacOS $(APP)/Resources
-	cp target/spkaloud.icns $(APP)/Resources/
+	mkdir -p $(CONTENTS)/MacOS $(CONTENTS)/Resources
+	cp target/spkaloud.icns $(CONTENTS)/Resources/
 	cp target/spkaloud.icns target/release/
-	cp target/release/spka target/release/spka-capture target/release/spkaloud $(APP)/MacOS
-	cp native/App.plist $(APP)/Info.plist
-	codesign --force --sign - $(APP)/..
-	codesign --verify --deep --strict $(APP)/..
+	cp target/release/spka target/release/spka-capture target/release/spkaloud $(CONTENTS)/MacOS
+	cp native/App.plist $(CONTENTS)/Info.plist
+	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i com.spilist.spkaloud.cli $(CONTENTS)/MacOS/spka
+	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i com.spilist.spkaloud.capture $(CONTENTS)/MacOS/spka-capture
+	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" $(APP)
+	codesign --verify --deep --strict $(APP)
 
 target/spkaloud.icns: native/Mark.swift tools/Icon.swift
 	mkdir -p target/spkaloud.iconset
@@ -29,7 +42,8 @@ target/release/spka-capture: native/Capture.swift native/Activity.swift native/I
 	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
-check: all
+check: SIGN_IDENTITY = -
+check: bundle
 	cargo fmt --check
 	cargo test --locked
 	cargo clippy --locked -- -D warnings
