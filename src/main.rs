@@ -116,7 +116,10 @@ fn main() -> Result<()> {
         }
         ["moments", id] | ["moments", id, _, _] => evidence::moments(&root, id, &args[2..]),
         ["timeline", id] => evidence::timeline(&root, id),
-        ["around", id, at] => evidence::around(&root, id, review::time(at)?),
+        ["around", id, at] => evidence::around(&root, id, review::time(at)?, None),
+        ["around", id, at, "--out", dir] => {
+            evidence::around(&root, id, review::time(at)?, Some(dir.as_ref()))
+        }
         ["compare", before, after] | ["compare", before, after, _, _] => {
             evidence::compare(&root, before, after, &args[3..])
         }
@@ -144,25 +147,11 @@ fn main() -> Result<()> {
                 _ => bail!("Expected --mask x,y,width,height on video or silent"),
             },
         ),
-        ["frame", id, ms, dest] => {
-            let ms = review::time(ms)?;
-            let summary = review::inspect(&root, id)?;
-            ensure!(
-                ms < summary["durationMs"].as_u64().context("Invalid duration")?,
-                "Outside recording"
-            );
-            ensure!(
-                native()?
-                    .arg("frame")
-                    .arg(summary["video"].as_str().unwrap())
-                    .arg(ms.to_string())
-                    .arg(dest)
-                    .status()?
-                    .success(),
-                "Frame extraction failed"
-            );
-            Ok(())
-        }
+        ["frame", id, ms, dest] => review::frame(
+            &review::inspect(&root, id)?,
+            review::time(ms)?,
+            dest.as_ref(),
+        ),
         [] | ["--help"] => {
             println!(
                 "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
@@ -175,7 +164,8 @@ spka clip INPUT START END NEW_FOLDER
 spka video|silent INPUT START END FILE.mp4 [--mask x,y,width,height]
      Normalized rectangle from top left. Video includes sound, silent excludes it. Both omit events.
 spka recent | recover ID NEW_FILE.mp4
-spka moments INPUT [START END] | around INPUT TIME | compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
+spka moments INPUT [START END] | around INPUT TIME [--out NEW_FOLDER]
+spka compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
      Review commands also accept local .mp4 or .mov files in place of IDs.
      Times in milliseconds or M:SS.mmm. End is exclusive."
             );

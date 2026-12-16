@@ -88,13 +88,15 @@ import AppKit
             track.mouseDragged(with:mouse(.leftMouseDragged,0.2))
             track.mouseDown(with:mouse(.leftMouseDown,1))
             track.mouseDragged(with:mouse(.leftMouseDragged,0.7))
-            let result = picker.arguments("excerpt.mp4")!
-            precondition(result == ["video",selection.id,"1000","3500","excerpt.mp4"])
+            let destination = ProcessInfo.processInfo.environment["SPKA_HOME"]!+"/excerpt.mp4"
+            let result = picker.arguments(destination)!
+            precondition(result == ["video",selection.id,"1000","3500",destination])
             precondition(picker.type.numberOfItems == 4)
             precondition(delegate.pasteboard.string(forType:.string) == nil)
-            delegate.copyRequest(result[4])
+            let saved = try! await delegate.save(selection.id,(result,destination,true))
+            precondition(saved?.path == destination && FileManager.default.fileExists(atPath:destination))
             let request = delegate.pasteboard.string(forType:.string)!
-            precondition(request.hasSuffix("\nexcerpt.mp4") && !request.contains(selection.id))
+            precondition(request.hasSuffix("\n"+destination) && !request.contains(selection.id))
             delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")

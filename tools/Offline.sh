@@ -17,7 +17,9 @@ PY
 cli=target/build/spkaloud.app/Contents/MacOS/spka
 offline "$cli" overview latest "$out/contact.png" > /dev/null
 offline "$cli" moments latest | grep -q '"host"'
-offline "$cli" around latest 1958 | grep -q 'closePreview'
+offline "$cli" around latest 1958 --out "$out/incident" | grep -q 'closePreview'
+test -s "$out/incident/voice.wav" && test -s "$out/incident/2000.png"
+if grep -F "$SPKA_HOME" "$out/incident/evidence.json"; then exit 1; fi
 offline "$cli" video latest 1700 2300 "$out/clip.mp4" --mask 0,0,0.25,0.25
 offline "$cli" frame "$out/clip.mp4" 200 "$out/preview.png"
 test -s "$out/preview.png"

@@ -276,14 +276,8 @@ pub fn export(
         !audio || summary["microphone"] == true,
         "Recording has no microphone"
     );
-    ensure!(!destination.try_exists()?, "Choose a new destination");
-    let staging = destination
-        .parent()
-        .context("Invalid destination")?
-        .join(format!(".spka-{}", std::process::id()));
-    fs::create_dir(&staging)?;
-    let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
-    let result = (|| -> Result<()> {
+    stage(destination, |staging| {
+        let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
         if kind == "clip" && summary["external"] != true {
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
@@ -293,29 +287,76 @@ pub fn export(
             })?;
             log.sync_all()?;
         }
-        ensure!(
-            crate::native()?
-                .arg(kind)
-                .arg(summary["video"].as_str().unwrap())
-                .args([from.to_string(), to.to_string()])
-                .arg(&media)
-                .args(mask)
-                .status()?
-                .success(),
-            "Export failed"
-        );
-        let file = File::open(&media)?;
-        ensure!(file.metadata()?.len() > 0, "Empty export");
-        file.sync_all()?;
-        archive::publish_new(if kind == "clip" { &staging } else { &media }, destination)
-    })();
-    if kind != "clip" || result.is_err() {
-        let _ = fs::remove_dir_all(staging);
-    }
-    result?;
+        write_media(&summary, kind, from, to, &media, mask)?;
+        Ok(if kind == "clip" {
+            staging.to_owned()
+        } else {
+            media
+        })
+    })?;
     println!(
         "{}",
         json!({"id":summary["id"],"output":destination,"durationMs":to-from})
+    );
+    Ok(())
+}
+
+pub fn stage(
+    destination: &Path,
+    prepare: impl FnOnce(&Path) -> Result<std::path::PathBuf>,
+) -> Result<()> {
+    ensure!(!destination.try_exists()?, "Choose a new destination");
+    let staging = destination
+        .parent()
+        .context("Invalid destination")?
+        .join(format!(".spka-{}", std::process::id()));
+    fs::create_dir(&staging)?;
+    let result = prepare(&staging).and_then(|p| archive::publish_new(&p, destination));
+    if staging.exists() {
+        let _ = fs::remove_dir_all(staging);
+    }
+    result
+}
+
+pub fn write_media(
+    summary: &Value,
+    kind: &str,
+    from: u64,
+    to: u64,
+    media: &Path,
+    mask: Option<&str>,
+) -> Result<()> {
+    ensure!(
+        crate::native()?
+            .arg(kind)
+            .arg(summary["video"].as_str().unwrap())
+            .args([from.to_string(), to.to_string()])
+            .arg(media)
+            .args(mask)
+            .status()?
+            .success(),
+        "Export failed"
+    );
+    let file = File::open(media)?;
+    ensure!(file.metadata()?.len() > 0, "Empty export");
+    file.sync_all()?;
+    Ok(())
+}
+
+pub fn frame(summary: &Value, ms: u64, dest: &Path) -> Result<()> {
+    ensure!(
+        ms < summary["durationMs"].as_u64().context("Invalid duration")?,
+        "Outside recording"
+    );
+    ensure!(
+        crate::native()?
+            .arg("frame")
+            .arg(summary["video"].as_str().unwrap())
+            .arg(ms.to_string())
+            .arg(dest)
+            .status()?
+            .success(),
+        "Frame extraction failed"
     );
     Ok(())
 }

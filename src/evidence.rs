@@ -164,7 +164,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn context(s: &Value, at: u64) -> Result<Value> {
+fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
     let end = duration(s)?;
     ensure!(at < end, "Time outside recording");
     let (lo, hi) = policy::neighborhood(at, 1500, end);
@@ -194,21 +194,50 @@ fn context(s: &Value, at: u64) -> Result<Value> {
         (result + 300).min(hi - 1),
     ];
     times.dedup();
+    let mut evidence = json!({"ms":at,"fromMs":lo,"toMs":hi,"actions":ticks,"actionCount":count,
+        "eventLogAvailable":s["eventLog"].is_string(),"changes":changes});
+    if let Some(dest) = output {
+        review::stage(dest, |dir| {
+            let mut names = Vec::new();
+            for ms in &times {
+                let file = format!("{ms}.png");
+                review::frame(s, *ms, &dir.join(&file))?;
+                names.push(file);
+            }
+            evidence["frames"] = json!(names);
+            if s["microphone"] == true {
+                review::write_media(s, "audio", lo, hi, &dir.join("voice.wav"), None)?;
+                evidence["audio"] = json!("voice.wav");
+            }
+            std::fs::write(
+                dir.join("evidence.json"),
+                serde_json::to_vec_pretty(&evidence)?,
+            )?;
+            Ok(dir.to_owned())
+        })?;
+        evidence["output"] = json!(dest);
+        return Ok(evidence);
+    }
     let id = &s["id"];
     let frames = times
         .iter()
         .map(|ms| json!(["frame", id, ms.to_string(), format!("{ms}.png")]))
         .collect::<Vec<_>>();
-    Ok(
-        json!({"id":id,"ms":at,"fromMs":lo,"toMs":hi,"actions":ticks,"actionCount":count,
-        "eventLogAvailable":s["eventLog"].is_string(),"changes":changes,"frames":frames,
-        "audio":(s["microphone"]==true).then(||json!(["audio",id,lo.to_string(),hi.to_string(),"voice.wav"])),
-        "next":["moments",id,lo.to_string(),hi.to_string()]}),
-    )
+    evidence["id"] = id.clone();
+    evidence["frames"] = json!(frames);
+    evidence["audio"] = json!((s["microphone"] == true).then(|| json!([
+        "audio",
+        id,
+        lo.to_string(),
+        hi.to_string(),
+        "voice.wav"
+    ])));
+    evidence["next"] = json!(["moments", id, lo.to_string(), hi.to_string()]);
+    Ok(evidence)
 }
 
-pub fn around(root: &Path, id: &str, at: u64) -> Result<()> {
-    println!("{}", context(&review::read(root, id)?, at)?);
+pub fn around(root: &Path, id: &str, at: u64, dest: Option<&Path>) -> Result<()> {
+    println!("{}", context(&review::read(root, id)?, at, dest)?);
     Ok(())
 }
 
@@ -252,7 +281,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     };
     println!(
         "{}",
-        json!({"alignment":alignment,"before":context(&before,first)?,"after":context(&after,second)?})
+        json!({"alignment":alignment,"before":context(&before,first,None)?,"after":context(&after,second,None)?})
     );
     Ok(())
 }

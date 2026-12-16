@@ -247,7 +247,7 @@ struct Response: Decodable {
                         if let level = state.level {
                             DispatchQueue.main.async {
                                 guard self.owned && self.active != nil else { return }
-                                if level > 1 { self.quietSince = ProcessInfo.processInfo.systemUptime }
+                                if (level > 1) != ((self.level ?? 0) > 1) { self.quietSince = ProcessInfo.processInfo.systemUptime }
                                 self.level = level
                                 self.tick()
                             }
@@ -329,7 +329,7 @@ struct Response: Decodable {
             let bytes = try? home.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity
             lowSpace = bytes.map { $0 < 256*1024*1024 } ?? false
         }
-        let quiet = owned && active?.microphone == true && now-quietSince > 30
+        let quiet = owned && active?.microphone == true && (level ?? 0) <= 1 && now-quietSince > 30
         let message = lowSpace ? label("저장 공간 256MB 미만","Under 256 MB free") :
             quiet ? label("30초간 마이크 입력이 매우 작음","Very little mic signal for 30s") : nil
         warning?.isHidden = message == nil
@@ -481,7 +481,7 @@ struct Response: Decodable {
         if let id = reviewable?.id { reviewFile(id) }
     }
 
-    func copyRequest(_ output:String) {
+    private func copyRequest(_ output:String) {
         let request = label(
             "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
             "Review only this local excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. After a fix, reproduce the interaction and compare.")
@@ -489,6 +489,14 @@ struct Response: Decodable {
         if !pasteboard.setString(request+"\n"+output,forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
         }
+    }
+
+    func save(_ id:String,_ choice:(args:[String],path:String,copy:Bool)) async throws -> URL? {
+        guard let result = try await run(choice.args),
+              canReview(idle:phase == .idle,observed:id,saved:result.id),
+              let output = result.output, output == choice.path else { return nil }
+        if choice.copy { copyRequest(output) }
+        return URL(fileURLWithPath:output)
     }
 
     private func reviewFile(_ id:String) {
@@ -501,11 +509,9 @@ struct Response: Decodable {
                 guard let summary = try await run(["timeline",id]),
                       canReview(idle:phase == .idle,observed:id,saved:summary.id),
                       let choice = RangePicker(summary)?.choose(), phase == .idle else { return }
-                guard let result = try await run(choice.args),
-                      canReview(idle:phase == .idle,observed:id,saved:result.id),
-                      let output = result.output, output == choice.path else { return }
-                if choice.copy { copyRequest(output) }
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:output)])
+                if let output = try await save(id,choice) {
+                    NSWorkspace.shared.activateFileViewerSelecting([output])
+                }
             } catch { alert(error.localizedDescription) }
         }
     }

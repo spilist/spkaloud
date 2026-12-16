@@ -1,0 +1,4 @@
+interface:
+  display_name: "spkaloud"
+  short_description: "Review local feedback and verify fixes with spka"
+  default_prompt: "Use $spkaloud to inspect this local excerpt and verify the interaction after a fix."
