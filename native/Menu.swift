@@ -26,6 +26,7 @@ struct Response: Decodable {
     private var busy = false
     private var owned = false
     private var timer: Timer?
+    private var feedbackUntil = 0.0
     private var keys = [UInt32:EventHotKeyRef]()
     private var latest: String?
     private var watch: DispatchSourceFileSystemObject?
@@ -128,7 +129,7 @@ struct Response: Decodable {
         timer?.invalidate()
         releaseKeys()
         if response != nil {
-            timer = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { _ in
+            timer = Timer.scheduledTimer(withTimeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0.125,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
             }
             #if !FIXTURE
@@ -152,8 +153,13 @@ struct Response: Decodable {
     }
 
     private func tick() {
-        let t = max(0,Int(ProcessInfo.processInfo.systemUptime - began))
-        item.button?.title = active == nil ? "" : String(format:" %02d:%02d",t/60,t%60)
+        guard let button = item.button else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let t = max(0,Int(now - began))
+        let title = active == nil ? "" : now < feedbackUntil ? " ✓" : String(format:" %02d:%02d",t/60,t%60)
+        if button.title != title { button.title = title }
+        let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now * 8) % Mark.recording.count
+        button.image = active == nil ? Mark.idle : Mark.recording[index]
     }
 
     private func render() {
@@ -163,8 +169,6 @@ struct Response: Decodable {
             entry.target = self
             return entry
         }
-        let symbol = active != nil ? "record.circle.fill" : (busy ? "hourglass" : "record.circle")
-        item.button?.image = NSImage(systemSymbolName:symbol,accessibilityDescription:"spkaloud")
         item.button?.contentTintColor = active == nil ? nil : .systemRed
         item.button?.imagePosition = .imageLeading
         tick()
@@ -232,7 +236,8 @@ struct Response: Decodable {
                 if let ms = try await run(["mark",id,""])?.ms, active?.id == id {
                     notice = String(format:label("최근 북마크 %02d:%02d","Last Bookmark %02d:%02d"),ms/60000,ms/1000%60)
                     render()
-                    item.button?.title = " ✓"
+                    feedbackUntil = ProcessInfo.processInfo.systemUptime + 0.9
+                    tick()
                 }
             } catch { alert(error.localizedDescription) }
         }

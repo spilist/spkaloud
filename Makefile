@@ -4,15 +4,22 @@ all: app
 
 APP ?= target/spkaloud.app/Contents
 .PHONY: app
-app: target/release/spkaloud target/release/spka-capture
+app: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cargo build --release --locked
-	mkdir -p $(APP)/MacOS
+	mkdir -p $(APP)/MacOS $(APP)/Resources
+	cp target/spkaloud.icns $(APP)/Resources/
 	cp target/release/spka target/release/spka-capture target/release/spkaloud $(APP)/MacOS
 	cp native/App.plist $(APP)/Info.plist
 	codesign --force --sign - $(APP)/..
 	codesign --verify --deep --strict $(APP)/..
 
-target/release/spkaloud: native/Menu.swift native/Language.swift native/Failure.swift
+target/spkaloud.icns: native/Mark.swift tools/Icon.swift
+	mkdir -p target/spkaloud.iconset
+	xcrun swiftc -parse-as-library $^ -o target/icon
+	target/icon target/spkaloud.iconset
+	iconutil -c icns target/spkaloud.iconset -o $@
+
+target/release/spkaloud: native/Menu.swift native/Mark.swift native/Language.swift native/Failure.swift
 	mkdir -p target/release
 	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $^ -o $@
 
@@ -30,7 +37,7 @@ check: all
 	mkdir -p target/test
 	cp target/release/spka target/test/
 	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Capture.swift native/Activity.swift native/Failure.swift tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Menu.swift native/Language.swift native/Failure.swift tests/MenuFlow.swift -o target/test/menu-flow
+	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Menu.swift native/Mark.swift native/Language.swift native/Failure.swift tests/MenuFlow.swift -o target/test/menu-flow
 	bash tests/check.sh
 
 .PHONY: model
