@@ -1,0 +1,24 @@
+set -euo pipefail
+out=$(mktemp -d "$PWD/target/offline.XXXXXX")
+trap 'rm -rf "$out"' EXIT
+export SPKA_HOME="$PWD/docs/sample"
+offline() {
+    /usr/bin/sandbox-exec -p '(version 1) (allow default) (deny network-outbound (remote ip "*:*")) (deny network-inbound (local ip "*:*"))' "$@"
+}
+offline python3 - <<'PY'
+import socket
+try:
+    socket.socket().bind(('127.0.0.1',0))
+except PermissionError:
+    pass
+else:
+    raise SystemExit('Expected IP bind to be denied')
+PY
+cli=target/build/spkaloud.app/Contents/MacOS/spka
+offline "$cli" overview latest "$out/contact.png" > /dev/null
+offline "$cli" moments latest | grep -q '"host"'
+offline "$cli" around latest 1958 | grep -q 'closePreview'
+offline "$cli" video latest 1700 2300 "$out/clip.mp4" --mask 0,0,0.25,0.25
+offline "$cli" frame "$out/clip.mp4" 200 "$out/preview.png"
+test -s "$out/preview.png"
+echo "Reviewed and exported the sample with IP sockets denied."

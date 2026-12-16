@@ -2,7 +2,7 @@ LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
 .PHONY: all check
 all: app
 
-COMMON := native/Language.swift native/Failure.swift native/Target.swift
+COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Target.swift
 MENU := native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
@@ -103,3 +103,10 @@ public-check:
 	description=$$(gh api "repos/$$repo" --jq .description); \
 	test -n "$$about" && test "$$about" = "$$description" || { echo "GitHub About differs from README"; exit 1; }; \
 	echo "$$repo $$head — $$description"
+
+.PHONY: sandbox offline
+sandbox offline: bundle
+sandbox:
+	bash tools/Sandbox.sh
+offline:
+	bash tools/Offline.sh

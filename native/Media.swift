@@ -6,7 +6,7 @@ struct Media {
     let asset: AVURLAsset
 
     init(_ path:String) {
-        asset = AVURLAsset(url:URL(fileURLWithPath:path),options:[AVURLAssetReferenceRestrictionsKey:AVAssetReferenceRestrictions.forbidAll.rawValue])
+        asset = localMovie(path)
     }
 
     func export(_ kind:String, _ start:Int64, _ end:Int64, _ file:URL, _ mask:String?) async throws {
@@ -51,12 +51,26 @@ struct Media {
         if hasAudio { try FileManager.default.removeItem(at:wav) }
     }
 
-    private func audio(_ range:CMTimeRange, _ file:URL) async throws {
+    func levels(_ interval:Int) async throws {
+        let (reader,source,_) = try await audioReader()
+        var meter = Meter(intervalMs:interval)
+        try check(reader.startReading(),"Cannot read audio")
+        while let sample = source.copyNextSampleBuffer() { meter.add(sample,since:.zero) }
+        try check(reader.status == .completed,"Incomplete audio")
+        FileHandle.standardOutput.write(try JSONEncoder().encode(meter.levels))
+    }
+
+    private func audioReader() async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat) {
         guard let track = try await asset.loadTracks(withMediaType:.audio).first else { throw Failure("No microphone track") }
         let reader = try AVAssetReader(asset:asset)
         let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:48000,channels:1,interleaved:true)!
         let source = AVAssetReaderTrackOutput(track:track,outputSettings:format.settings)
         reader.add(source)
+        return (reader,source,format)
+    }
+
+    private func audio(_ range:CMTimeRange, _ file:URL) async throws {
+        let (reader,source,format) = try await audioReader()
         reader.timeRange = range
         let output = try AVAudioFile(forWriting:file,settings:format.settings,commonFormat:.pcmFormatInt16,interleaved:true)
         try check(reader.startReading(),"Cannot read microphone track")

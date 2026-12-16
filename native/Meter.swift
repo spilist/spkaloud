@@ -2,7 +2,10 @@ import AVFoundation
 import Accelerate
 
 struct Meter {
-    private var seconds = [Float?]()
+    private var peaks = [Float?]()
+    private let interval:Double
+
+    init(intervalMs:Int = 1000) { interval = Double(intervalMs)/1000 }
     private var through = 0.0
     private var gap = 0.0
     private var hot = 0.0
@@ -15,14 +18,20 @@ struct Meter {
         Int(min(0,20 * log10(max(0.000001,value))).rounded())
     }
 
+    var levels:[Int?] { peaks.map { $0.map(Self.decibels) } }
+
     func summary(_ duration:Double) throws -> String {
-        let levels = seconds.map { $0.map(Self.decibels) }
         let data = try JSONSerialization.data(withJSONObject:[
             "seconds":levels,
             "gapMs":Int(max(gap,duration-through)*1000),
             "hotMs":Int(longestHot*1000)
         ] as [String:Any])
         return String(decoding:data,as:UTF8.self)
+    }
+
+    private mutating func record(_ peak:Float,_ index:Int) {
+        while peaks.count <= index { peaks.append(nil) }
+        peaks[index] = max(peaks[index] ?? 0,peak)
     }
 
     mutating func add(_ sample:CMSampleBuffer, since start:CMTime) {
@@ -46,6 +55,20 @@ struct Meter {
                 switch format.mBitsPerChannel {
                 case 32 where float:
                     vDSP_maxmgv(data.assumingMemoryBound(to:Float.self),1,&value,vDSP_Length(size/4))
+                case 16 where signed && interval != 1:
+                    let data = data.assumingMemoryBound(to:Int16.self)
+                    var pos = 0
+                    while pos < size/2 {
+                        let t = time + Double(pos)/format.mSampleRate
+                        guard t <= 1801 else { break }
+                        let index = Int(t/interval)
+                        let stop = min(size/2,pos+max(1,Int(((Double(index+1)*interval-t)*format.mSampleRate).rounded())))
+                        var top:UInt16 = 0
+                        for i in pos..<stop { top = max(top,data[i].magnitude) }
+                        record(Float(top)/32768,index)
+                        pos = stop
+                    }
+                    continue
                 case 16 where signed:
                     for x in UnsafeBufferPointer(start:data.assumingMemoryBound(to:Int16.self),count:size/2) {
                         value = max(value,Float(x.magnitude)/32768)
@@ -63,13 +86,11 @@ struct Meter {
         window = max(window,peak)
         hot = peak >= 0.99 ? hot+duration : 0
         longestHot = max(longestHot,hot)
-        let index = Int(time)
-        while seconds.count <= index { seconds.append(nil) }
-        seconds[index] = max(seconds[index] ?? 0,peak)
+        record(peak,Int(time/interval))
     }
 
     mutating func report(_ now:Double) {
-        guard now-last >= 0.25, !seconds.isEmpty else { return }
+        guard now-last >= 0.25, !peaks.isEmpty else { return }
         last = now
         let level = min(8,max(0,(Self.decibels(window)+60)/7))
         window = 0

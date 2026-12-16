@@ -111,7 +111,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 
 #if !FIXTURE
-@main struct Capture {
+@main
+#endif
+struct Capture {
+    #if !FIXTURE
     @MainActor static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
@@ -119,13 +122,20 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         app.run()
     }
 
+    #endif
+
     @MainActor static func run() async {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
             switch args.first {
             case "actions" where args.count == 2:
                 try InteractionSettings.command(args[1])
+            #if !FIXTURE
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
+            #endif
+            case "levels" where args.count == 3:
+                guard let interval = Int(args[2]), interval >= 50 else { throw Failure("Invalid peak interval") }
+                try await Media(args[1]).levels(interval)
             case "probe" where args.count == 2: try await Media(args[1]).probe()
             case "scan" where args.count == 4:
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
@@ -152,6 +162,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         try bitmap.representation(using: .png, properties: [:])!.write(to: output, options: .withoutOverwriting)
     }
 
+    #if !FIXTURE
     @MainActor static func capture(_ url: URL, _ voice: Bool, _ kind: String, _ value: String) async throws {
         let target = try await Selection.resolve(kind,value)
         signal(SIGINT,SIG_IGN)
@@ -225,5 +236,5 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         sink.queue.sync {}
         try await sink.finish(host())
     }
+    #endif
 }
-#endif

@@ -1,8 +1,15 @@
 import AppKit
 import AVFoundation
+import UniformTypeIdentifiers
 import Carbon.HIToolbox
 
 struct Response: Decodable {
+    let intervalMs:Int?
+    let levels:[Int?]?
+    let ticks:[Tick]?
+    let changes:[[Int]]?
+    let recent:[Recent]?
+    let output:String?
     let home: String?
     let durationMs: Int?
     let configured: Bool?
@@ -28,7 +35,11 @@ struct Response: Decodable {
     private let menu = NSMenu()
     private let cli = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
     private var home: URL?
-    private var exportEntry: NSMenuItem?
+    private var recentEntry: NSMenuItem?
+    private var warning: NSMenuItem?
+    private var quietSince = 0.0
+    private var checkedStorage = -60.0
+    private var lowSpace = false
     private var exporting = false
     private var active: Response?
     private var began = 0.0
@@ -64,7 +75,6 @@ struct Response: Decodable {
         canReview(idle:phase == .idle,observed:observed,saved:latest?.id) ? latest : nil
     }
     private var latest: Response?
-    private var copyEntry: NSMenuItem?
     private var level: Int?
     #if FIXTURE
     let pasteboard = NSPasteboard.withUniqueName()
@@ -175,7 +185,7 @@ struct Response: Decodable {
         }
         actionEntry?.isHidden = actions?.supported == false
         for item in menu.items where item.action == #selector(start(_:)) {
-            item.isEnabled = !setting
+            item.isEnabled = !setting && !exporting
         }
     }
 
@@ -195,9 +205,11 @@ struct Response: Decodable {
         let expected = revision
         let candidate = observed
         Task {
-            var entry = try? await run(["inspect",candidate ?? "latest"])
-            if entry == nil && candidate != nil { entry = try? await run(["inspect","latest"]) }
+            let history = try? await run(["recent"])
+            var entry:Response?
+            if let candidate { entry = try? await run(["inspect",candidate]) }
             guard expected == revision && !owned && phase == .idle else { return }
+            populate(history?.recent ?? [])
             latest = entry
             describeLast()
         }
@@ -207,7 +219,7 @@ struct Response: Decodable {
         let process = Process()
         process.executableURL = cli
         process.arguments = args
-        if args.first == "start" && !args.contains("--screen-only") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if args.first == "start" && !args.contains("--screen-only") {
             process.environment = ProcessInfo.processInfo.environment.merging(["SPKA_METER":"1"]) { _,new in new }
         }
         let output = Pipe()
@@ -235,6 +247,7 @@ struct Response: Decodable {
                         if let level = state.level {
                             DispatchQueue.main.async {
                                 guard self.owned && self.active != nil else { return }
+                                if level > 1 { self.quietSince = ProcessInfo.processInfo.systemUptime }
                                 self.level = level
                                 self.tick()
                             }
@@ -269,6 +282,8 @@ struct Response: Decodable {
                 problem = nil
             }
             level = nil
+            quietSince = ProcessInfo.processInfo.systemUptime
+            checkedStorage = -60
             began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         }
         active = response
@@ -309,7 +324,23 @@ struct Response: Decodable {
         let t = max(0,Int(now - began))
         let title = String(format:" %02d:%02d",t/60,t%60)
         if button.title != title { button.title = title }
-        button.image = Mark.recording[level ?? 8]
+        if now-checkedStorage >= 10, let home {
+            checkedStorage = now
+            let bytes = try? home.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity
+            lowSpace = bytes.map { $0 < 256*1024*1024 } ?? false
+        }
+        let quiet = owned && active?.microphone == true && now-quietSince > 30
+        let message = lowSpace ? label("저장 공간 256MB 미만","Under 256 MB free") :
+            quiet ? label("30초간 마이크 입력이 매우 작음","Very little mic signal for 30s") : nil
+        warning?.isHidden = message == nil
+        warning?.title = message ?? ""
+        if let message {
+            button.toolTip = message
+            button.image = NSImage(systemSymbolName:"exclamationmark.triangle.fill",accessibilityDescription:message)
+        } else {
+            button.toolTip = active?.scope
+            button.image = Mark.recording[NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 8 : level ?? 8]
+        }
     }
 
     private func render() {
@@ -317,8 +348,8 @@ struct Response: Decodable {
         micEntry = nil
         actionEntry = nil
         lastEntry = nil
-        copyEntry = nil
-        exportEntry = nil
+        warning = nil
+        recentEntry = nil
         menu.autoenablesItems = false
         func add(_ title:String,_ action:Selector? = nil) -> NSMenuItem {
             let entry = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
@@ -341,6 +372,8 @@ struct Response: Decodable {
             let summary = [name,mic,input].joined(separator:" · ")
             menu.addItem(.sectionHeader(title:summary))
             item.button?.toolTip = summary
+            warning = add("")
+            tick()
             let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
             if stopKey != nil {
                 stop.keyEquivalent = "s"
@@ -367,9 +400,10 @@ struct Response: Decodable {
         }
         menu.addItem(.separator())
         if phase == .idle {
-            lastEntry = add(label("최근 녹화 열기","Open Last Recording"),#selector(openLast))
-            copyEntry = add(label("검토 요청 복사","Copy Review Request"),#selector(copyReview))
-            exportEntry = add(label("구간 내보내기…","Export Range…"),#selector(exportRange))
+            lastEntry = add(label("녹화 검토…","Review Recording…"),#selector(openLast))
+            recentEntry = add(label("최근 녹화","Recent Recordings"))
+            recentEntry?.isHidden = true
+            _ = add(label("동영상 열기…","Open Movie…"),#selector(openMovie))
             describeLast()
         }
         _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
@@ -377,12 +411,10 @@ struct Response: Decodable {
     }
 
     private func describeLast() {
-        lastEntry?.isHidden = latest == nil
+        for row in menu.items where row.action == #selector(start(_:)) { row.isEnabled = !setting && !exporting }
+        lastEntry?.isHidden = reviewable == nil
+        lastEntry?.isEnabled = !exporting
         lastEntry?.subtitle = nil
-        copyEntry?.isHidden = reviewable == nil
-        exportEntry?.isHidden = reviewable == nil
-        exportEntry?.isEnabled = !exporting
-        exportEntry?.title = exporting ? label("처리 중…","Working…") : label("구간 내보내기…","Export Range…")
         let messages = [
             "micGap":label("마이크 입력 끊김","Microphone gap"),
             "highMic":label("음량이 계속 높음","Sustained high peaks"),
@@ -408,56 +440,78 @@ struct Response: Decodable {
         }
     }
 
-    @objc private func copyReview() {
-        guard let id = reviewable?.id else { return }
-        Task {
-            guard let checked = try? await run(["inspect",id]), checked.id == id, let video = checked.video,
-                  reviewable?.id == id else { refresh(); return }
-            copyRequest(id,video,checked.eventLog)
+    private func populate(_ rows:[Recent]) {
+        let list = NSMenu()
+        for row in rows {
+            let entry = list.addItem(withTitle:String(row.id.prefix(10))+"   "+row.id.dropFirst(11).prefix(8).replacingOccurrences(of:"-",with:":"),action:#selector(selectRecent(_:)),keyEquivalent:"")
+            entry.target = self
+            entry.representedObject = row
+            entry.subtitle = row.durationMs.map { String(format:"%d:%02d",$0/60000,$0/1000%60) } ?? label("복구 시도…","Attempt Recovery…")
         }
+        recentEntry?.submenu = list
+        recentEntry?.isEnabled = !rows.isEmpty
+        recentEntry?.isHidden = rows.isEmpty
     }
 
-    private func copyRequest(_ id:String,_ video:String,_ log:String?) {
-        let request = label(
-            "이 Mac에서 아래 녹화만 검토해 줘. 외부로 전송하지 마. 불편을 말한 지점의 전후 화면과 조작을 시각과 함께 정리하고 관찰과 추측을 구분해 줘. 음성을 못 들었다면 알려 줘.",
-            "Review only this local recording without uploading it. Locate spoken feedback and compare the screen and interactions before and after. Give timestamps, separate observations from guesses and say if audio was unavailable.")
-        let lines = [request,video,log,"spka overview "+id]
-        pasteboard.clearContents()
-        if !pasteboard.setString(lines.compactMap { $0 }.joined(separator:"\n"),forType:.string) {
-            alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
-        }
-    }
-
-    @objc private func exportRange() {
-        guard !exporting, let session = reviewable, let id = session.id else { return }
-        exporting = true
-        describeLast()
+    @objc private func selectRecent(_ sender:NSMenuItem) {
+        guard let row = sender.representedObject as? Recent else { return }
+        if row.durationMs != nil { reviewFile(row.id); return }
+        guard phase == .idle && !exporting else { return }
+        let save = NSSavePanel()
+        save.title = label("재생 가능한 부분을 새 파일로 복구","Recover Playable Portion to a New File")
+        save.nameFieldStringValue = row.id+"-recovered.mp4"
+        guard save.runModal() == .OK, let output = save.url else { return }
         Task {
-            defer { exporting = false; describeLast() }
-            let preview = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".png")
-            defer { try? FileManager.default.removeItem(at:preview) }
             do {
-                guard let summary = try await run(["overview",id,preview.path]), summary.id == id,
-                      let duration = summary.durationMs, reviewable?.id == id,
-                      let args = RangePicker.choose(preview,duration,session.microphone == true,id) else { return }
-                _ = try await run(args)
-                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:args.last!)])
+                _ = try await run(["recover",row.id,output.path])
+                reviewFile(output.path)
             } catch { alert(error.localizedDescription) }
         }
     }
 
+    @objc private func openMovie() {
+        guard phase == .idle && !exporting else { return }
+        let open = NSOpenPanel()
+        open.allowedContentTypes = [.mpeg4Movie,.quickTimeMovie]
+        guard open.runModal() == .OK, let file = open.url else { return }
+        reviewFile(file.resolvingSymlinksInPath().path)
+    }
+
     @objc private func openLast() {
-        guard let path = latest?.video else { return }
-        let movie = URL(fileURLWithPath:path)
-        guard FileManager.default.fileExists(atPath:movie.path), NSWorkspace.shared.open(movie) else {
-            refresh()
-            alert(label("녹화 파일을 열 수 없습니다. 녹화 폴더를 확인하세요.","Couldn’t open this recording. Check the recordings folder."))
-            return
+        if let id = reviewable?.id { reviewFile(id) }
+    }
+
+    func copyRequest(_ output:String) {
+        let request = label(
+            "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
+            "Review only this local excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. After a fix, reproduce the interaction and compare.")
+        pasteboard.clearContents()
+        if !pasteboard.setString(request+"\n"+output,forType:.string) {
+            alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
+        }
+    }
+
+    private func reviewFile(_ id:String) {
+        guard phase == .idle && !exporting else { return }
+        exporting = true
+        describeLast()
+        Task {
+            defer { exporting = false; describeLast() }
+            do {
+                guard let summary = try await run(["timeline",id]),
+                      canReview(idle:phase == .idle,observed:id,saved:summary.id),
+                      let choice = RangePicker(summary)?.choose(), phase == .idle else { return }
+                guard let result = try await run(choice.args),
+                      canReview(idle:phase == .idle,observed:id,saved:result.id),
+                      let output = result.output, output == choice.path else { return }
+                if choice.copy { copyRequest(output) }
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:output)])
+            } catch { alert(error.localizedDescription) }
         }
     }
 
     @objc private func start(_ sender:NSMenuItem) {
-        guard !owned, !setting, phase == .idle, let scope = sender.representedObject as? String else { return }
+        guard !owned, !setting, !exporting, phase == .idle, let scope = sender.representedObject as? String else { return }
         let selection = ["--pick",scope]
         if micBlocked {
             let dialog = appAlert(CaptureIssue.microphone.localizedDescription,label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only."))

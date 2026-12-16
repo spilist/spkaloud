@@ -48,6 +48,19 @@ fn changes(summary: &Value, lo: u64, hi: u64) -> Result<Vec<[u64; 2]>> {
 pub fn timeline(root: &Path, id: &str) -> Result<()> {
     let mut summary = review::read(root, id)?;
     let end = duration(&summary)?;
+    if summary["microphone"] == true
+        && (end <= 180_000 || summary["levels"].is_null() && end <= 1_800_000)
+    {
+        let interval = end.div_ceil(1600).max(50);
+        if let Ok(levels) = review::analyze(
+            "levels",
+            summary["video"].as_str().context("Missing movie")?,
+            &[interval.to_string()],
+        ) {
+            summary["levels"] = levels;
+            summary["intervalMs"] = interval.into();
+        }
+    }
     let mut ticks = Vec::new();
     let mut drag = None;
     actions(&summary, 0, end, |row, ms| {

@@ -24,7 +24,7 @@ import AppKit
             }
             let actions = label("조작 기록","Interactions")
             let microphone = label("마이크","Microphone")
-            let recent = label("최근 녹화 열기","Open Last Recording")
+            let recent = label("최근 녹화","Recent Recordings")
             if ProcessInfo.processInfo.environment["REOPEN"] != nil {
                 _ = await find(microphone,state:.off)
                 let (menu,index) = await find(actions,state:.mixed)
@@ -33,7 +33,7 @@ import AppKit
                 precondition(row.mixedStateImage != nil)
                 precondition(!menu.items.contains { $0.title.contains(label("입력 모니터링","Input Monitoring")) })
                 _ = await find(recent)
-                precondition(!menu.items.contains { !$0.isHidden && $0.title == label("검토 요청 복사","Copy Review Request") })
+                precondition(!menu.items.contains { !$0.isHidden && $0.title == label("녹화 검토…","Review Recording…") })
                 let options = row.submenu!
                 let disable = options.indexOfItem(withTitle:label("조작 기록 끄기","Turn Off Interactions"))
                 precondition(disable >= 0)
@@ -58,34 +58,43 @@ import AppKit
             await click(label("선택 영역…","Selected Portion…"))
             _ = await find(label("화면 기록 설정…","Screen Recording Settings…"))
             let (failed,_) = await find(recent)
-            precondition(!failed.items.contains { !$0.isHidden && $0.title == label("검토 요청 복사","Copy Review Request") })
+            precondition(!failed.items.contains { !$0.isHidden && $0.title == label("녹화 검토…","Review Recording…") })
             precondition(NSApp.modalWindow == nil)
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
             await click(label("녹화 중지","Stop Recording"))
-            _ = await find(label("최근 녹화 열기","Open Last Recording"))
-            await click(label("검토 요청 복사","Copy Review Request"))
-            while delegate.pasteboard.string(forType:.string) == nil { try? await Task.sleep(for:.milliseconds(20)) }
-            let request = delegate.pasteboard.string(forType:.string)!
-            let lines = request.components(separatedBy:"\n")
-            precondition(lines.count == 4)
-            let folder = URL(fileURLWithPath:lines[1]).deletingLastPathComponent()
-            let id = folder.lastPathComponent
-            precondition(lines[3] == "spka overview "+id)
-            let manifest = try! Data(contentsOf:folder.appendingPathComponent("manifest.json"))
-            let summary = try! JSONSerialization.jsonObject(with:manifest) as! [String:Any]
-            precondition(summary["id"] as? String == id)
-            for (index,file,key) in [(1,"recording.mp4","bytes"),(2,"events.jsonl","eventBytes")] {
-                let path = folder.appendingPathComponent(file)
-                precondition(lines[index] == path.path)
-                let size = try! path.resourceValues(forKeys:[.fileSizeKey]).fileSize
-                precondition(size != nil && size == summary[key] as? Int)
+            _ = await find(label("녹화 검토…","Review Recording…"))
+            let (history,index) = await find(recent)
+            let selection = history.items[index].submenu!.items.first!.representedObject as! Recent
+            let cli = Process()
+            cli.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
+            cli.arguments = ["timeline",selection.id]
+            let pipe = Pipe()
+            cli.standardOutput = pipe
+            try! cli.run()
+            let summary = try! JSONDecoder().decode(Response.self,from:pipe.fileHandleForReading.readDataToEndOfFile())
+            cli.waitUntilExit()
+            precondition(canReview(idle:true,observed:selection.id,saved:summary.id))
+            let picker = RangePicker(summary)!
+            let panel = picker.panel
+            panel.contentView!.layoutSubtreeIfNeeded()
+            let track = picker.track
+            let range = track.bounds.width-16
+            @MainActor func mouse(_ type:NSEvent.EventType,_ fraction:CGFloat) -> NSEvent {
+                let p = track.convert(CGPoint(x:8+range*fraction,y:40),to:nil)
+                return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:panel.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
             }
-            let sheet = URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!).appendingPathComponent("overview.png")
-            let (picker,start,end,type) = RangePicker.layout(sheet,5000,true)
-            picker.layout()
-            precondition(picker.accessoryView!.frame.height > 200 && type.numberOfItems == 2)
-            precondition(start.stringValue == "0:00" && end.stringValue == "0:05.000")
+            track.mouseDown(with:mouse(.leftMouseDown,0))
+            track.mouseDragged(with:mouse(.leftMouseDragged,0.2))
+            track.mouseDown(with:mouse(.leftMouseDown,1))
+            track.mouseDragged(with:mouse(.leftMouseDragged,0.7))
+            let result = picker.arguments("excerpt.mp4")!
+            precondition(result == ["video",selection.id,"1000","3500","excerpt.mp4"])
+            precondition(picker.type.numberOfItems == 4)
+            precondition(delegate.pasteboard.string(forType:.string) == nil)
+            delegate.copyRequest(result[4])
+            let request = delegate.pasteboard.string(forType:.string)!
+            precondition(request.hasSuffix("\nexcerpt.mp4") && !request.contains(selection.id))
             delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")

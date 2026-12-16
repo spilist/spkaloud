@@ -25,11 +25,8 @@ import ScreenCaptureKit
     }
 
     @MainActor static func main() async throws {
-        if CommandLine.arguments[1] == "actions" {
-            try InteractionSettings.command(CommandLine.arguments[2])
-            return
-        }
         let args = CommandLine.arguments
+        guard args.count == 6 && args[1] == "capture" else { return await Capture.run() }
         if args[4] == "--pick" {
             let target = Target(rawValue:args[5])!
             let env = ProcessInfo.processInfo.environment
