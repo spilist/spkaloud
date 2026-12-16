@@ -37,7 +37,7 @@ cli=target/test/spka
     target/release/spka silent "$movie" 0 950 "$out/redacted.mp4" --mask 0,0,0.5,0.5
     test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/redacted.mp4")" = video
     ffmpeg -nostdin -loglevel error -i "$out/redacted.mp4" -vf 'scale=2:2:flags=neighbor' -pix_fmt gray -f rawvideo - |
-        python3 -c 'import sys; b=sys.stdin.buffer.read(); assert b and all(p<10 if i%4==0 else p>245 for i,p in enumerate(b))'
+        od -An -v -tu1 | awk '{for(i=1;i<=NF;i++) if(n++%4==0 ? $i>=10 : $i<=245) bad=1} END {exit !(n>0 && !bad)}'
     if target/release/spka video "$movie" 0 700 "$out/invalid.mp4" --mask invalid; then exit 1; fi
     test ! -e "$out/invalid.mp4"
     target/release/spka moments "$movie" | grep '"ms":1000'

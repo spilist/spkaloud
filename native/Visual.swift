@@ -36,10 +36,6 @@ struct Visual {
         defer { last = ms }
         guard last >= 0, peak >= 6 || total >= 96 else { return }
         let score = peak*16+total
-        if let prior = changes.last, ms/250 == prior[0]/250 {
-            guard score > prior[1] else { return }
-            changes.removeLast()
-        }
         changes.append([ms,score])
     }
 }

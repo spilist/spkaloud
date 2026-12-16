@@ -133,18 +133,17 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         let (burst, next) = rest.split_at(length);
         rest = next;
         let mut reasons = BTreeMap::new();
-        for &(ms, kind, score) in burst {
-            reasons
-                .entry(kind)
-                .and_modify(|pair: &mut (u64, u64)| {
-                    if score > pair.1 {
-                        *pair = (ms, score)
-                    }
-                })
-                .or_insert((ms, score));
+        for &(_, kind, score) in burst {
+            let best = reasons.entry(kind).or_insert(0);
+            *best = score.max(*best);
         }
-        let ms = reasons.values().max_by_key(|pair| pair.1).unwrap().0;
-        let rank: u64 = reasons.values().map(|p| p.1).sum();
+        let &(_, strongest, peak) = burst.iter().max_by_key(|cue| cue.2).unwrap();
+        let ms = burst
+            .iter()
+            .find(|cue| cue.1 == strongest && cue.2 * 5 >= peak * 4)
+            .unwrap()
+            .0;
+        let rank: u64 = reasons.values().sum();
         rows.push((
             rank,
             ms,
