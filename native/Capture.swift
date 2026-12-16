@@ -1,0 +1,172 @@
+import Foundation
+import ScreenCaptureKit
+import AVFoundation
+import AppKit
+
+struct Failure: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+func check(_ ok: Bool, _ message: String) throws {
+    if !ok { throw Failure(message) }
+}
+
+func host() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
+
+final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
+    let queue = DispatchQueue(label: "spka.samples")
+    let writer: AVAssetWriter
+    let video: AVAssetWriterInput
+    let mic: AVAssetWriterInput?
+    var first: CMTime?
+    var last: CMSampleBuffer?
+    var sound = 0
+    var dropped = 0
+    var error: Error?
+
+    init(_ url: URL, _ width: Int, _ height: Int, _ voice: Bool) throws {
+        writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: width, AVVideoHeightKey: height,
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: 320000,
+                AVVideoExpectedSourceFrameRateKey: 10,
+                AVVideoMaxKeyFrameIntervalDurationKey: 4,
+                AVVideoAllowFrameReorderingKey: false
+            ]
+        ])
+        mic = voice ? AVAssetWriterInput(mediaType: .audio, outputSettings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+            AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000
+        ]) : nil
+        super.init()
+        for input in [video, mic].compactMap({$0}) {
+            input.expectsMediaDataInRealTime = true
+            try check(writer.canAdd(input), "Encoder unavailable")
+            writer.add(input)
+        }
+        writer.movieFragmentInterval = CMTime(seconds: 4, preferredTimescale: 600)
+        try check(writer.startWriting(), writer.error?.localizedDescription ?? "Cannot start encoder")
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        queue.async { self.error = error }
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type == .screen {
+            guard let info = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo:Any]],
+                  info.first?[.status] as? Int == SCFrameStatus.complete.rawValue else { return }
+        }
+        ingest(sample, type == .screen)
+    }
+
+    func ingest(_ sample: CMSampleBuffer, _ screen: Bool) {
+        guard error == nil, sample.isValid, sample.dataReadiness == .ready else { return }
+        let time = sample.presentationTimeStamp
+        if first == nil {
+            guard screen else { return }
+            writer.startSession(atSourceTime: time)
+            first = time
+        }
+        guard time >= first!, let input = screen ? video : mic else { return }
+        guard input.isReadyForMoreMediaData else {
+            if screen { dropped += 1 } else { error = Failure("Microphone encoder fell behind") }
+            return
+        }
+        guard input.append(sample) else {
+            error = writer.error ?? Failure("Could not write sample")
+            return
+        }
+        if screen { last = sample } else { sound += 1 }
+    }
+
+    func finish(_ end: CMTime) async throws {
+        if let error { throw error }
+        guard let first, let last, end > first else { throw Failure("No complete frames") }
+        try check(mic == nil || sound > 0, "No microphone samples")
+        let final = end - CMTime(value: 1, timescale: 600)
+        if final > last.presentationTimeStamp {
+            var timing = CMSampleTimingInfo(duration: end-final,presentationTimeStamp: final,decodeTimeStamp: .invalid)
+            var copy: CMSampleBuffer?
+            let status = CMSampleBufferCreateCopyWithNewTiming(allocator: nil,sampleBuffer: last,sampleTimingEntryCount: 1,sampleTimingArray: &timing,sampleBufferOut: &copy)
+            try check(status == 0 && copy != nil && video.append(copy!), "Cannot extend final frame")
+        }
+        writer.endSession(atSourceTime: end)
+        video.markAsFinished()
+        mic?.markAsFinished()
+        await writer.finishWriting()
+        try check(writer.status == .completed, writer.error?.localizedDescription ?? "Incomplete recording")
+        print("done",Int((end-first).seconds*1000),dropped)
+    }
+}
+
+#if !FIXTURE
+@main struct Capture {
+    static func main() async {
+        do {
+            let args = Array(CommandLine.arguments.dropFirst())
+            switch args.first {
+            case "capture": try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic")
+            case "frame": try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
+            default: throw Failure("Use spka")
+            }
+        } catch {
+            FileHandle.standardError.write(Data((error.localizedDescription+"\n").utf8))
+            exit(1)
+        }
+    }
+
+    static func frame(_ url: URL, _ ms: Int64, _ output: URL) async throws {
+        let source = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        source.requestedTimeToleranceAfter = .zero
+        let (image, _) = try await source.image(at: CMTime(value: ms,timescale: 1000))
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        try bitmap.representation(using: .png, properties: [:])!.write(to: output, options: .withoutOverwriting)
+    }
+
+    static func capture(_ url: URL, _ voice: Bool) async throws {
+        signal(SIGINT,SIG_IGN)
+        if voice {
+            try check(await AVCaptureDevice.requestAccess(for: .audio), "Allow microphone access or use --screen-only")
+        }
+        let content = try await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: {$0.displayID == CGMainDisplayID()}) else { throw Failure("No main display") }
+        let options = SCStreamConfiguration()
+        options.width = min(1440, display.width) / 2 * 2
+        options.height = options.width * display.height / display.width / 2 * 2
+        options.minimumFrameInterval = CMTime(value: 1,timescale: 10)
+        options.queueDepth = 4
+        options.showsCursor = true
+        options.captureMicrophone = voice
+        let sink = try Recorder(url,options.width,options.height,voice)
+        let stream = SCStream(filter: SCContentFilter(display: display,excludingWindows: []),configuration: options,delegate: sink)
+        try stream.addStreamOutput(sink,type: .screen,sampleHandlerQueue: sink.queue)
+        if voice { try stream.addStreamOutput(sink,type: .microphone,sampleHandlerQueue: sink.queue) }
+        try await stream.startCapture()
+        for i in 0...100 {
+            try await Task.sleep(for: .milliseconds(100))
+            let ready = try sink.queue.sync {
+                if let error = sink.error { throw error }
+                return sink.last != nil && (!voice || sink.sound > 0)
+            }
+            if ready { break }
+            try check(i < 100, "Screen or microphone did not start")
+        }
+        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000))
+        fflush(stdout)
+        let stop = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { _ = readLine(); stop.signal() }
+        let stopped = { stop.wait(timeout: .now()) == .success }
+        while !stopped() {
+            try await Task.sleep(for: .milliseconds(80))
+            if let error = sink.queue.sync(execute: {sink.error}) { throw error }
+        }
+        try await stream.stopCapture()
+        sink.queue.sync {}
+        try await sink.finish(host())
+    }
+}
+#endif
