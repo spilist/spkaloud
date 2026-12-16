@@ -78,9 +78,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         ["start", options @ ..] => start(root, options),
-        ["mark", id, text] => send(json!({"session":id,"kind":"mark","text":text})),
         ["stop", id] => send(json!({"session":id,"stop":true})),
-        ["mark", text] => send(json!({"kind":"mark","text":text})),
         ["event", id, kind, data] => {
             send(json!({"session":id,"kind":kind,"data":serde_json::from_str::<Value>(data)?}))
         }
@@ -120,7 +118,7 @@ fn main() -> Result<()> {
             println!(
                 "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
      Default: choose a window, microphone on. Use --display main for the whole screen.
-spka status | mark [ID] TEXT | event ID KIND JSON | stop [ID]
+spka status | event ID KIND JSON | stop [ID]
 spka actions [on|off] | latest | list | inspect ID | frame ID MS FILE.png"
             );
             Ok(())

@@ -14,7 +14,6 @@ struct Response: Decodable {
     let input: String?
     let elapsedMs: Int?
     let durationMs: Int?
-    let ms: Int?
 }
 
 #if !FIXTURE
@@ -53,12 +52,10 @@ struct Response: Decodable {
     private var busy = false
     private var owned = false
     private var timer: Timer?
-    private var feedbackUntil = 0.0
-    private var keys = [UInt32:EventHotKeyRef]()
+    private var stopKey: EventHotKeyRef?
     private var latest: String?
     private var watch: DispatchSourceFileSystemObject?
     private var problem: CaptureIssue?
-    private var notice: String?
     private var revision = 0
 
     static func main() {
@@ -76,10 +73,9 @@ struct Response: Decodable {
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hot = EventHotKeyID()
             guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&hot) == noErr, hot.signature == 0x53504B41 else { return OSStatus(eventNotHandledErr) }
-            let code = hot.id
             DispatchQueue.main.async {
-                guard let app = NSApp.delegate as? Menu, app.keys[code] != nil else { return }
-                if code == 1 { app.mark() } else if code == 2 { app.stop() }
+                guard let app = NSApp.delegate as? Menu, app.stopKey != nil else { return }
+                app.stop()
             }
             return noErr
         },1,&key,nil,nil)
@@ -167,9 +163,9 @@ struct Response: Decodable {
         revision += 1
         let expected = revision
         Task {
-            let response = try? await run(["status"])
+            let response = FileManager.default.fileExists(atPath:home.appendingPathComponent(".control").path) ? try? await run(["status"]) : nil
             guard expected == revision && !owned && !busy else { return }
-            update(response)
+            if response?.id != active?.id { update(response) }
             if response == nil { refreshLast() }
         }
     }
@@ -232,13 +228,11 @@ struct Response: Decodable {
 
     private func update(_ response: Response?) {
         if response?.id != active?.id {
-            notice = nil
-            feedbackUntil = 0
             began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         }
         active = response
         timer?.invalidate()
-        releaseKeys()
+        releaseStopKey()
         if response != nil {
             let ticker = Timer(timeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0.125,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
@@ -247,12 +241,10 @@ struct Response: Decodable {
             timer = ticker
             #if !FIXTURE
             if !NSWorkspace.shared.isVoiceOverEnabled {
-                for (id,key) in [(UInt32(1),kVK_ANSI_M),(UInt32(2),kVK_ANSI_S)] {
-                    var hotkey: EventHotKeyRef?
-                    if RegisterEventHotKey(UInt32(key),UInt32(controlKey | optionKey),
-                        EventHotKeyID(signature:0x53504B41,id:id),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&hotkey) == noErr {
-                        keys[id] = hotkey
-                    }
+                var key: EventHotKeyRef?
+                if RegisterEventHotKey(UInt32(kVK_ANSI_S),UInt32(controlKey | optionKey),
+                    EventHotKeyID(signature:0x53504B41,id:1),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&key) == noErr {
+                    stopKey = key
                 }
             }
             #endif
@@ -260,19 +252,24 @@ struct Response: Decodable {
         render()
     }
 
-    private func releaseKeys() {
-        for key in keys.values { UnregisterEventHotKey(key) }
-        keys.removeAll()
+    private func releaseStopKey() {
+        if let stopKey { UnregisterEventHotKey(stopKey) }
+        stopKey = nil
     }
 
     private func tick() {
         guard let button = item.button else { return }
+        guard active != nil else {
+            button.title = ""
+            button.image = problem == nil ? Mark.idle : NSImage(systemSymbolName:"exclamationmark.triangle",accessibilityDescription:problem?.localizedDescription)
+            return
+        }
         let now = ProcessInfo.processInfo.systemUptime
         let t = max(0,Int(now - began))
-        let title = active == nil ? "" : String(format:" %02d:%02d",t/60,t%60)
+        let title = String(format:" %02d:%02d",t/60,t%60)
         if button.title != title { button.title = title }
         let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now * 8) % Mark.recording.count
-        button.image = active == nil ? (problem == nil ? Mark.idle : NSImage(systemSymbolName:"exclamationmark.triangle",accessibilityDescription:problem?.localizedDescription)) : now < feedbackUntil ? Mark.confirmed : Mark.recording[index]
+        button.image = Mark.recording[index]
     }
 
     private func render() {
@@ -300,15 +297,10 @@ struct Response: Decodable {
             let summary = [name,mic,input].joined(separator:" · ")
             menu.addItem(.sectionHeader(title:summary))
             item.button?.toolTip = summary
-            let mark = add(label("북마크 추가","Add Bookmark"),#selector(mark))
             let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
-            for (id,entry,key) in [(UInt32(1),mark,"m"),(UInt32(2),stop,"s")] where keys[id] != nil {
-                entry.keyEquivalent = key
-                entry.keyEquivalentModifierMask = [.control,.option]
-            }
-            if let notice {
-                menu.addItem(.separator())
-                _ = add(notice)
+            if stopKey != nil {
+                stop.keyEquivalent = "s"
+                stop.keyEquivalentModifierMask = [.control,.option]
             }
         } else {
             item.button?.toolTip = problem?.localizedDescription ?? "spkaloud"
@@ -387,7 +379,6 @@ struct Response: Decodable {
         problem = nil
         owned = true
         busy = true
-        notice = nil
         render()
         Task {
             do {
@@ -404,23 +395,9 @@ struct Response: Decodable {
         }
     }
 
-    @objc private func mark() {
-        guard let id = active?.id, !busy else { return }
-        Task {
-            do {
-                if let ms = try await run(["mark",id,""])?.ms, active?.id == id {
-                    notice = String(format:label("최근 북마크 %02d:%02d","Last Bookmark %02d:%02d"),ms/60000,ms/1000%60)
-                    render()
-                    feedbackUntil = ProcessInfo.processInfo.systemUptime + 0.9
-                    tick()
-                }
-            } catch { alert(error.localizedDescription) }
-        }
-    }
-
     @objc private func stop() {
         guard let id = active?.id, !busy else { return }
-        releaseKeys()
+        releaseStopKey()
         busy = true
         render()
         Task {
@@ -434,8 +411,9 @@ struct Response: Decodable {
             } catch {
                 guard active?.id == id else { return }
                 busy = false
-                if owned { update(active) } else { refresh() }
-                alert(error.localizedDescription)
+                update(active)
+                refresh()
+                alert(label("녹화 중지를 확인하지 못했습니다. 시간이 계속 흐르면 다시 중지하세요.","Couldn’t confirm the stop request. If the timer is still running, stop again."))
             }
         }
     }

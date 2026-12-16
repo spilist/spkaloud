@@ -59,10 +59,6 @@ import AppKit
             precondition(NSApp.modalWindow == nil)
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
-            let width = delegate.item.button?.title.count
-            await click(label("북마크 추가","Add Bookmark"))
-            _ = await find(label("최근 북마크","Last Bookmark"))
-            precondition(width == delegate.item.button?.title.count)
             await click(label("녹화 중지","Stop Recording"))
             _ = await find(label("최근 녹화 열기","Open Last Recording"))
             let external = Process()

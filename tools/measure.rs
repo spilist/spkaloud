@@ -23,7 +23,17 @@ fn main() {
         .unwrap();
     let mut lines = BufReader::new(owner.stdout.take().unwrap()).lines();
     assert!(lines.next().unwrap().unwrap().contains("elapsedMs"));
-    for args in [&["status"][..], &["mark", "sample"][..]] {
+    let session = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .find(|entry| entry.path().is_dir())
+        .unwrap()
+        .file_name();
+    let id = session.to_str().unwrap();
+    for args in [
+        &["status"][..],
+        &["event", id, "slide", r#"{"id":"intro"}"#][..],
+    ] {
         let mut us = Vec::new();
         for _ in 0..50 {
             let start = Instant::now();

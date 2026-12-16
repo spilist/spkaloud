@@ -35,7 +35,7 @@ fn now() -> Result<u64> {
 
 pub fn request(value: Value) -> Result<()> {
     let data = value.to_string();
-    ensure!(data.len() <= LIMIT as usize, "Marker too large");
+    ensure!(data.len() <= LIMIT as usize, "Request too large");
     let mut client = UnixStream::connect(SOCKET).context("No active recording")?;
     client.write_all(data.as_bytes())?;
     client.shutdown(Shutdown::Write)?;

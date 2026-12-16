@@ -2,7 +2,7 @@
 
 Judge the result by what a person can replay. Prefer removing work to dividing it. Count bytes, elapsed time and lost samples. Test with synthetic media before asking for private inputs.
 
-Keep one owner for every transition. A visible foreground process owns the recording. Closing a session must never promote incomplete media. A marker is acknowledged only after its event reaches disk.
+Keep one owner for every transition. A visible foreground process owns the recording. Closing a session must never promote incomplete media. Acknowledge host events only after syncing them to disk.
 
 Keep clips and notes local. Give agents only the interval or frame the user asks for. Persist only approved action categories within the selected scope. Never store raw keys, typed characters, clipboard contents or application names in automatic events. Omit uncertain interactions. Keep recording available without interaction permission.
 
