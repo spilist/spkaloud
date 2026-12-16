@@ -72,22 +72,6 @@ extension Selection {
 
     init(_ scope: ActivityScope) { self.scope = scope }
 
-    static func permission(review:Bool = false) -> Bool {
-        let settings = UserDefaults.standard
-        let key = "feedbackActions"
-        if review || settings.object(forKey:key) == nil {
-            let alert = NSAlert()
-            alert.messageText = label("피드백에 조작 기록 포함", "Include interactions in feedback")
-            alert.informativeText = label("녹화 중 선택한 범위의 포인터 동작을 기록합니다. 앱이나 창을 선택하면 일부 편집 명령과 타이핑 여부도 남깁니다. 입력한 글자나 클립보드 내용은 이벤트에 남기지 않습니다. 이 선택은 다음 녹화에도 적용됩니다.", "Record pointer actions in the selected area. For an app or window, also record common editing commands and whether typing occurred. No typed text or clipboard contents are saved. This choice applies to future recordings.")
-            alert.addButton(withTitle:label("조작 기록 포함","Include Actions"))
-            alert.addButton(withTitle:label("포함하지 않기","Skip Actions")).keyEquivalent = "\u{1b}"
-            NSApp.activate(ignoringOtherApps:true)
-            settings.set(alert.runModal() == .alertFirstButtonReturn,forKey:key)
-        }
-        guard settings.bool(forKey:key) else { return false }
-        return CGPreflightListenEventAccess() || CGRequestListenEventAccess()
-    }
-
     private var front: pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1 }
 
     private func surfaces() -> [Surface] {

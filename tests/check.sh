@@ -50,6 +50,8 @@ if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc
+last=$("$cli" latest)
+echo "$last" | grep "$(basename "$silent")"
 export FAIL=1
 start
 if "$cli" event "$id" slide "{}"; then exit 1; fi
@@ -57,4 +59,6 @@ if "$cli" stop "$id"; then exit 1; fi
 kill -INT "$owner"
 if wait "$owner"; then exit 1; fi
 "$cli" list | grep '"incomplete":true'
+test "$last" = "$("$cli" latest)"
+REOPEN=1 NO_PERMISSION=1 target/test/menu-flow
 rm -r "$SPKA_HOME"

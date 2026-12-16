@@ -1,7 +1,13 @@
 import AppKit
+import AVFoundation
 import Carbon.HIToolbox
 
 struct Response: Decodable {
+    let configured: Bool?
+    let enabled: Bool?
+    let granted: Bool?
+    let supported: Bool?
+    let latest: String?
     let id: String?
     let microphone: Bool?
     let scope: String?
@@ -14,7 +20,7 @@ struct Response: Decodable {
 #if !FIXTURE
 @main
 #endif
-@MainActor final class Menu: NSObject, NSApplicationDelegate {
+@MainActor final class Menu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private let cli = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
@@ -22,7 +28,21 @@ struct Response: Decodable {
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/spkaloud")
     private var active: Response?
     private var began = 0.0
-    private var mic = true
+    #if FIXTURE
+    private let preferences = UserDefaults(suiteName:"com.spilist.spkaloud.test." + URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!).lastPathComponent)!
+    #else
+    private let preferences = UserDefaults.standard
+    #endif
+    private var mic: Bool {
+        get { preferences.object(forKey:"microphone") as? Bool ?? true }
+        set { preferences.set(newValue,forKey:"microphone") }
+    }
+    private var actions: Response?
+    private var setting = false
+    private var preferenceRevision = 0
+    private var actionEntry: NSMenuItem?
+    private var permissionEntry: NSMenuItem?
+    private var lastEntry: NSMenuItem?
     private var busy = false
     private var owned = false
     private var timer: Timer?
@@ -41,7 +61,9 @@ struct Response: Decodable {
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        item.button?.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
         item.menu = menu
+        menu.delegate = self
         var key = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hot = EventHotKeyID()
@@ -65,6 +87,48 @@ struct Response: Decodable {
         } catch { alert(error.localizedDescription) }
         render()
         refresh()
+        readSettings()
+    }
+
+    func menuWillOpen(_ menu:NSMenu) {
+        if !owned && !busy && active == nil {
+            readSettings()
+            refreshLast()
+        }
+    }
+
+    private func readSettings(_ change:String? = nil) {
+        guard !setting else { return }
+        preferenceRevision += 1
+        let expected = preferenceRevision
+        setting = change != nil
+        applySettings()
+        Task {
+            do {
+                let value = try await run(change.map { ["actions",$0] } ?? ["actions"])
+                guard expected == preferenceRevision else { return }
+                actions = value
+            } catch {
+                guard expected == preferenceRevision else { return }
+                if setting { alert(error.localizedDescription) }
+                actions = nil
+            }
+            setting = false
+            applySettings()
+        }
+    }
+
+    private func applySettings() {
+        let enabled = actions?.enabled == true
+        let blocked = enabled && actions?.granted != true
+        actionEntry?.title = label("조작 기록","Interactions") + (actions?.configured == false ? "…" : "")
+        actionEntry?.state = blocked ? .mixed : (enabled ? .on : .off)
+        actionEntry?.isEnabled = actions?.supported == true && !setting
+        permissionEntry?.isHidden = !blocked
+        actionEntry?.isHidden = actions?.supported == false
+        for item in menu.items where item.action == #selector(start(_:)) {
+            item.isEnabled = !setting
+        }
     }
 
     private func refresh() {
@@ -73,7 +137,19 @@ struct Response: Decodable {
         let expected = revision
         Task {
             let response = try? await run(["status"])
-            if expected == revision && !owned && !busy { update(response) }
+            guard expected == revision && !owned && !busy else { return }
+            update(response)
+            if response == nil { refreshLast() }
+        }
+    }
+
+    private func refreshLast() {
+        let expected = revision
+        Task {
+            let entry = try? await run(["latest"])
+            guard expected == revision && !owned && !busy && active == nil else { return }
+            latest = entry?.latest
+            describeLast()
         }
     }
 
@@ -123,15 +199,17 @@ struct Response: Decodable {
     }
 
     private func update(_ response: Response?) {
-        if response?.id != nil && response?.id != active?.id { notice = nil }
+        if response?.id != active?.id { notice = nil; feedbackUntil = 0 }
         active = response
         began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         timer?.invalidate()
         releaseKeys()
         if response != nil {
-            timer = Timer.scheduledTimer(withTimeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0.125,repeats:true) { _ in
+            let ticker = Timer(timeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0.125,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
             }
+            RunLoop.main.add(ticker,forMode:.common)
+            timer = ticker
             #if !FIXTURE
             if !NSWorkspace.shared.isVoiceOverEnabled {
                 for (id,key) in [(UInt32(1),kVK_ANSI_M),(UInt32(2),kVK_ANSI_S)] {
@@ -156,17 +234,22 @@ struct Response: Decodable {
         guard let button = item.button else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let t = max(0,Int(now - began))
-        let title = active == nil ? "" : now < feedbackUntil ? " ✓" : String(format:" %02d:%02d",t/60,t%60)
+        let title = active == nil ? "" : String(format:" %02d:%02d",t/60,t%60)
         if button.title != title { button.title = title }
         let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now * 8) % Mark.recording.count
-        button.image = active == nil ? Mark.idle : Mark.recording[index]
+        button.image = active == nil ? Mark.idle : now < feedbackUntil ? Mark.confirmed : Mark.recording[index]
     }
 
     private func render() {
         menu.removeAllItems()
+        actionEntry = nil
+        permissionEntry = nil
+        lastEntry = nil
+        menu.autoenablesItems = false
         func add(_ title:String,_ action:Selector? = nil) -> NSMenuItem {
             let entry = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
             entry.target = self
+            entry.isEnabled = action != nil
             return entry
         }
         item.button?.contentTintColor = active == nil ? nil : .systemRed
@@ -178,40 +261,87 @@ struct Response: Decodable {
             let names = ["app":label("앱","Application"),"window":label("윈도우","Window"),"display":label("전체 화면","Display"),"region":label("선택 영역","Selection")]
             let name = names[active.scope ?? ""] ?? "spkaloud"
             let mic = active.microphone == true ? label("마이크 켜짐","Mic On") : label("마이크 꺼짐","Mic Off")
-            menu.addItem(.sectionHeader(title:name+" · "+mic))
-            let input = ["commands":label("포인터와 편집 동작 기록 중","Recording Pointer & Actions"),"pointer":label("포인터만 기록 중","Pointer Only")]
-            _ = add(input[active.input ?? ""] ?? label("조작 기록 꺼짐","Actions Off"))
-            menu.addItem(.separator())
+            let inputs = ["commands":label("조작 기록","Interactions"),"pointer":label("포인터만","Pointer Only")]
+            let input = inputs[active.input ?? ""] ?? label("조작 기록 꺼짐","Interactions Off")
+            let summary = [name,mic,input].joined(separator:" · ")
+            menu.addItem(.sectionHeader(title:summary))
+            item.button?.toolTip = summary
             let mark = add(label("북마크 추가","Add Bookmark"),#selector(mark))
             let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
             for (id,entry,key) in [(UInt32(1),mark,"m"),(UInt32(2),stop,"s")] where keys[id] != nil {
                 entry.keyEquivalent = key
                 entry.keyEquivalentModifierMask = [.control,.option]
             }
-            if let notice { _ = add(notice) }
+            if let notice {
+                menu.addItem(.separator())
+                _ = add(notice)
+            }
         } else {
+            item.button?.toolTip = "spkaloud"
             menu.addItem(.sectionHeader(title:label("녹화 대상","Record")))
             for (name,scope) in [(label("앱…","Application…"),"app"),(label("윈도우…","Window…"),"window"),(label("전체 화면…","Entire Screen…"),"display"),(label("선택 영역…","Selected Portion…"),"region")] {
                 add(name,#selector(start(_:))).representedObject = scope
             }
             menu.addItem(.separator())
             add(label("마이크","Microphone"),#selector(toggle)).state = mic ? .on : .off
-            _ = add(label("조작 기록 설정…","Interaction Settings…"),#selector(review))
+            actionEntry = add(label("조작 기록","Interactions"),#selector(review))
+            permissionEntry = add(label("입력 모니터링 권한 필요…","Allow Input Monitoring…"),#selector(inputSettings))
+            applySettings()
         }
         menu.addItem(.separator())
-        if latest != nil && active == nil { _ = add(label("최근 녹화 열기","Open Last Recording"),#selector(openLast)) }
+        if active == nil && !busy {
+            lastEntry = add(label("최근 녹화 열기","Open Last Recording"),#selector(openLast))
+            describeLast()
+        }
         _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
         if !owned && !busy { _ = add(label("spkaloud 종료","Quit spkaloud"),#selector(quit)) }
     }
 
+    private func describeLast() {
+        lastEntry?.isHidden = latest == nil
+        if let latest, let ms = Double(latest) {
+            let date = Date(timeIntervalSince1970:ms/1000)
+            let formatter = DateFormatter()
+            formatter.doesRelativeDateFormatting = true
+            formatter.dateStyle = .short
+            formatter.timeStyle = .short
+            lastEntry?.toolTip = formatter.string(from:date)
+        }
+    }
+
     @objc private func openLast() {
         guard let latest else { return }
-        NSWorkspace.shared.open(home.appendingPathComponent(latest).appendingPathComponent("recording.mov"))
+        let movie = home.appendingPathComponent(latest).appendingPathComponent("recording.mov")
+        guard FileManager.default.fileExists(atPath:movie.path), NSWorkspace.shared.open(movie) else {
+            refresh()
+            alert(label("녹화 파일을 열 수 없습니다. 녹화 폴더를 확인하세요.","Couldn’t open this recording. Check the recordings folder."))
+            return
+        }
     }
 
     @objc private func start(_ sender:NSMenuItem) {
-        guard !owned, !busy, active == nil, let scope = sender.representedObject as? String else { return }
+        guard !owned, !busy, !setting, active == nil, let scope = sender.representedObject as? String else { return }
         let selection = scope == "region" ? ["--region","pick"] : ["--pick",scope]
+        #if !FIXTURE
+        if mic && [.denied,.restricted].contains(AVCaptureDevice.authorizationStatus(for:.audio)) {
+            let dialog = NSAlert()
+            dialog.messageText = label("마이크 접근이 꺼져 있습니다","Microphone access is off")
+            dialog.informativeText = label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only.")
+            dialog.addButton(withTitle:label("마이크 없이 녹화","Record Without Mic"))
+            dialog.addButton(withTitle:label("시스템 설정…","System Settings…"))
+            dialog.addButton(withTitle:label("취소","Cancel")).keyEquivalent = "\u{1b}"
+            switch dialog.runModal() {
+            case .alertFirstButtonReturn: begin(selection,false)
+            case .alertSecondButtonReturn: openPrivacy("Microphone")
+            default: break
+            }
+            return
+        }
+        #endif
+        begin(selection,mic)
+    }
+
+    private func begin(_ selection:[String], _ mic:Bool) {
         let args = ["start"] + selection + (mic ? [] : ["--screen-only"])
         owned = true
         busy = true
@@ -226,6 +356,7 @@ struct Response: Decodable {
             owned = false
             update(nil)
             refresh()
+            readSettings()
         }
     }
 
@@ -249,21 +380,33 @@ struct Response: Decodable {
         busy = true
         render()
         Task {
-            do { latest = try await run(["stop",id])?.id }
-            catch { if active?.id == id { alert(error.localizedDescription) } }
-            if active?.id == id {
+            do {
+                latest = try await run(["stop",id])?.id
+                if !owned && active?.id == id {
+                    busy = false
+                    update(nil)
+                    refresh()
+                }
+            } catch {
+                guard active?.id == id else { return }
                 busy = false
-                if !owned { refresh() }
-                render()
+                if owned { update(active) } else { refresh() }
+                alert(error.localizedDescription)
             }
         }
     }
 
-    @objc private func review() {
-        Task {
-            do { _ = try await run(["actions"]) }
-            catch { alert(error.localizedDescription) }
+    private func openPrivacy(_ section:String) {
+        if let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_"+section) {
+            NSWorkspace.shared.open(url)
         }
+    }
+
+    @objc private func inputSettings() { openPrivacy("ListenEvent") }
+
+    @objc private func review() {
+        guard let actions else { return }
+        readSettings(actions.enabled == true ? "off" : "on")
     }
 
     @objc private func toggle() { mic.toggle(); render() }
@@ -273,7 +416,8 @@ struct Response: Decodable {
     private func alert(_ message:String) {
         let alert = NSAlert()
         alert.messageText = "spkaloud"
-        alert.informativeText = message
+        let lines = message.split(separator:"\n").filter { !$0.hasPrefix("Recording (") }
+        alert.informativeText = lines.first.map(String.init) ?? label("녹화를 완료하지 못했습니다. 녹화 폴더를 확인하세요.","Recording could not finish. Check the recordings folder.")
         NSApp.activate(ignoringOtherApps:true)
         alert.runModal()
     }

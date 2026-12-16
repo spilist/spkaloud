@@ -8,9 +8,9 @@ import AppKit
         app.delegate = delegate
         DispatchQueue.global().asyncAfter(deadline:.now()+20) { exit(3) }
         Task {
-            @MainActor func find(_ prefix:String) async -> (NSMenu,Int) {
+            @MainActor func find(_ prefix:String, state:NSControl.StateValue? = nil) async -> (NSMenu,Int) {
                 while true {
-                    if let menu = delegate.item.menu, let index = menu.items.firstIndex(where: { $0.title.hasPrefix(prefix) }) {
+                    if let menu = delegate.item.menu, let index = menu.items.firstIndex(where: { !$0.isHidden && $0.title.hasPrefix(prefix) && (state == nil || ($0.isEnabled && $0.state == state)) }) {
                         return (menu,index)
                     }
                     try? await Task.sleep(for:.milliseconds(50))
@@ -22,10 +22,36 @@ import AppKit
                 fflush(stdout)
                 menu.performActionForItem(at:index)
             }
+            let actions = label("조작 기록","Interactions")
+            let microphone = label("마이크","Microphone")
+            let recent = label("최근 녹화 열기","Open Last Recording")
+            if ProcessInfo.processInfo.environment["REOPEN"] != nil {
+                _ = await find(microphone,state:.off)
+                _ = await find(actions,state:.mixed)
+                _ = await find(label("입력 모니터링 권한 필요","Allow Input Monitoring"))
+                _ = await find(recent)
+                await click(actions)
+                _ = await find(actions,state:.off)
+                await click(microphone)
+                _ = await find(microphone,state:.on)
+                let testDomain = "com.spilist.spkaloud.test." + URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!).lastPathComponent
+                UserDefaults.standard.removePersistentDomain(forName:testDomain)
+                print("Restart and denied permissions verified")
+                exit(0)
+            }
+            _ = await find(actions,state:.off)
+            await click(actions)
+            _ = await find(actions,state:.on)
+            await click(actions)
+            _ = await find(actions,state:.off)
+            await click(actions)
+            _ = await find(actions,state:.on)
             await click(label("앱…","Application…"))
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
+            let width = delegate.item.button?.title.count
             await click(label("북마크 추가","Add Bookmark"))
             _ = await find(label("최근 북마크","Last Bookmark"))
+            precondition(width == delegate.item.button?.title.count)
             await click(label("녹화 중지","Stop Recording"))
             _ = await find(label("최근 녹화 열기","Open Last Recording"))
             let external = Process()
@@ -37,6 +63,8 @@ import AppKit
             _ = await find(label("앱…","Application…"))
             external.waitUntilExit()
             guard external.terminationStatus == 0 else { exit(5) }
+            await click(microphone)
+            _ = await find(microphone,state:.off)
             print("Menu completed")
             exit(0)
         }

@@ -20,6 +20,10 @@ import Foundation
     }
 
     static func main() async throws {
+        if CommandLine.arguments[1] == "actions" {
+            try InteractionSettings.command(CommandLine.arguments[2])
+            return
+        }
         checkScope()
         if ProcessInfo.processInfo.environment["CANCEL"] != nil { exit(2) }
         let url = URL(fileURLWithPath: CommandLine.arguments[2])

@@ -47,6 +47,23 @@ enum Mark {
         return image
     }
 
+    static let confirmed: NSImage = {
+        let image = NSImage(size:size,flipped:false) { _ in
+            guard let c = NSGraphicsContext.current?.cgContext else { return false }
+            c.setStrokeColor(NSColor.black.cgColor)
+            c.setLineCap(.round)
+            c.setLineJoin(.round)
+            c.setLineWidth(2.4)
+            c.move(to:CGPoint(x:3,y:9))
+            c.addLine(to:CGPoint(x:8,y:4))
+            c.addLine(to:CGPoint(x:17,y:14))
+            c.strokePath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
+
     static let idle = symbol(filled:false)
     static let recording = (0..<16).map { symbol(filled:true,frame:$0) }
 }

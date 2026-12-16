@@ -60,9 +60,13 @@ fn main() -> Result<()> {
         session::request(value)
     };
     match args.as_slice() {
-        ["actions"] => {
+        ["actions"] | ["actions", "on" | "off"] => {
             ensure!(
-                native()?.arg("actions").status()?.success(),
+                native()?
+                    .arg("actions")
+                    .arg(args.get(1).unwrap_or(&"status"))
+                    .status()?
+                    .success(),
                 "Unable to review interaction settings"
             );
             Ok(())
@@ -75,6 +79,10 @@ fn main() -> Result<()> {
             send(json!({"session":id,"kind":kind,"data":serde_json::from_str::<Value>(data)?}))
         }
         ["stop"] | ["status"] => send(json!(args[0])),
+        ["latest"] => {
+            println!("{}", json!({"latest":archive::latest(&root)?}));
+            Ok(())
+        }
         ["list"] => archive::list(&root),
         ["inspect", id] => {
             let (dir, summary) = archive::open(&root, id)?;
@@ -107,7 +115,7 @@ fn main() -> Result<()> {
                 "spka start [--screen-only] [--pick app|window|display | --app NAME | --window ID | --display ID | --region x,y,w,h|pick]
      Default: main display and microphone
 spka status | mark [ID] TEXT | event ID KIND JSON | stop [ID]
-spka actions | list | inspect ID | frame ID MS FILE.png"
+spka actions [on|off] | latest | list | inspect ID | frame ID MS FILE.png"
             );
             Ok(())
         }

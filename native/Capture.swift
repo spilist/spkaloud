@@ -120,9 +120,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
             switch args.first {
-            case "actions" where args.count == 1:
-                let allowed = Activity.permission(review:true)
-                print(allowed ? #"{"allowed":true}"# : #"{"allowed":false}"#)
+            case "actions" where args.count == 2:
+                try InteractionSettings.command(args[1])
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
             case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
             default: throw Failure("Use spka")
@@ -146,10 +145,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let target = try await Selection.resolve(kind,value)
         signal(SIGINT,SIG_IGN)
         if voice {
-            try check(await AVCaptureDevice.requestAccess(for: .audio), "Allow microphone access or use --screen-only")
+            try check(await AVCaptureDevice.requestAccess(for: .audio), label("시스템 설정에서 마이크 접근을 허용하거나 메뉴에서 마이크를 끄세요.", "Allow microphone access in System Settings or turn off the microphone in the menu."))
         }
         var activity: Activity?
-        if #available(macOS 15.2,*), let scope = target.activityScope(kind == "--pick" ? value : String(kind.dropFirst(2))), Activity.permission() {
+        if #available(macOS 15.2,*), let scope = target.activityScope(kind == "--pick" ? value : String(kind.dropFirst(2))), InteractionSettings.prepare() {
             activity = Activity(scope)
         }
         let options = SCStreamConfiguration()
