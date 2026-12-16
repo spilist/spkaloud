@@ -1,0 +1,11 @@
+pub fn allows_commands(scope: &str) -> bool {
+    scope == "app" || scope == "window"
+}
+
+pub fn nonempty(duration: u64, bytes: u64) -> bool {
+    duration > 0 && bytes > 0
+}
+
+pub fn complete(duration: u64, expected: u64, actual: u64) -> bool {
+    duration > 0 && expected > 0 && expected == actual
+}

@@ -93,8 +93,13 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let mut parts = ready.split_whitespace();
     ensure!(parts.next() == Some("ready"), "Capture unavailable");
     let start = parts.next().context("Invalid capture clock")?.parse()?;
+    let target = if scope[0] == "--pick" {
+        scope[1]
+    } else {
+        &scope[0][2..]
+    };
     let input = match parts.next() {
-        Some("commands") => "commands",
+        Some("commands") if crate::policy::allows_commands(target) => "commands",
         Some("pointer") => "pointer",
         _ => "off",
     };
@@ -133,7 +138,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         "Recording ({mode}) — {} — Ctrl+C to finish",
         dir.canonicalize()?.display()
     );
-    let state = json!({"id":dir,"input":input,"microphone":mode=="mic","scope":if scope[0]=="--pick"{scope[1]}else{&scope[0][2..]}});
+    let state = json!({"elapsedMs":timeline::elapsed(start,now()?), "id":dir,"input":input,"microphone":mode=="mic","scope":target});
     println!("{state}");
     std::io::stdout().flush()?;
     let mut waiting = None;

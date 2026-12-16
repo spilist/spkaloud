@@ -17,7 +17,7 @@ pub fn publish(
     let media = File::open(partial)?;
     media.sync_all()?;
     let bytes = media.metadata()?.len();
-    ensure!(ms > 0 && bytes > 0, "Empty recording");
+    ensure!(crate::policy::nonempty(ms, bytes), "Empty recording");
     let summary = json!({"id":dir,"durationMs":ms,"droppedVideo":dropped,"input":input,"bytes":bytes,"microphone":mode=="mic"});
     let temp = dir.join(".manifest");
     let mut file = File::create_new(&temp)?;
@@ -34,6 +34,16 @@ pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
         File::open(dir.join("manifest.json")).context("Recording missing or incomplete")?,
     )?;
     ensure!(summary["id"] == id, "Recording ID mismatch");
+    let file = dir.join("recording.mov").symlink_metadata()?;
+    ensure!(
+        file.is_file()
+            && crate::policy::complete(
+                summary["durationMs"].as_u64().unwrap_or_default(),
+                summary["bytes"].as_u64().unwrap_or_default(),
+                file.len()
+            ),
+        "Recording missing or incomplete"
+    );
     Ok((dir, summary))
 }
 
@@ -59,12 +69,7 @@ fn ids(root: &Path) -> Result<Vec<u64>> {
 pub fn latest(root: &Path) -> Result<Option<String>> {
     for number in ids(root)?.into_iter().rev() {
         let id = number.to_string();
-        if let Ok((dir, summary)) = open(root, &id)
-            && let Ok(file) = dir.join("recording.mov").symlink_metadata()
-            && file.is_file()
-            && file.len() > 0
-            && summary["bytes"] == file.len()
-        {
+        if open(root, &id).is_ok() {
             return Ok(Some(id));
         }
     }
@@ -74,9 +79,8 @@ pub fn latest(root: &Path) -> Result<Option<String>> {
 pub fn list(root: &Path) -> Result<()> {
     for id in ids(root)? {
         let id = id.to_string();
-        let p = root.join(&id).join("manifest.json");
-        if p.exists() {
-            print!("{}", fs::read_to_string(p)?);
+        if let Ok((_, summary)) = open(root, &id) {
+            println!("{summary}");
         } else {
             println!("{}", json!({"id":id,"incomplete":true}));
         }

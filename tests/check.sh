@@ -44,6 +44,7 @@ for scope in app region; do
     CANCEL=1 "$cli" start --pick "$scope" | grep cancelled
 done
 code=0
+CANCEL_START=1 "$cli" start --pick app | grep cancelled
 DISPLAY_CHANGE=1 "$cli" start --pick region || code=$?
 test "$code" = 22
 test "$before" = "$(ls -A "$SPKA_HOME")"
@@ -65,5 +66,10 @@ kill -INT "$owner"
 if wait "$owner"; then exit 1; fi
 "$cli" list | grep '"incomplete":true'
 test "$last" = "$("$cli" latest)"
+mv "$silent/recording.mov" "$silent/moved.mov"
+if "$cli" inspect "$(basename "$silent")"; then exit 1; fi
+"$cli" list | grep "$(basename "$silent")" | grep incomplete
+test "$last" != "$("$cli" latest)"
+mv "$silent/moved.mov" "$silent/recording.mov"
 REOPEN=1 MIC_DENIED=1 NO_PERMISSION=1 target/test/menu-flow
 rm -r "$SPKA_HOME"

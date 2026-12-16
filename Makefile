@@ -4,7 +4,7 @@ all: app
 
 COMMON := native/Language.swift native/Failure.swift native/Target.swift
 MENU := native/Menu.swift native/Mark.swift $(COMMON)
-CAPTURE := native/Capture.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
+CAPTURE := native/Capture.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
 CONTENTS := $(APP)/Contents
 SIGN_IDENTITY ?= Apple Development
@@ -56,6 +56,10 @@ check: bundle
 	diff -u native/Crop.swift target/Crop.swift
 	$(LEAN) --run proofs/Route.lean > target/Route.swift
 	diff -u native/Route.swift target/Route.swift
+	$(LEAN) --run proofs/Session.lean swift > target/Session.swift
+	diff -u native/Session.swift target/Session.swift
+	$(LEAN) --run proofs/Session.lean rust > target/policy.rs
+	diff -u src/policy.rs target/policy.rs
 	mkdir -p target/test
 	cp target/release/spka target/spkaloud.icns target/test/
 	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture

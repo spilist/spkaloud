@@ -62,6 +62,15 @@ import ScreenCaptureKit
                 preconditionFailure()
             } catch is SyntheticInput {} catch { captureExit(error) }
         }
+        let cancel = ProcessInfo.processInfo.environment["CANCEL_START"] != nil
+        let permit: StartPermit
+        do {
+            permit = try await StartPermit.request(interactive:true,newArea:cancel,newMic:false,prepare:{
+                _ = NSApplication.shared
+                let panel = StartBar.build(voice:true)
+                precondition(panel.frame.width > 120 && panel.frame.height > 30)
+            },confirm:{ false })
+        } catch { captureExit(error) }
         let url = URL(fileURLWithPath: CommandLine.arguments[2])
         let source = AVURLAsset(url: URL(fileURLWithPath: ProcessInfo.processInfo.environment["FIXTURE"]!))
         let reader = try AVAssetReader(asset: source)
@@ -72,17 +81,8 @@ import ScreenCaptureKit
         reader.add(v)
         reader.add(a)
         try check(reader.startReading(),"Reader failed")
-        let sink = try Recorder(url,640,360,CommandLine.arguments[3] == "mic")
-        print("ready",Int(host().seconds * 1000),"commands")
-        if ProcessInfo.processInfo.environment["ACTIONS"] != nil {
-            checkScope()
-            print("move 2000 1000")
-            print("typing")
-            print("command undo")
-            print("typing secret")
-            print("command other")
-        }
-        fflush(stdout)
+        let sink = try Recorder(url,640,360,CommandLine.arguments[3] == "mic",permit:permit)
+        var announced = false
         var video = v.copyNextSampleBuffer()
         while let audio = a.copyNextSampleBuffer() {
             while let frame = video, frame.presentationTimeStamp <= audio.presentationTimeStamp {
@@ -91,6 +91,19 @@ import ScreenCaptureKit
             }
             sink.ingest(audio,false)
             if let error = sink.error { throw error }
+            if !announced && tracksReady(video:sink.last != nil,mic:sink.mic != nil,audio:sink.sound > 0) {
+                announced = true
+                print("ready",Int(host().seconds * 1000),"commands")
+                if ProcessInfo.processInfo.environment["ACTIONS"] != nil {
+                    checkScope()
+                    print("move 2000 1000")
+                    print("typing")
+                    print("command undo")
+                    print("typing secret")
+                    print("command other")
+                }
+                fflush(stdout)
+            }
             try await Task.sleep(for:.milliseconds(8))
         }
         if ProcessInfo.processInfo.environment["SYSTEM_STOP"] == nil { _ = readLine() }

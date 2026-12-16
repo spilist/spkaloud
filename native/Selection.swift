@@ -5,6 +5,7 @@ struct Area {
     let display: CGDirectDisplayID
     let frame: CGRect
     let rect: CGRect
+    var needsAccess = false
 
     func validate() throws {
         guard CGDisplayIsOnline(display) != 0, CGDisplayBounds(display) == frame else { throw CaptureIssue.display }
@@ -31,7 +32,11 @@ struct Selection {
         if kind == "--pick" {
             guard let target = Target(rawValue:value) else { throw Failure("Invalid selection") }
             return try await target.resolve(pick:{ try await Picker().select($0) },
-                                            drag:{ try await Region.choose() },lookup:lookup)
+                                            drag:{
+                var area = try await Region.choose()
+                area.needsAccess = !CGPreflightScreenCaptureAccess()
+                return area
+            },lookup:lookup)
         }
         let content = try await lookup()
         if kind == "--window" {

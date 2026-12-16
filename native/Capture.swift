@@ -22,7 +22,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     var error: Error?
     var userStopped = false
 
-    init(_ url: URL, _ width: Int, _ height: Int, _ voice: Bool) throws {
+    init(_ url: URL, _ width: Int, _ height: Int, _ voice: Bool, permit:StartPermit) throws {
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.hevc,
@@ -141,7 +141,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     @MainActor static func capture(_ url: URL, _ voice: Bool, _ kind: String, _ value: String) async throws {
         let target = try await Selection.resolve(kind,value)
         signal(SIGINT,SIG_IGN)
-        if voice {
+        let newMic = voice && AVCaptureDevice.authorizationStatus(for:.audio) != .authorized
+        if newMic {
             guard await AVCaptureDevice.requestAccess(for:.audio) else { throw CaptureIssue.microphone }
         }
         let scopeName = kind == "--pick" ? value : String(kind.dropFirst(2))
@@ -162,8 +163,16 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         options.minimumFrameInterval = CMTime(value: 1,timescale: 10)
         options.queueDepth = 4
         options.showsCursor = true
+        let interactiveArea = kind == "--pick" && target.area != nil
+        let areaKey = "confirmedAreaStart"
+        let newArea = interactiveArea && (target.area?.needsAccess == true || !UserDefaults.standard.bool(forKey:areaKey))
+        let permit = try await StartPermit.request(interactive:kind == "--pick",newArea:newArea,newMic:newMic,
+            prepare:{
+                if interactiveArea { try await Preparation.check(target.filter,options) }
+            },confirm:{ StartBar.confirm(voice:voice) })
+        try target.area?.validate()
         options.captureMicrophone = voice
-        let sink = try Recorder(url,options.width,options.height,voice)
+        let sink = try Recorder(url,options.width,options.height,voice,permit:permit)
         let stream = SCStream(filter: target.filter,configuration: options,delegate: sink)
         try stream.addStreamOutput(sink,type: .screen,sampleHandlerQueue: sink.queue)
         if voice { try stream.addStreamOutput(sink,type: .microphone,sampleHandlerQueue: sink.queue) }
@@ -172,11 +181,13 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             try await Task.sleep(for: .milliseconds(100))
             let ready = try sink.queue.sync {
                 if let error = sink.error { throw error }
-                return sink.last != nil && (!voice || sink.sound > 0)
+                if sink.userStopped { throw Failure("Stream stopped before recording was ready") }
+                return tracksReady(video:sink.last != nil,mic:voice,audio:sink.sound > 0)
             }
             if ready { break }
             try check(i < 100, "Screen or microphone did not start")
         }
+        if newArea { UserDefaults.standard.set(true,forKey:areaKey) }
         let input = activity?.start() ?? "off"
         defer { activity?.stop() }
         print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input)

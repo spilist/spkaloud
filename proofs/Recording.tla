@@ -1,10 +1,11 @@
 ---- MODULE Recording ----
 EXTENDS Naturals
-VARIABLES phase, saved, ack, media, visible, region, cropped, started, current
-selection == <<region, cropped, started, current>>
+VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved
+selection == <<region, cropped, started, current, review, approved>>
 archive == <<saved, ack, media, visible>>
 vars == <<phase, selection, archive>>
 Init == /\ region \in BOOLEAN /\ cropped = FALSE /\ started = FALSE /\ current = TRUE
+        /\ review \in BOOLEAN /\ approved = FALSE
         /\ phase = "selecting" /\ saved = 0 /\ ack = 0 /\ media = FALSE /\ visible = FALSE
 Save == /\ phase = "live" /\ saved = ack /\ saved < 2
         /\ saved' = saved + 1 /\ UNCHANGED <<phase, ack, media, visible>>
@@ -22,19 +23,24 @@ Click == /\ phase = "selecting"
          /\ phase' = IF region THEN "drag" ELSE "picker"
          /\ UNCHANGED selection
 Confirm == /\ phase = "drag" /\ phase' = "access" /\ cropped' = TRUE
-           /\ UNCHANGED <<region, started, current>>
-Resolve == /\ phase \in {"access","picker"} /\ phase' = "prepared"
+           /\ UNCHANGED <<region, started, current, review, approved>>
+Resolve == /\ phase \in {"access","picker"}
+           /\ phase' = IF review THEN "waiting" ELSE "prepared"
            /\ UNCHANGED selection
-Change == /\ region /\ phase \in {"access","prepared"} /\ current
-          /\ current' = FALSE /\ UNCHANGED <<phase, region, cropped, started>>
+Approve == /\ phase = "waiting" /\ phase' = "prepared" /\ approved' = TRUE
+           /\ UNCHANGED <<region, cropped, started, current, review>>
+Change == /\ region /\ phase \in {"access","waiting","prepared"} /\ current
+          /\ current' = FALSE /\ UNCHANGED <<phase, region, cropped, started, review, approved>>
 Begin == /\ phase = "prepared" /\ current /\ phase' = "live" /\ started' = TRUE
-         /\ UNCHANGED <<region, cropped, current>>
-Abort == /\ phase \in {"selecting","drag","access","picker","prepared"} /\ phase' = "failed"
+         /\ UNCHANGED <<region, cropped, current, review, approved>>
+Abort == /\ phase \in {"selecting","drag","access","picker","waiting","prepared"} /\ phase' = "failed"
          /\ UNCHANGED selection
-Next == \/ ((Click \/ Confirm \/ Resolve \/ Change \/ Begin \/ Abort) /\ UNCHANGED archive)
+Next == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED archive)
         \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED selection)
 Spec == Init /\ [][Next]_vars
 Safe == /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
+        /\ ((review /\ started) => approved)
+        /\ (phase = "waiting" => (~started /\ ~approved /\ saved = 0 /\ ~media))
         /\ (region => phase # "picker")
         /\ (phase = "access" => (region /\ cropped))
         /\ ((started /\ region) => (cropped /\ current))
