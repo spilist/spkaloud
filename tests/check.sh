@@ -33,6 +33,15 @@ cli=target/test/spka
     ffmpeg -nostdin -ignore_editlist 1 -i "$out/middle/recording.mp4" -vf signalstats,metadata=print -af volumedetect -f null - 2>&1 |
         awk '/max_volume:/ {silent=($(NF-1) < -80)} /YAVG=/ {frames++; if ($NF != "lavfi.signalstats.YAVG=16") bad=1} END {exit !(frames && silent && !bad)}'
     test ! -e "$out/middle/selected.wav"
+    movie="$dir/recording.mp4"
+    target/release/spka silent "$movie" 0 950 "$out/redacted.mp4" --mask 0,0,0.5,0.5
+    test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/redacted.mp4")" = video
+    ffmpeg -nostdin -loglevel error -i "$out/redacted.mp4" -vf 'scale=2:2:flags=neighbor' -pix_fmt gray -f rawvideo - |
+        python3 -c 'import sys; b=sys.stdin.buffer.read(); assert b and all(p<10 if i%4==0 else p>245 for i,p in enumerate(b))'
+    if target/release/spka video "$movie" 0 700 "$out/invalid.mp4" --mask invalid; then exit 1; fi
+    test ! -e "$out/invalid.mp4"
+    target/release/spka moments "$movie" | grep '"ms":1000'
+    target/release/spka compare latest "$movie" 1000 0:01 | grep '"alignment":"explicit times"'
 )
 ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 5 -c:v libx264 -c:a pcm_s16le "$FIXTURE"
 start() {
@@ -93,6 +102,7 @@ if grep -E 'secret|undo|typing|"x"|"y"' "$activity/diagnostics.jsonl"; then exit
 grep '"action":"undo"' "$activity/events.jsonl"
 if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
 "$cli" inspect latest | grep '"pointer":1' | grep '"commandsOrTyping":2'
+target/release/spka moments latest | grep '"source":"index"' | grep 'undo'
 echo '{}' >> "$activity/events.jsonl"
 "$cli" inspect latest | grep checkEventLog
 if "$cli" events latest; then exit 1; fi

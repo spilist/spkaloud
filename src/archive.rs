@@ -134,3 +134,39 @@ pub fn list(root: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+pub fn interrupted(root: &Path, id: &str) -> Result<PathBuf> {
+    ensure!(valid_id(id), "Invalid recording ID");
+    let dir = root.join(id);
+    ensure!(
+        dir.symlink_metadata()?.is_dir() && !dir.join("manifest.json").try_exists()?,
+        "Not an interrupted recording"
+    );
+    for name in ["recording.partial.mp4", "recording.mp4"] {
+        let path = dir.join(name);
+        if path
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() > 0)
+        {
+            return Ok(path);
+        }
+    }
+    anyhow::bail!("No media left to recover")
+}
+
+pub fn recent(root: &Path) -> Result<()> {
+    let rows = ids(root)?
+        .into_iter()
+        .rev()
+        .filter_map(|id| {
+            if let Ok((_, s)) = open(root, &id) {
+                Some(json!({"id":id,"durationMs":s["durationMs"]}))
+            } else {
+                interrupted(root, &id).ok().map(|_| json!({"id":id}))
+            }
+        })
+        .take(6)
+        .collect::<Vec<_>>();
+    println!("{}", json!({"recent":rows}));
+    Ok(())
+}

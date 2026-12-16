@@ -244,6 +244,18 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {
+    let lock = File::open(root)?;
+    lock.try_lock()
+        .context("Finish recording before recovery")?;
+    let file = archive::interrupted(root, id)?.canonicalize()?;
+    let input = file.to_str().context("Unreadable path")?;
+    let duration = inspect(root, input)?["durationMs"]
+        .as_u64()
+        .context("No playable fragment")?;
+    export(root, input, "video", 0, duration, output, None)
+}
+
 pub fn export(
     root: &Path,
     id: &str,
@@ -251,6 +263,7 @@ pub fn export(
     from: u64,
     to: u64,
     destination: &Path,
+    mask: Option<&str>,
 ) -> Result<()> {
     let summary = inspect(root, id)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
@@ -271,7 +284,7 @@ pub fn export(
     fs::create_dir(&staging)?;
     let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
     let result = (|| -> Result<()> {
-        if !audio && summary["external"] != true {
+        if kind == "clip" && summary["external"] != true {
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
                 row["ms"] = policy::offset(ms, from).into();
@@ -286,6 +299,7 @@ pub fn export(
                 .arg(summary["video"].as_str().unwrap())
                 .args([from.to_string(), to.to_string()])
                 .arg(&media)
+                .args(mask)
                 .status()?
                 .success(),
             "Export failed"
@@ -293,9 +307,9 @@ pub fn export(
         let file = File::open(&media)?;
         ensure!(file.metadata()?.len() > 0, "Empty export");
         file.sync_all()?;
-        archive::publish_new(if audio { &media } else { &staging }, destination)
+        archive::publish_new(if kind == "clip" { &staging } else { &media }, destination)
     })();
-    if audio || result.is_err() {
+    if kind != "clip" || result.is_err() {
         let _ = fs::remove_dir_all(staging);
     }
     result?;

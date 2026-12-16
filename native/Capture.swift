@@ -134,9 +134,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             case "overview" where (4...5).contains(args.count):
                 guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
                 try await Media(args[1]).overview(width,duration,args.count == 5 ? args[4] : nil)
-            case "clip", "audio":
-                guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
-                try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]))
+            case "clip", "audio", "video", "silent":
+                guard (5...6).contains(args.count), let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
+                try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]),args.count == 6 ? args[5] : nil)
             default: throw Failure("Use spka")
             }
         } catch { captureExit(error) }

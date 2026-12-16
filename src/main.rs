@@ -104,6 +104,8 @@ fn main() -> Result<()> {
             println!("{}", json!({"latest":archive::latest(&root)?}));
             Ok(())
         }
+        ["recent"] => archive::recent(&root),
+        ["recover", id, dest] => review::recover(&root, id, dest.as_ref()),
         ["list"] => archive::list(&root),
         ["inspect", id] => {
             println!("{}", review::inspect(&root, id)?);
@@ -122,13 +124,25 @@ fn main() -> Result<()> {
         ["overview", id, rest @ ..] if rest.len() <= 1 => {
             review::overview(&root, id, rest.first().copied())
         }
-        [kind @ ("audio" | "clip"), id, from, to, dest] => review::export(
+        [
+            kind @ ("audio" | "clip" | "video" | "silent"),
+            id,
+            from,
+            to,
+            dest,
+            options @ ..,
+        ] => review::export(
             &root,
             id,
             kind,
             review::time(from)?,
             review::time(to)?,
             dest.as_ref(),
+            match options {
+                [] => None,
+                ["--mask", rect] if matches!(*kind, "video" | "silent") => Some(*rect),
+                _ => bail!("Expected --mask x,y,width,height on video or silent"),
+            },
         ),
         ["frame", id, ms, dest] => {
             let ms = review::time(ms)?;
@@ -157,7 +171,10 @@ spka status | event ID KIND JSON | stop ID
 spka menu | home | actions [on|off] | latest | list | inspect ID|latest
 spka overview ID|latest [SHEET.png] | events ID|latest [START END]
 spka frame ID|latest TIME FILE.png | audio ID|latest START END FILE.wav
-spka clip ID|latest START END NEW_FOLDER
+spka clip INPUT START END NEW_FOLDER
+spka video|silent INPUT START END FILE.mp4 [--mask x,y,width,height]
+     Normalized rectangle from top left. Video includes sound, silent excludes it. Both omit events.
+spka recent | recover ID NEW_FILE.mp4
 spka moments INPUT [START END] | around INPUT TIME | compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
      Review commands also accept local .mp4 or .mov files in place of IDs.
      Times in milliseconds or M:SS.mmm. End is exclusive."

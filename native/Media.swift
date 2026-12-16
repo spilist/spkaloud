@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreImage
 
 struct Media {
     let asset: AVURLAsset
@@ -8,7 +9,7 @@ struct Media {
         asset = AVURLAsset(url:URL(fileURLWithPath:path),options:[AVURLAssetReferenceRestrictionsKey:AVAssetReferenceRestrictions.forbidAll.rawValue])
     }
 
-    func export(_ kind:String, _ start:Int64, _ end:Int64, _ file:URL) async throws {
+    func export(_ kind:String, _ start:Int64, _ end:Int64, _ file:URL, _ mask:String?) async throws {
         let range = CMTimeRange(start:CMTime(value:start,timescale:1000),end:CMTime(value:end,timescale:1000))
         try check(start >= 0 && end > start,"Invalid time range")
         if kind == "audio" { return try await audio(range,file) }
@@ -18,7 +19,8 @@ struct Media {
         video.preferredTransform = try await source.load(.preferredTransform)
         try video.insertTimeRange(range,of:source,at:.zero)
         let wav = file.deletingLastPathComponent().appendingPathComponent("selected.wav")
-        let hasAudio = try await !asset.loadTracks(withMediaType:.audio).isEmpty
+        let tracks = try await asset.loadTracks(withMediaType:.audio)
+        let hasAudio = kind != "silent" && !tracks.isEmpty
         let selected = CMTimeRange(start:.zero,duration:range.duration)
         if hasAudio { try await audio(range,wav) }
         let sound = AVURLAsset(url:wav)
@@ -30,6 +32,19 @@ struct Media {
         }
         guard let exporter = AVAssetExportSession(asset:composition,presetName:AVAssetExportPresetHighestQuality) else {
             throw Failure("Video export unavailable")
+        }
+        if let mask {
+            let components = mask.components(separatedBy:",")
+            guard components.count == 4, let x = Double(components[0]), let y = Double(components[1]),
+                  let w = Double(components[2]), let h = Double(components[3]),
+                  x >= 0, y >= 0, w > 0, h > 0, x+w <= 1.0000001, y+h <= 1.0000001 else { throw Failure("Invalid mask rectangle") }
+            exporter.videoComposition = try await AVVideoComposition.videoComposition(with:composition) { request in
+                let image = request.sourceImage
+                let area = image.extent
+                let box = CGRect(x:area.minX+x*area.width,y:area.minY+(1-y-h)*area.height,width:w*area.width,height:h*area.height).integral.insetBy(dx:-2,dy:-2)
+                let cover = CIImage(color:.black).cropped(to:box.intersection(area))
+                request.finish(with:cover.composited(over:image),context:nil)
+            }
         }
         exporter.timeRange = selected
         try await exporter.export(to:file,as:.mp4)
