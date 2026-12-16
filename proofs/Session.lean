@@ -89,6 +89,15 @@ theorem rebased (ms lo hi duration : Nat)
   simp only [offset]
   omega
 
+def neighborhood {N : Type} (sub add minimum : N → N → N) (ms radius duration : N) :=
+  (sub ms radius, add ms (minimum radius (sub duration ms)))
+
+theorem containsFocus (ms radius duration : Nat) (inside : ms < duration) (positive : 0 < radius) :
+    let span := neighborhood (· - ·) (· + ·) min ms radius duration
+    span.1 ≤ ms ∧ ms < span.2 ∧ span.2 ≤ duration ∧ span.2 - span.1 ≤ 2 * radius := by
+  simp only [neighborhood]
+  omega
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -114,6 +123,10 @@ def main (args : List String) : IO Unit := do
     let window := validWindow both (fun a b => a ++ " <= " ++ b) (fun a b => a ++ " < " ++ b) "from" "to" "duration"
     IO.println "pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {"
     IO.println ("    " ++ window ++ "\n}\n")
+    let span := neighborhood (fun a b : String => s!"{a}.saturating_sub({b})") (fun a b => s!"{a} + {b}")
+      (fun a b => s!"{a}.min({b})") "ms" "radius" "duration"
+    IO.println "pub fn neighborhood(ms: u64, radius: u64, duration: u64) -> (u64, u64) {"
+    IO.println ("    (\n        " ++ span.1 ++ ",\n        " ++ span.2 ++ ",\n    )\n}\n")
     let relative := offset (fun a b : String => s!"{a}.saturating_sub({b})") "ms" "from"
     IO.println "pub fn offset(ms: u64, from: u64) -> u64 {"
     IO.println ("    " ++ relative ++ "\n}\n")

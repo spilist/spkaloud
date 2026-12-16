@@ -124,9 +124,12 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     }
     let debug = diagnostics.is_some();
     let mut stats: Option<[u64; 7]> = None;
+    let mut changes = None;
     let mut done = None;
     let mut decode = |line: String| {
-        if line.starts_with("done ") {
+        if let Some(data) = line.strip_prefix("changes ") {
+            changes = serde_json::from_str::<Vec<[u64; 2]>>(data).ok();
+        } else if line.starts_with("done ") {
             done = Some(line);
         } else if let Some(level) = line
             .strip_prefix("level ")
@@ -265,7 +268,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         &dir,
         &partial,
         json!({
-            "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
+            "changes":changes, "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
             "audio": (mode=="mic").then_some(audio), "peakDbFS": peak,
             "scope": target, "input": input, "inputUnavailable": unavailable,
             "events": counts.summary(), "eventBytes": log.metadata()?.len()

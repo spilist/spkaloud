@@ -40,11 +40,39 @@ impl Counts {
 
 pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     let mut result = read(root, id)?;
-    result.as_object_mut().unwrap().remove("levels");
+    for field in ["levels", "changes"] {
+        result.as_object_mut().unwrap().remove(field);
+    }
     Ok(result)
 }
 
-fn read(root: &Path, id: &str) -> Result<Value> {
+pub fn analyze(operation: &str, video: &str, args: &[String]) -> Result<Value> {
+    let result = crate::native()?
+        .args([operation, video])
+        .args(args)
+        .stderr(std::process::Stdio::inherit())
+        .output()?;
+    ensure!(result.status.success(), "Cannot {operation} this movie");
+    Ok(serde_json::from_slice(&result.stdout)?)
+}
+
+pub fn read(root: &Path, id: &str) -> Result<Value> {
+    let file = Path::new(id);
+    if file
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("mov"))
+    {
+        let file = file.canonicalize()?;
+        ensure!(file.is_file(), "Choose a local video file");
+        let name = file.to_str().context("Invalid file name")?;
+        let mut summary = analyze("probe", name, &[])?;
+        summary["id"] = json!(name);
+        summary["video"] = json!(name);
+        summary["external"] = json!(true);
+        summary["notes"] = json!(["externalMovie"]);
+        return Ok(summary);
+    }
     let (dir, mut summary) = archive::open(root, id)?;
     let dir = dir.canonicalize()?;
     let events = dir.join("events.jsonl");
@@ -129,7 +157,7 @@ pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
     visit(&summary, from, to, |row, _| Ok(writeln!(out, "{row}")?))
 }
 
-fn visit(
+pub fn visit(
     summary: &Value,
     from: u64,
     to: u64,
@@ -243,7 +271,7 @@ pub fn export(
     fs::create_dir(&staging)?;
     let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
     let result = (|| -> Result<()> {
-        if !audio {
+        if !audio && summary["external"] != true {
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
                 row["ms"] = policy::offset(ms, from).into();

@@ -2,6 +2,13 @@ pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {
     from < to && to <= duration
 }
 
+pub fn neighborhood(ms: u64, radius: u64, duration: u64) -> (u64, u64) {
+    (
+        ms.saturating_sub(radius),
+        ms + radius.min(duration.saturating_sub(ms)),
+    )
+}
+
 pub fn offset(ms: u64, from: u64) -> u64 {
     ms.saturating_sub(from)
 }

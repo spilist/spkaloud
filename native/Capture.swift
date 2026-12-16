@@ -17,6 +17,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     let mic: AVAssetWriterInput?
     var first: CMTime?
     var last: CMSampleBuffer?
+    var visual = Visual()
     var meter = Meter()
     var sound = 0
     var dropped = 0
@@ -85,7 +86,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             error = writer.error ?? Failure("Could not write sample")
             return
         }
-        if screen { last = sample } else { sound += 1; meter.add(sample,since:first!) }
+        if screen { last = sample; visual.sample(sample,since:first!) } else { sound += 1; meter.add(sample,since:first!) }
     }
 
     func finish(_ end: CMTime) async throws {
@@ -104,6 +105,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         mic?.markAsFinished()
         await writer.finishWriting()
         try check(writer.status == .completed, writer.error?.localizedDescription ?? "Incomplete recording")
+        print("changes",String(decoding:try JSONEncoder().encode(visual.changes),as:UTF8.self))
         print("done",Int((end-first).seconds*1000),dropped,try meter.summary((end-first).seconds))
     }
 }
@@ -124,6 +126,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             case "actions" where args.count == 2:
                 try InteractionSettings.command(args[1])
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
+            case "probe" where args.count == 2: try await Media(args[1]).probe()
+            case "scan" where args.count == 4:
+                guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
+                try await Media(args[1]).scan(start,end)
             case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
             case "overview" where (4...5).contains(args.count):
                 guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
@@ -137,7 +143,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     static func frame(_ url: URL, _ ms: Int64, _ output: URL) async throws {
-        let source = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        let source = AVAssetImageGenerator(asset:Media(url.path).asset)
+        source.appliesPreferredTrackTransform = true
         source.requestedTimeToleranceBefore = .zero
         source.requestedTimeToleranceAfter = .zero
         let (image, _) = try await source.image(at: CMTime(value: ms,timescale: 1000))

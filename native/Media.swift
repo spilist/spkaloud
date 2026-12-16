@@ -5,7 +5,7 @@ struct Media {
     let asset: AVURLAsset
 
     init(_ path:String) {
-        asset = AVURLAsset(url:URL(fileURLWithPath:path))
+        asset = AVURLAsset(url:URL(fileURLWithPath:path),options:[AVURLAssetReferenceRestrictionsKey:AVAssetReferenceRestrictions.forbidAll.rawValue])
     }
 
     func export(_ kind:String, _ start:Int64, _ end:Int64, _ file:URL) async throws {
@@ -15,6 +15,7 @@ struct Media {
         let composition = AVMutableComposition()
         guard let source = try await asset.loadTracks(withMediaType:.video).first,
               let video = composition.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid) else { throw Failure("Missing screen track") }
+        video.preferredTransform = try await source.load(.preferredTransform)
         try video.insertTimeRange(range,of:source,at:.zero)
         let wav = file.deletingLastPathComponent().appendingPathComponent("selected.wav")
         let hasAudio = try await !asset.loadTracks(withMediaType:.audio).isEmpty
@@ -76,6 +77,7 @@ struct Media {
     @MainActor func overview(_ width:Int64, _ duration:Int64, _ sheet:String?) async throws {
         try check(width > 0 && duration > 0 && (duration-1)/width < 12,"Invalid overview")
         let source = AVAssetImageGenerator(asset:asset)
+        source.appliesPreferredTrackTransform = true
         source.maximumSize = CGSize(width:320,height:180)
         source.requestedTimeToleranceBefore = .zero
         source.requestedTimeToleranceAfter = .zero

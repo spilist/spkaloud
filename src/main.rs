@@ -1,5 +1,6 @@
 mod activity;
 mod archive;
+mod evidence;
 mod policy;
 mod review;
 mod session;
@@ -111,6 +112,12 @@ fn main() -> Result<()> {
         ["events", id, from, to] => {
             review::events(&root, id, review::time(from)?, review::time(to)?)
         }
+        ["moments", id] | ["moments", id, _, _] => evidence::moments(&root, id, &args[2..]),
+        ["timeline", id] => evidence::timeline(&root, id),
+        ["around", id, at] => evidence::around(&root, id, review::time(at)?),
+        ["compare", before, after] | ["compare", before, after, _, _] => {
+            evidence::compare(&root, before, after, &args[3..])
+        }
         ["events", id] => review::events(&root, id, 0, u64::MAX),
         ["overview", id, rest @ ..] if rest.len() <= 1 => {
             review::overview(&root, id, rest.first().copied())
@@ -125,7 +132,7 @@ fn main() -> Result<()> {
         ),
         ["frame", id, ms, dest] => {
             let ms = review::time(ms)?;
-            let (dir, summary) = archive::open(&root, id)?;
+            let summary = review::inspect(&root, id)?;
             ensure!(
                 ms < summary["durationMs"].as_u64().context("Invalid duration")?,
                 "Outside recording"
@@ -133,7 +140,7 @@ fn main() -> Result<()> {
             ensure!(
                 native()?
                     .arg("frame")
-                    .arg(dir.join("recording.mp4"))
+                    .arg(summary["video"].as_str().unwrap())
                     .arg(ms.to_string())
                     .arg(dest)
                     .status()?
@@ -151,6 +158,8 @@ spka menu | home | actions [on|off] | latest | list | inspect ID|latest
 spka overview ID|latest [SHEET.png] | events ID|latest [START END]
 spka frame ID|latest TIME FILE.png | audio ID|latest START END FILE.wav
 spka clip ID|latest START END NEW_FOLDER
+spka moments INPUT [START END] | around INPUT TIME | compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
+     Review commands also accept local .mp4 or .mov files in place of IDs.
      Times in milliseconds or M:SS.mmm. End is exclusive."
             );
             Ok(())

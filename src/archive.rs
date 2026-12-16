@@ -119,6 +119,7 @@ pub fn latest(root: &Path) -> Result<Option<String>> {
 fn receipt(mut summary: Value) -> Value {
     if let Some(record) = summary.as_object_mut() {
         record.remove("audio");
+        record.remove("changes");
     }
     summary
 }
