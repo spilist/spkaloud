@@ -4,7 +4,7 @@ export SPKA_HOME="$(mktemp -d "$PWD/target/sessions.XXXXXX")"
 cli=target/test/spka
 ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 5 -c:v libx264 -c:a pcm_s16le "$FIXTURE"
 start() {
-    "$cli" start &
+    "$cli" start --display main &
     owner=$!
     for i in {1..100}; do
         kill -0 "$owner" 2>/dev/null || exit 1

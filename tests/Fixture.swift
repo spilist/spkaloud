@@ -82,9 +82,12 @@ import ScreenCaptureKit
         reader.add(a)
         try check(reader.startReading(),"Reader failed")
         let sink = try Recorder(url,640,360,CommandLine.arguments[3] == "mic",permit:permit)
+        let clock = ContinuousClock()
+        let begin = clock.now
         var announced = false
         var video = v.copyNextSampleBuffer()
         while let audio = a.copyNextSampleBuffer() {
+            try await clock.sleep(until:begin.advanced(by:.seconds(audio.presentationTimeStamp.seconds)))
             while let frame = video, frame.presentationTimeStamp <= audio.presentationTimeStamp {
                 if frame.presentationTimeStamp.seconds < 3 { sink.ingest(frame,true) }
                 video = v.copyNextSampleBuffer()
@@ -104,7 +107,6 @@ import ScreenCaptureKit
                 }
                 fflush(stdout)
             }
-            try await Task.sleep(for:.milliseconds(8))
         }
         if ProcessInfo.processInfo.environment["SYSTEM_STOP"] == nil { _ = readLine() }
         if ProcessInfo.processInfo.environment["FAIL"] != nil { exit(1) }

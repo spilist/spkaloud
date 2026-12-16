@@ -9,7 +9,22 @@ APP := target/build/spkaloud.app
 CONTENTS := $(APP)/Contents
 SIGN_IDENTITY ?= Apple Development
 
-.PHONY: app bundle run
+.PHONY: app bundle run install
+INSTALL_HOME ?= $(HOME)
+INSTALLED := $(INSTALL_HOME)/Applications/spkaloud.app
+CLI := $(INSTALL_HOME)/.local/bin/spka
+install: SIGN_IDENTITY = -
+install: bundle
+	@set -eu; app="$(INSTALLED)"; cli="$(CLI)"; bin="$$app/Contents/MacOS/spka"; \
+	if test -L "$$app" || { test -e "$$app" && ! test -x "$$app/Contents/MacOS/spkaloud"; }; then echo "Existing path at $$app. Move it first." >&2; exit 1; fi; \
+	if { test -L "$$cli" || test -e "$$cli"; } && test "$$(readlink "$$cli" || true)" != "$$bin"; then echo "Existing command at $$cli. Move it first." >&2; exit 1; fi; \
+	if pgrep -x spkaloud >/dev/null || pgrep -x spka-capture >/dev/null; then echo "Finish recording and quit spkaloud first." >&2; exit 1; fi; \
+	if test -d "$$app" && test "$(SIGN_IDENTITY)" = "-" && ! codesign -dv "$$app" 2>&1 | grep -q 'Signature=adhoc'; then echo "Use the original SIGN_IDENTITY to update this installation." >&2; exit 1; fi; \
+	mkdir -p "$$(dirname "$$app")" "$$(dirname "$$cli")"; \
+	ditto "$(APP)" "$$app"; codesign --verify --deep --strict "$$app"; \
+	test -L "$$cli" || ln -s "$$bin" "$$cli"; \
+	printf 'Installed %s\nCLI %s\n' "$$app" "$$cli"
+
 app: bundle
 	@if pgrep -fx "$(CURDIR)/target/spkaloud.app/Contents/MacOS/spkaloud" >/dev/null; then echo "Quit spkaloud before updating." >&2; exit 1; fi
 	ditto $(APP) target/spkaloud.app
@@ -38,11 +53,11 @@ target/spkaloud.icns: native/Mark.swift tools/Icon.swift
 
 target/release/spkaloud: $(MENU)
 	mkdir -p target/release
-	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $^ -o $@
+	xcrun swiftc -Osize -parse-as-library -target $$(uname -m)-apple-macosx15.0 $^ -o $@
 
 target/release/spka-capture: $(CAPTURE) native/Info.plist
 	mkdir -p target/release
-	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
+	xcrun swiftc -Osize -parse-as-library -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
 check: SIGN_IDENTITY = -
@@ -62,10 +77,16 @@ check: bundle
 	diff -u src/policy.rs target/policy.rs
 	mkdir -p target/test
 	cp target/release/spka target/spkaloud.icns target/test/
-	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift -o target/test/menu-flow
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift -o target/test/menu-flow
 	bash tests/check.sh
 
 .PHONY: model
 model:
 	java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc -config proofs/Recording.cfg proofs/Recording.tla
+
+.PHONY: measure
+measure: check
+	@find $(APP) -type f -exec stat -f '%z' {} + | awk '{n += $$1} END {print "App bytes", n}'
+	rustc --edition=2024 -O tools/measure.rs -o target/measure
+	target/measure

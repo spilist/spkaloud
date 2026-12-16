@@ -1,1 +1,6 @@
 /target
+.DS_Store
+*.mov
+events.jsonl
+/manifest.json
+/moment.png

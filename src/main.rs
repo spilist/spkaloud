@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use std::{env, fs, path::PathBuf, process::Command};
 fn native() -> Result<Command> {
     Ok(Command::new(
-        env::current_exe()?.with_file_name("spka-capture"),
+        env::current_exe()?
+            .canonicalize()?
+            .with_file_name("spka-capture"),
     ))
 }
 
@@ -45,7 +47,7 @@ fn start(root: PathBuf, args: &[&str]) -> Result<()> {
     session::record(
         native()?,
         if mic { "mic" } else { "silent" },
-        scope.unwrap_or(["--display", "main"]),
+        scope.unwrap_or(["--pick", "window"]),
     )
 }
 
@@ -117,7 +119,7 @@ fn main() -> Result<()> {
         [] | ["--help"] => {
             println!(
                 "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
-     Default: main display and microphone
+     Default: choose a window, microphone on. Use --display main for the whole screen.
 spka status | mark [ID] TEXT | event ID KIND JSON | stop [ID]
 spka actions [on|off] | latest | list | inspect ID | frame ID MS FILE.png"
             );

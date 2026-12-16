@@ -18,10 +18,16 @@ import AppKit
                 c.restoreGState()
                 c.addPath(shape)
                 c.clip()
-                let colors = [0xff9249,0xff503a,0xce164b].map { rgb in
-                    NSColor(srgbRed:CGFloat(rgb >> 16)/255,green:CGFloat((rgb >> 8)&255)/255,blue:CGFloat(rgb&255)/255,alpha:1).cgColor
+                c.saveGState()
+                c.scaleBy(x:1/factor,y:1/factor)
+                for row in 0..<px {
+                    let t = CGFloat(row) / CGFloat(px - 1)
+                    let low = min(1,2*t)
+                    let high = max(0,2*t-1)
+                    c.setFillColor(red:(206+49*low)/255,green:(22+58*low+66*high)/255,blue:(75-17*low+15*high)/255,alpha:1)
+                    c.fill(CGRect(x:0,y:row,width:px,height:1))
                 }
-                c.drawLinearGradient(CGGradient(colorsSpace:space,colors:colors as CFArray,locations:[0,0.52,1])!,start:CGPoint(x:260,y:930),end:CGPoint(x:800,y:80),options:[.drawsBeforeStartLocation,.drawsAfterEndLocation])
+                c.restoreGState()
                 c.setStrokeColor(NSColor.white.withAlphaComponent(0.24).cgColor)
                 c.setLineWidth(9)
                 c.addPath(shape)
