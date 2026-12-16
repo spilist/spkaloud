@@ -126,10 +126,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
             default: throw Failure("Use spka")
             }
-        } catch is Cancelled { exit(2) } catch {
-            FileHandle.standardError.write(Data((error.localizedDescription+"\n").utf8))
-            exit(1)
-        }
+        } catch { captureExit(error) }
     }
 
     static func frame(_ url: URL, _ ms: Int64, _ output: URL) async throws {
@@ -145,10 +142,11 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let target = try await Selection.resolve(kind,value)
         signal(SIGINT,SIG_IGN)
         if voice {
-            try check(await AVCaptureDevice.requestAccess(for: .audio), label("시스템 설정에서 마이크 접근을 허용하거나 메뉴에서 마이크를 끄세요.", "Allow microphone access in System Settings or turn off the microphone in the menu."))
+            guard await AVCaptureDevice.requestAccess(for:.audio) else { throw CaptureIssue.microphone }
         }
+        let scopeName = kind == "--pick" ? value : String(kind.dropFirst(2))
         var activity: Activity?
-        if #available(macOS 15.2,*), let scope = target.activityScope(kind == "--pick" ? value : String(kind.dropFirst(2))), InteractionSettings.prepare() {
+        if #available(macOS 15.2,*), let scope = target.activityScope(scopeName), InteractionSettings.prepare() {
             activity = Activity(scope)
         }
         let options = SCStreamConfiguration()
@@ -157,7 +155,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let scale = min(1, 1440 / size.width, 2160 / size.height)
         options.width = max(2,Int(size.width * scale) / 2 * 2)
         options.height = max(2,Int(size.height * scale) / 2 * 2)
-        if let rect = target.region { options.sourceRect = rect }
+        if scopeName == "region" {
+            try Region.configure(options,rect:target.region,size:target.filter.contentRect.size)
+        }
         options.minimumFrameInterval = CMTime(value: 1,timescale: 10)
         options.queueDepth = 4
         options.showsCursor = true

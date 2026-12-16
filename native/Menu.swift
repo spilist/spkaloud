@@ -49,6 +49,7 @@ struct Response: Decodable {
     private var keys = [UInt32:EventHotKeyRef]()
     private var latest: String?
     private var watch: DispatchSourceFileSystemObject?
+    private var problem: CaptureIssue?
     private var notice: String?
     private var revision = 0
 
@@ -212,6 +213,7 @@ struct Response: Decodable {
         }
         let message = await diagnostics
         guard process.terminationStatus == 0, let result else {
+            if let issue = CaptureIssue(rawValue:process.terminationStatus) { throw issue }
             throw Failure(String(decoding:message,as:UTF8.self))
         }
         return result
@@ -256,7 +258,7 @@ struct Response: Decodable {
         let title = active == nil ? "" : String(format:" %02d:%02d",t/60,t%60)
         if button.title != title { button.title = title }
         let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now * 8) % Mark.recording.count
-        button.image = active == nil ? Mark.idle : now < feedbackUntil ? Mark.confirmed : Mark.recording[index]
+        button.image = active == nil ? (problem == nil ? Mark.idle : NSImage(systemSymbolName:"exclamationmark.triangle",accessibilityDescription:problem?.localizedDescription)) : now < feedbackUntil ? Mark.confirmed : Mark.recording[index]
     }
 
     private func render() {
@@ -295,10 +297,18 @@ struct Response: Decodable {
                 _ = add(notice)
             }
         } else {
-            item.button?.toolTip = "spkaloud"
+            item.button?.toolTip = problem?.localizedDescription ?? "spkaloud"
+            if let problem {
+                menu.addItem(.sectionHeader(title:problem.localizedDescription))
+                if problem == .screen || problem == .microphone {
+                    let title = problem == .screen ? label("화면 기록 설정…","Screen Recording Settings…") : label("마이크 설정…","Microphone Settings…")
+                    _ = add(title,#selector(permissionSettings))
+                }
+                menu.addItem(.separator())
+            }
             menu.addItem(.sectionHeader(title:label("녹화 대상","Record")))
-            for (name,scope) in [(label("앱…","Application…"),"app"),(label("윈도우…","Window…"),"window"),(label("전체 화면…","Entire Screen…"),"display"),(label("선택 영역…","Selected Portion…"),"region")] {
-                add(name,#selector(start(_:))).representedObject = scope
+            for target in Target.allCases {
+                add(target.title,#selector(start(_:))).representedObject = target.rawValue
             }
             menu.addItem(.separator())
             add(label("마이크","Microphone"),#selector(toggle)).state = mic ? .on : .off
@@ -338,12 +348,10 @@ struct Response: Decodable {
 
     @objc private func start(_ sender:NSMenuItem) {
         guard !owned, !busy, !setting, active == nil, let scope = sender.representedObject as? String else { return }
-        let selection = scope == "region" ? ["--region","pick"] : ["--pick",scope]
+        let selection = ["--pick",scope]
         #if !FIXTURE
         if mic && [.denied,.restricted].contains(AVCaptureDevice.authorizationStatus(for:.audio)) {
-            let dialog = NSAlert()
-            dialog.messageText = label("마이크 접근이 꺼져 있습니다","Microphone access is off")
-            dialog.informativeText = label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only.")
+            let dialog = appAlert(CaptureIssue.microphone.localizedDescription,label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only."))
             dialog.addButton(withTitle:label("마이크 없이 녹화","Record Without Mic"))
             dialog.addButton(withTitle:label("시스템 설정…","System Settings…"))
             dialog.addButton(withTitle:label("취소","Cancel")).keyEquivalent = "\u{1b}"
@@ -360,6 +368,7 @@ struct Response: Decodable {
 
     private func begin(_ selection:[String], _ mic:Bool) {
         let args = ["start"] + selection + (mic ? [] : ["--screen-only"])
+        problem = nil
         owned = true
         busy = true
         notice = nil
@@ -368,7 +377,9 @@ struct Response: Decodable {
             do {
                 let result = try await run(args)
                 if result?.durationMs != nil { latest = result?.id }
-            } catch { alert(error.localizedDescription) }
+            } catch {
+                problem = (error as? CaptureIssue) ?? (active == nil ? .failed : .interrupted)
+            }
             busy = false
             owned = false
             update(nil)
@@ -423,6 +434,10 @@ struct Response: Decodable {
         NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
+    @objc private func permissionSettings() {
+        openPrivacy(problem == .microphone ? "Microphone" : "ScreenCapture")
+    }
+
     @objc private func inputSettings() { openPrivacy("ListenEvent") }
 
     @objc private func review() {
@@ -435,11 +450,9 @@ struct Response: Decodable {
     @objc private func quit() { NSApp.terminate(nil) }
 
     private func alert(_ message:String) {
-        let alert = NSAlert()
-        alert.messageText = "spkaloud"
         let lines = message.split(separator:"\n").filter { !$0.hasPrefix("Recording (") }
-        alert.informativeText = lines.first.map(String.init) ?? label("녹화를 완료하지 못했습니다. 녹화 폴더를 확인하세요.","Recording could not finish. Check the recordings folder.")
+        let detail = lines.first.map(String.init) ?? label("녹화를 완료하지 못했습니다. 녹화 폴더를 확인하세요.","Recording could not finish. Check the recordings folder.")
         NSApp.activate(ignoringOtherApps:true)
-        alert.runModal()
+        appAlert("spkaloud",detail).runModal()
     }
 }

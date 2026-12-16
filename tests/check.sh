@@ -40,14 +40,19 @@ test "$("$cli" list | grep -c durationMs)" -eq 2
 if "$cli" start --app Jangpyo --window 1; then exit 1; fi
 if "$cli" start --pick unknown; then exit 1; fi
 before=$(ls -A "$SPKA_HOME")
-CANCEL=1 "$cli" start --pick app | grep cancelled
+for scope in app window display region; do
+    CANCEL=1 "$cli" start --pick "$scope" | grep cancelled
+done
+code=0
+DENY=1 "$cli" start --pick region || code=$?
+test "$code" = 20
 test "$before" = "$(ls -A "$SPKA_HOME")"
 ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
 activity=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(wc -l < "$activity/events.jsonl")" -eq 3
 grep '"action":"undo"' "$activity/events.jsonl"
 if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
-target/test/menu-flow
+MENU_CASES=1 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc
 last=$("$cli" latest)

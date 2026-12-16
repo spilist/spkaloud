@@ -2,6 +2,9 @@ LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
 .PHONY: all check
 all: app
 
+COMMON := native/Language.swift native/Failure.swift native/Target.swift
+MENU := native/Menu.swift native/Mark.swift $(COMMON)
+CAPTURE := native/Capture.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
 CONTENTS := $(APP)/Contents
 SIGN_IDENTITY ?= Apple Development
@@ -33,11 +36,11 @@ target/spkaloud.icns: native/Mark.swift tools/Icon.swift
 	target/icon target/spkaloud.iconset
 	iconutil -c icns target/spkaloud.iconset -o $@
 
-target/release/spkaloud: native/Menu.swift native/Mark.swift native/Language.swift native/Failure.swift
+target/release/spkaloud: $(MENU)
 	mkdir -p target/release
 	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $^ -o $@
 
-target/release/spka-capture: native/Capture.swift native/Activity.swift native/InteractionSettings.swift native/Language.swift native/Failure.swift native/Selection.swift native/Info.plist
+target/release/spka-capture: $(CAPTURE) native/Info.plist
 	mkdir -p target/release
 	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
@@ -49,10 +52,12 @@ check: bundle
 	cargo clippy --locked -- -D warnings
 	$(LEAN) --run proofs/Timeline.lean > target/timeline.rs
 	diff -u src/timeline.rs target/timeline.rs
+	$(LEAN) --run proofs/Crop.lean > target/Crop.swift
+	diff -u native/Crop.swift target/Crop.swift
 	mkdir -p target/test
 	cp target/release/spka target/spkaloud.icns target/test/
-	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Capture.swift native/Activity.swift native/InteractionSettings.swift native/Language.swift native/Failure.swift tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Menu.swift native/Mark.swift native/Language.swift native/Failure.swift tests/MenuFlow.swift -o target/test/menu-flow
+	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
+	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift -o target/test/menu-flow
 	bash tests/check.sh
 
 .PHONY: model

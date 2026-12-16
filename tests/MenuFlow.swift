@@ -53,7 +53,16 @@ import AppKit
             _ = await find(actions,state:.off)
             await click(actions)
             _ = await find(actions,state:.on)
-            await click(label("앱…","Application…"))
+            if ProcessInfo.processInfo.environment["MENU_CASES"] != nil {
+                for target in [Target.window,.display,.region] {
+                    await click(target.title)
+                    _ = await find(Target.app.title)
+                    precondition(NSApp.modalWindow == nil)
+                }
+                _ = await find(CaptureIssue.screen.localizedDescription)
+                _ = await find(label("화면 기록 설정…","Screen Recording Settings…"))
+            }
+            await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
             let width = delegate.item.button?.title.count
             await click(label("북마크 추가","Add Bookmark"))

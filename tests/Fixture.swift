@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import ScreenCaptureKit
 
 @main struct Fixture {
     static func checkScope() {
@@ -19,13 +20,43 @@ import Foundation
         precondition(!app.permitsCommands([Surface(pid:1,id:3,bounds:a.bounds.offsetBy(dx:180,dy:0))],front:1))
     }
 
-    static func main() async throws {
+    @MainActor static func main() async throws {
         if CommandLine.arguments[1] == "actions" {
             try InteractionSettings.command(CommandLine.arguments[2])
             return
         }
         checkScope()
-        if ProcessInfo.processInfo.environment["CANCEL"] != nil { exit(2) }
+        let args = CommandLine.arguments
+        if args[4] == "--pick" {
+            let env = ProcessInfo.processInfo.environment
+            let denial = SCStreamError.Code.userDeclined.rawValue
+            precondition(CaptureIssue.classify(NSError(domain:"other",code:denial)) == nil)
+            let edge = try Region.parse("4,4,16,16",width:20,height:20)
+            let config = SCStreamConfiguration()
+            let size = CGSize(width:20,height:20)
+            for invalid in [nil, edge.offsetBy(dx:1,dy:0), edge.offsetBy(dx:-5,dy:0)] {
+                do {
+                    try Region.configure(config,rect:invalid,size:size)
+                    preconditionFailure()
+                } catch CaptureIssue.display {}
+            }
+            try Region.configure(config,rect:edge,size:size)
+            precondition(config.sourceRect == edge)
+            precondition((try? Region.parse("0,0,\(Int.max),16",width:20,height:20)) == nil)
+            do {
+                _ = try await Selection.resolve(args[4],args[5],pick:{ target in
+                    precondition(target.rawValue == args[5])
+                    if env["DENY"] != nil || (env["MENU_CASES"] != nil && target == .region) {
+                        precondition(target.mode == .singleDisplay)
+                        throw NSError(domain:SCStreamErrorDomain,code:denial)
+                    }
+                    throw Cancelled()
+                },lookup:{ preconditionFailure("Picker must not enumerate screens") })
+                preconditionFailure()
+            } catch is Cancelled {
+                if env["CANCEL"] != nil || (env["MENU_CASES"] != nil && args[5] != "app") { captureExit(Cancelled()) }
+            } catch { captureExit(error) }
+        }
         let url = URL(fileURLWithPath: CommandLine.arguments[2])
         let source = AVURLAsset(url: URL(fileURLWithPath: ProcessInfo.processInfo.environment["FIXTURE"]!))
         let reader = try AVAssetReader(asset: source)

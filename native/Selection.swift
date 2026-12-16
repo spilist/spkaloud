@@ -3,16 +3,32 @@ import ScreenCaptureKit
 
 struct Selection {
     let filter: SCContentFilter
-    var region: CGRect?
+    private(set) var region: CGRect?
     var size: CGSize { region?.size ?? filter.contentRect.size }
 
-    @MainActor static func resolve(_ kind: String, _ value: String) async throws -> Selection {
+    @MainActor static func resolve(_ kind: String, _ value: String,
+        pick: @MainActor (Target) async throws -> SCContentFilter = { try await Picker().select($0) },
+        lookup: @MainActor () async throws -> SCShareableContent = { try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
+    ) async throws -> Selection {
         if kind == "--pick" {
-            let picker = Picker()
-            let filter = try await picker.select(value)
-            return Selection(filter: filter)
+            guard let target = Target(rawValue:value) else { throw Failure("Invalid selection") }
+            let filter = try await pick(target)
+            guard target == .region else { return Selection(filter:filter) }
+            let screen: NSScreen
+            if #available(macOS 15.2,*) {
+                guard filter.includedDisplays.count == 1, let display = filter.includedDisplays.first,
+                      let match = NSScreen.screens.first(where: { $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == display.displayID }),
+                      match.frame.size == display.frame.size else { throw CaptureIssue.display }
+                screen = match
+            } else {
+                guard NSScreen.screens.count == 1, let only = NSScreen.screens.first,
+                      only.frame.size == filter.contentRect.size else { throw CaptureIssue.display }
+                screen = only
+            }
+            let rect = try await Region.choose(screen)
+            return Selection(filter:filter,region:rect)
         }
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let content = try await lookup()
         if kind == "--window" {
             guard let id = UInt32(value), let window = content.windows.first(where: { $0.windowID == id }) else {
                 throw Failure("Window unavailable")
@@ -30,7 +46,7 @@ struct Selection {
             try check(apps.count == 1, "Choose one running app by exact name or bundle identifier")
             return Selection(filter: SCContentFilter(display: display, including: apps, exceptingWindows: []))
         case "--region":
-            let rect = try await Region.choose(value, display)
+            let rect = try Region.parse(value,width:display.width,height:display.height)
             return Selection(filter: SCContentFilter(display: display, excludingWindows: []), region: rect)
         case "--display":
             return Selection(filter: SCContentFilter(display: display, excludingWindows: []))
@@ -42,14 +58,9 @@ struct Selection {
 final class Picker: NSObject, SCContentSharingPickerObserver {
     private var answer: CheckedContinuation<SCContentFilter, Error>?
 
-    @MainActor func select(_ kind: String) async throws -> SCContentFilter {
+    @MainActor func select(_ target:Target) async throws -> SCContentFilter {
         var config = SCContentSharingPickerConfiguration()
-        switch kind {
-        case "app": config.allowedPickerModes = .singleApplication
-        case "window": config.allowedPickerModes = .singleWindow
-        case "display": config.allowedPickerModes = .singleDisplay
-        default: throw Failure("Invalid selection")
-        }
+        config.allowedPickerModes = target.mode
         config.allowsChangingSelectedContent = false
         let picker = SCContentSharingPicker.shared
         picker.defaultConfiguration = config
@@ -80,7 +91,6 @@ final class Picker: NSObject, SCContentSharingPickerObserver {
     func contentSharingPickerStartDidFailWithError(_ error: Error) { reply(.failure(error)) }
 }
 
-struct Cancelled: Error {}
 
 final class RegionPanel: NSPanel { override var canBecomeKey: Bool { true } }
 
@@ -88,12 +98,23 @@ final class Region: NSView {
     private var answer: CheckedContinuation<CGRect, Error>?
     private var origin = CGPoint.zero
     private var box = CGRect.zero
+    private var retry = false
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
     override func draw(_ dirtyRect: NSRect) {
         NSColor.black.withAlphaComponent(0.35).setFill()
         bounds.fill()
+        if box.isEmpty {
+            let hint = retry ? label("16 × 16 이상으로 다시 드래그하세요  ·  Esc 취소","Drag at least 16 × 16  ·  Esc to cancel")
+                : label("녹화할 영역을 드래그하세요  ·  Esc 취소","Drag to select an area  ·  Esc to cancel")
+            let text = NSAttributedString(string:hint,attributes:[.font:NSFont.systemFont(ofSize:15,weight:.medium),.foregroundColor:NSColor.white])
+            let rect = CGRect(origin:CGPoint(x:bounds.midX-text.size().width/2,y:bounds.midY-text.size().height/2),size:text.size())
+            NSColor.black.withAlphaComponent(0.8).setFill()
+            NSBezierPath(roundedRect:rect.insetBy(dx:-14,dy:-9),xRadius:10,yRadius:10).fill()
+            text.draw(in:rect)
+            return
+        }
         box.fill(using: .clear)
         NSColor.white.setStroke()
         NSBezierPath(rect: box).stroke()
@@ -106,27 +127,49 @@ final class Region: NSView {
     }
     override func mouseUp(with event: NSEvent) {
         mouseDragged(with: event)
-        if box.width >= 16 && box.height >= 16 {
-            answer?.resume(returning: box)
-            answer = nil
-        } else { cancelOperation(nil) }
-    }
-    override func cancelOperation(_ sender: Any?) {
-        answer?.resume(throwing: Cancelled())
-        answer = nil
+        guard let rect = Self.validated(box,in:bounds.size) else {
+            box = .zero
+            retry = true
+            needsDisplay = true
+            return
+        }
+        finish(.success(rect))
     }
 
-    static func choose(_ value:String, _ display:SCDisplay) async throws -> CGRect {
-        let bounds = CGRect(x:0,y:0,width:display.width,height:display.height)
-        if value != "pick" {
-            let parts = value.split(separator:",",omittingEmptySubsequences:false).map { Int($0) }
-            let n = parts.compactMap { $0 }
-            try check(parts.count == 4 && n.count == 4 && n[2] >= 16 && n[3] >= 16,"Expected x,y,width,height")
-            let rect = CGRect(x:n[0],y:n[1],width:n[2],height:n[3])
-            try check(bounds.contains(rect),"Region outside main display")
-            return rect
+    private func finish(_ result:Result<CGRect,Error>) {
+        let pending = answer
+        answer = nil
+        pending?.resume(with:result)
+    }
+
+    override func cancelOperation(_ sender: Any?) { finish(.failure(Cancelled())) }
+    @objc private func changed(_ note:Notification) { finish(.failure(CaptureIssue.display)) }
+
+    static func configure(_ options:SCStreamConfiguration,rect:CGRect?,size:CGSize) throws {
+        guard let rect, let valid = validated(rect,in:size) else { throw CaptureIssue.display }
+        options.sourceRect = valid
+    }
+
+    static func validated(_ rect:CGRect,in size:CGSize) -> CGRect? {
+        guard let x = Int(exactly:rect.origin.x), let y = Int(exactly:rect.origin.y),
+              let w = Int(exactly:rect.width), let h = Int(exactly:rect.height),
+              let width = Int(exactly:size.width), let height = Int(exactly:size.height),
+              fits(x,w,width), fits(y,h,height) else { return nil }
+        return rect
+    }
+
+    static func parse(_ value:String,width:Int,height:Int) throws -> CGRect {
+        let parts = value.split(separator:",",omittingEmptySubsequences:false)
+        let n = parts.compactMap { Int($0) }
+        guard parts.count == 4, n.count == 4,
+              fits(n[0],n[2],width), fits(n[1],n[3],height) else {
+            throw Failure("Expected x,y,width,height inside the display, at least 16×16")
         }
-        guard let screen = NSScreen.screens.first, screen.frame.size == bounds.size else { throw Failure("Display changed") }
+        return CGRect(x:n[0],y:n[1],width:n[2],height:n[3])
+    }
+
+    static func choose(_ screen:NSScreen) async throws -> CGRect {
+        let bounds = CGRect(origin:.zero,size:screen.frame.size)
         let panel = RegionPanel(contentRect:screen.frame,styleMask:[.borderless],backing:.buffered,defer:false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -135,9 +178,14 @@ final class Region: NSView {
         let view = Region(frame:bounds)
         panel.contentView = view
         panel.makeFirstResponder(view)
+        let center = NotificationCenter.default
+        center.addObserver(view,selector:#selector(changed(_:)),name:NSApplication.didChangeScreenParametersNotification,object:nil)
+        center.addObserver(view,selector:#selector(cancelOperation(_:)),name:NSWindow.didResignKeyNotification,object:panel)
         NSApp.activate(ignoringOtherApps:true)
-        panel.makeKeyAndOrderFront(nil)
-        defer { panel.orderOut(nil) }
-        return try await withCheckedThrowingContinuation { view.answer = $0 }
+        defer { center.removeObserver(view); panel.orderOut(nil) }
+        return try await withCheckedThrowingContinuation {
+            view.answer = $0
+            panel.makeKeyAndOrderFront(nil)
+        }
     }
 }

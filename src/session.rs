@@ -85,6 +85,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             println!("{}", json!({"cancelled":true}));
             return Ok(());
         }
+        forward_issue(status);
         anyhow::bail!("Capture did not start")
     };
     let ready = ready?;
@@ -192,6 +193,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     log.sync_data()?;
     let status = child.wait()?;
     let _ = fs::remove_file(SOCKET);
+    forward_issue(status);
     ensure!(status.success(), "Capture failed. Partial files retained");
     let done = reader
         .join()
@@ -209,4 +211,10 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     }
     println!("{summary}");
     Ok(())
+}
+
+fn forward_issue(status: std::process::ExitStatus) {
+    if let Some(code @ 20..=23) = status.code() {
+        std::process::exit(code);
+    }
 }

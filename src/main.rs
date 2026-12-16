@@ -27,10 +27,13 @@ fn start(root: PathBuf, args: &[&str]) -> Result<()> {
                 tail @ ..,
             ] if scope.is_none() && !value.is_empty() && !value.starts_with("--") => {
                 ensure!(
-                    *flag != "--pick" || matches!(*value, "app" | "window" | "display"),
-                    "Choose app, window or display"
+                    *flag != "--pick" || matches!(*value, "app" | "window" | "display" | "region"),
+                    "Choose app, window, display or region"
                 );
-                scope = Some([*flag, *value]);
+                scope = Some(match [*flag, *value] {
+                    ["--region", "pick"] => ["--pick", "region"],
+                    target => target,
+                });
                 rest = tail;
             }
             _ => bail!("Choose one capture target. See spka --help"),
@@ -112,7 +115,7 @@ fn main() -> Result<()> {
         }
         [] | ["--help"] => {
             println!(
-                "spka start [--screen-only] [--pick app|window|display | --app NAME | --window ID | --display ID | --region x,y,w,h|pick]
+                "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
      Default: main display and microphone
 spka status | mark [ID] TEXT | event ID KIND JSON | stop [ID]
 spka actions [on|off] | latest | list | inspect ID | frame ID MS FILE.png"

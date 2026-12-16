@@ -25,16 +25,8 @@ import AppKit
     }
 
     static func consentAlert() -> NSAlert {
-        let alert = NSAlert()
-        let folder = Bundle.main.executableURL!.deletingLastPathComponent()
-        for url in [folder.deletingLastPathComponent().appendingPathComponent("Resources/spkaloud.icns"),folder.appendingPathComponent("spkaloud.icns")] {
-            if let image = NSImage(contentsOf:url) {
-                alert.icon = image
-                break
-            }
-        }
-        alert.messageText = label("조작 기록을 포함할까요?", "Include interactions?")
-        alert.informativeText = label("클릭·스크롤과 일부 편집 명령, 타이핑 여부를 기록합니다. 입력한 글자와 클립보드 내용은 조작 기록에 남기지 않습니다.", "Record pointer activity in the selected area. App and window recordings can also include editing commands and typing activity. Typed text and clipboard contents stay out of the event log.")
+        let alert = appAlert(label("조작 기록을 포함할까요?", "Include interactions?"),
+            label("클릭·스크롤과 일부 편집 명령, 타이핑 여부를 기록합니다. 입력한 글자와 클립보드 내용은 조작 기록에 남기지 않습니다.", "Record pointer activity in the selected area. App and window recordings can also include editing commands and typing activity. Typed text and clipboard contents stay out of the event log."))
         alert.addButton(withTitle:label("허용","Allow"))
         alert.addButton(withTitle:label("건너뛰기","Skip")).keyEquivalent = "\u{1b}"
         return alert

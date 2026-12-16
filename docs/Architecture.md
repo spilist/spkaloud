@@ -6,7 +6,8 @@
                                 ├─ session → timeline ← Lean
                                 │     └─ archive
                                 ├─ archive
-                                └─ spka-capture → ScreenCaptureKit · AVFoundation
+                                └─ spka-capture → Selection → Crop ← Lean
+                                          └─ ScreenCaptureKit · AVFoundation
 
 | 경계 | 유일한 책임 | 넘지 않는 선 |
 |---|---|---|
@@ -69,3 +70,9 @@ native/Mark.swift에서 같은 말풍선과 파형을 그려 메뉴와 앱 아�
 마이크는 메뉴 앱이 마지막 선택을 기억한다. 조작 기록은 native/InteractionSettings.swift가 기존 캡처 프로세스의 설정을 유지하며 동의 여부, 다음 녹화의 설정, 시스템 권한을 구분한다. 메뉴와 CLI는 같은 프로세스에 상태를 묻는다. 조회는 설정을 쓰거나 권한을 요청하지 않는다. 녹화 중에는 준비 응답으로 확인한 범위를 표시한다.
 
 메뉴를 열 때와 녹화가 끝날 때 최근 녹화를 다시 확인한다. src/archive.rs에서 숫자 ID가 가장 큰 완료본 중 manifest의 ID와 실제 영상 크기가 맞는 파일을 고른다. 사용자가 파일을 옮기거나 녹화가 중단되어도 이전 완료본을 찾을 수 있다.
+
+## 선택과 복구
+
+메뉴의 네 대상은 Target에서 제목과 macOS 선택 모드를 정한다. 모두 spka start --pick을 거친다. 이름이나 좌표를 직접 준 CLI에서만 SCShareableContent를 조회한다. 선택 영역은 디스플레이 선택, 해당 화면에서 사각형 확정, 스트림 설정 순서로 진행한다. 각 축에 대해 Lean에서 생성한 fits를 사용한다. 영역 녹화의 sourceRect가 없거나 범위를 벗어나면 스트림을 만들지 않는다.
+
+취소는 종료 코드 2에서 Rust가 빈 회차를 정리하고 cancelled를 돌려준다. 화면, 마이크, 디스플레이 변경, 저장 공간 오류는 각각 20부터 23까지 전달한다. 메뉴는 다음 시도까지 문제를 표시하고 권한 문제에는 해당 설정으로 가는 동작을 붙인다. 시작 오류에 별도 모달을 띄우지 않는다. macOS의 권한 창은 시스템이 관리한다.
