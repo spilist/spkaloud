@@ -16,6 +16,10 @@ cli=target/test/spka
     grep '"ms":0' "$out/clip/events.jsonl" | grep closePreview
     if grep session "$out/clip/events.jsonl"; then exit 1; fi
     ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$out/clip/recording.mp4" | awk -F, '$2 < .161 || $2 > .165 {exit 1} END {if (NR!=2) exit 1}'
+    target/release/spka video latest 1000 4000 "$out/static-end.mp4"
+    ffprobe -v error -show_entries stream=duration -of csv=p=0 "$out/static-end.mp4" |
+        awk '$1 < 2.995 || $1 > 3.005 {exit 1} END {if (NR!=2) exit 1}'
+    target/release/spka frame "$out/static-end.mp4" 2980 "$out/last.png"
     target/release/spka audio latest 1805 2201 "$out/audio.wav"
     ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$out/audio.wav" | grep '^pcm_s16le,0.396000'
     if target/release/spka clip latest 1000 1010 "$out/clip"; then exit 1; fi
@@ -31,7 +35,7 @@ cli=target/test/spka
     printf '{"id":"%s","bytes":%s,"durationMs":3000,"microphone":true}' "$id" "$(stat -f%z "$dir/recording.mp4")" > "$dir/manifest.json"
     target/release/spka clip latest 1000 2000 "$out/middle"
     ffmpeg -nostdin -ignore_editlist 1 -i "$out/middle/recording.mp4" -vf signalstats,metadata=print -af volumedetect -f null - 2>&1 |
-        awk '/max_volume:/ {silent=($(NF-1) < -80)} /YAVG=/ {frames++; if ($NF != "lavfi.signalstats.YAVG=16") bad=1} END {exit !(frames && silent && !bad)}'
+        awk '/max_volume:/ {silent=($(NF-1) < -80)} /YAVG=/ {split($NF,a,"="); frames++; if (a[2]<15.95 || a[2]>16.05) bad=1} /YMAX=/ {split($NF,a,"="); peaks++; if (a[2]>20) bad=1} END {exit !(frames && peaks==frames && silent && !bad)}'
     test ! -e "$out/middle/selected.wav"
     movie="$dir/recording.mp4"
     target/release/spka silent "$movie" 0 950 "$out/redacted.mp4" --mask 0,0,0.5,0.5

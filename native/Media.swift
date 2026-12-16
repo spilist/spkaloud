@@ -33,22 +33,32 @@ struct Media {
         guard let exporter = AVAssetExportSession(asset:composition,presetName:AVAssetExportPresetHighestQuality) else {
             throw Failure("Video export unavailable")
         }
-        if let mask {
-            let components = mask.components(separatedBy:",")
-            guard components.count == 4, let x = Double(components[0]), let y = Double(components[1]),
-                  let w = Double(components[2]), let h = Double(components[3]),
-                  x >= 0, y >= 0, w > 0, h > 0, x+w <= 1.0000001, y+h <= 1.0000001 else { throw Failure("Invalid mask rectangle") }
-            exporter.videoComposition = try await AVVideoComposition.videoComposition(with:composition) { request in
-                let image = request.sourceImage
-                let area = image.extent
-                let box = CGRect(x:area.minX+x*area.width,y:area.minY+(1-y-h)*area.height,width:w*area.width,height:h*area.height).integral.insetBy(dx:-2,dy:-2)
-                let cover = CIImage(color:.black).cropped(to:box.intersection(area))
-                request.finish(with:cover.composited(over:image),context:nil)
-            }
+        let rect = try mask.map(Self.maskRect)
+        let render = try await AVMutableVideoComposition.videoComposition(with:composition) { request in
+            let image = request.sourceImage
+            guard let rect else { return request.finish(with:image,context:nil) }
+            let area = image.extent
+            let box = rect.applying(CGAffineTransform(translationX:area.minX,y:area.minY).scaledBy(x:area.width,y:area.height))
+                .integral.insetBy(dx:-2,dy:-2)
+            let cover = CIImage(color:.black).cropped(to:box.intersection(area))
+            request.finish(with:cover.composited(over:image),context:nil)
         }
+        let rate = try await source.load(.nominalFrameRate)
+        let fps = rate.isFinite ? min(120,max(10,Double(rate))) : 10
+        render.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
+        render.frameDuration = CMTime(seconds:1/fps,preferredTimescale:60000)
+        exporter.videoComposition = render
         exporter.timeRange = selected
         try await exporter.export(to:file,as:.mp4)
         if hasAudio { try FileManager.default.removeItem(at:wav) }
+    }
+
+    private static func maskRect(_ mask:String) throws -> CGRect {
+        let values = mask.components(separatedBy:",")
+        guard values.count == 4, let x = Double(values[0]), let y = Double(values[1]),
+              let w = Double(values[2]), let h = Double(values[3]),
+              x >= 0, y >= 0, w > 0, h > 0, x+w <= 1.0000001, y+h <= 1.0000001 else { throw Failure("Invalid mask rectangle") }
+        return CGRect(x:x,y:1-y-h,width:w,height:h)
     }
 
     func levels(_ interval:Int) async throws {
