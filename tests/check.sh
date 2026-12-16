@@ -16,10 +16,13 @@ start() {
 start
 if "$cli" start; then exit 1; fi
 "$cli" mark '시험'
-"$cli" event slide '{"id":"s2"}'
+id=$(ls "$SPKA_HOME" | head -1)
+"$cli" status | grep "$id"
+"$cli" event "$id" slide '{"id":"s2"}'
 "$cli" stop
 wait "$owner"
 id=$(ls "$SPKA_HOME" | head -1)
+"$cli" inspect "$id" | grep s2
 test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
 file="$SPKA_HOME/$id/recording.mov"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
@@ -29,11 +32,13 @@ target/release/spka frame "$id" 4900 "$SPKA_HOME/end.png"
 test -s "$SPKA_HOME/end.png"
 if target/release/spka frame "$id" 0 "$SPKA_HOME/end.png"; then exit 1; fi
 start
+if "$cli" event "$id" slide "{}"; then exit 1; fi
 kill -INT "$owner"
 wait "$owner"
 test "$("$cli" list | grep -c durationMs)" -eq 2
 export FAIL=1
 start
+if "$cli" event "$id" slide "{}"; then exit 1; fi
 kill -INT "$owner"
 if wait "$owner"; then exit 1; fi
 "$cli" list | grep '"incomplete":true'
