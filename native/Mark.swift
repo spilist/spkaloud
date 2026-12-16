@@ -39,7 +39,7 @@ enum Mark {
     static func symbol(filled:Bool, frame:Int = 0) -> NSImage {
         let image = NSImage(size:size,flipped:false) { _ in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            draw(c,filled:filled,phase:Double(frame)/16,color:NSColor.black.cgColor)
+            draw(c,filled:filled,phase:Double(frame)/Double(frames),color:NSColor.black.cgColor)
             return true
         }
         image.isTemplate = true
@@ -48,5 +48,7 @@ enum Mark {
     }
 
     static let idle = symbol(filled:false)
-    static let recording = (0..<16).map { symbol(filled:true,frame:$0) }
+    static let interval = 0.25
+    private static let frames = Int(2 / interval)
+    static let recording = (0..<frames).map { symbol(filled:true,frame:$0) }
 }

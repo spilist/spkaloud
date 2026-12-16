@@ -74,8 +74,8 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
-    let Some(ready) = output.next() else {
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let Some(ready) = (&mut output).lines().next() else {
         let status = child.wait()?;
         if !partial.exists() {
             drop(log);
@@ -122,29 +122,23 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         );
     }
     let debug = diagnostics.is_some();
-    let (tx, rx) = std::sync::mpsc::sync_channel(256);
-    let reader = std::thread::spawn(move || -> Result<(String, Option<[u64; 7]>)> {
-        let mut stats = None;
-        for line in output {
-            let line = line?;
-            if line.starts_with("done ") {
-                return Ok((line, stats));
-            }
-            if debug && let Some(values) = line.strip_prefix("pointerStats ") {
-                stats = values
-                    .split_ascii_whitespace()
-                    .map(str::parse::<u64>)
-                    .collect::<Result<Vec<_>, _>>()
-                    .ok()
-                    .and_then(|v| v.try_into().ok());
-                continue;
-            }
-            if let Some(event) = activity::decode(&line, input) {
-                tx.send(event).context("Recording closed")?;
-            }
+    let mut stats: Option<[u64; 7]> = None;
+    let mut done = None;
+    let mut decode = |line: String| {
+        if line.starts_with("done ") {
+            done = Some(line);
+        } else if debug && let Some(values) = line.strip_prefix("pointerStats ") {
+            stats = values
+                .split_ascii_whitespace()
+                .map(str::parse::<u64>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()
+                .and_then(|v| v.try_into().ok());
+        } else {
+            return activity::decode(&line, input);
         }
-        anyhow::bail!("No completion receipt")
-    });
+        None
+    };
     let mut saved_pointer = 0u64;
     let mut append = |mut event: Value, durable: bool| -> Result<Value> {
         event["ms"] = timeline::elapsed(start, now()?).into();
@@ -174,29 +168,38 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     println!("{state}");
     std::io::stdout().flush()?;
     let mut waiting = None;
+    let readable = |fd| libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let mut fds = [
+        readable(output.get_ref().as_raw_fd()),
+        readable(server.as_raw_fd()),
+    ];
     while !STOP.load(Ordering::Relaxed) {
-        for event in rx.try_iter() {
-            append(event, false)?;
+        let buffered = !output.buffer().is_empty();
+        if unsafe { libc::poll(fds.as_mut_ptr(), 2, if buffered { 0 } else { 1000 }) } < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(error.into());
         }
-        if child.try_wait()?.is_some() {
-            break;
+        if buffered || fds[0].revents != 0 {
+            let Some(line) = (&mut output).lines().next() else {
+                break;
+            };
+            if let Some(event) = decode(line?) {
+                append(event, false)?;
+            }
+        }
+        if fds[1].revents == 0 {
+            continue;
         }
         let mut peer = match server.accept() {
             Ok((peer, _)) => peer,
-            Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                let mut fd = libc::pollfd {
-                    fd: server.as_raw_fd(),
-                    events: libc::POLLIN,
-                    revents: 0,
-                };
-                if unsafe { libc::poll(&mut fd, 1, 30) } < 0 {
-                    let error = std::io::Error::last_os_error();
-                    if error.kind() != ErrorKind::Interrupted {
-                        return Err(error.into());
-                    }
-                }
-                continue;
-            }
+            Err(e) if e.kind() == ErrorKind::WouldBlock => continue,
             Err(e) => return Err(e.into()),
         };
         peer.set_nonblocking(false)?;
@@ -228,25 +231,22 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         if !event["kind"].is_string() {
             continue;
         }
-        for event in rx.try_iter() {
-            append(event, false)?;
-        }
         let event = append(event, true)?;
         let _ = write!(peer, "{event}");
     }
     drop(server);
     drop(child.stdin.take());
-    for event in rx {
-        append(event, false)?;
+    for line in output.lines() {
+        if let Some(event) = decode(line?) {
+            append(event, false)?;
+        }
     }
     log.sync_data()?;
     let status = child.wait()?;
     let _ = fs::remove_file(SOCKET);
     forward_issue(status);
     ensure!(status.success(), "Capture failed. Partial files retained");
-    let (done, stats) = reader
-        .join()
-        .map_err(|_| anyhow::anyhow!("Capture stream interrupted"))??;
+    let done = done.context("No completion receipt")?;
     let fields = done.split_whitespace().collect::<Vec<_>>();
     ensure!(
         fields.len() == 3 && fields[0] == "done",

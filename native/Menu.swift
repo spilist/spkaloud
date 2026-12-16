@@ -234,7 +234,7 @@ struct Response: Decodable {
         timer?.invalidate()
         releaseStopKey()
         if response != nil {
-            let ticker = Timer(timeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0.125,repeats:true) { _ in
+            let ticker = Timer(timeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : Mark.interval,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
             }
             RunLoop.main.add(ticker,forMode:.common)
@@ -268,7 +268,7 @@ struct Response: Decodable {
         let t = max(0,Int(now - began))
         let title = String(format:" %02d:%02d",t/60,t%60)
         if button.title != title { button.title = title }
-        let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now * 8) % Mark.recording.count
+        let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now / Mark.interval) % Mark.recording.count
         button.image = Mark.recording[index]
     }
 
