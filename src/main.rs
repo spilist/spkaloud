@@ -34,10 +34,7 @@ fn start(root: PathBuf, args: &[&str]) -> Result<()> {
                     *flag != "--pick" || matches!(*value, "app" | "window" | "display" | "region"),
                     "Choose app, window, display or region"
                 );
-                scope = Some(match [*flag, *value] {
-                    ["--region", "pick"] => ["--pick", "region"],
-                    target => target,
-                });
+                scope = Some([*flag, *value]);
                 rest = tail;
             }
             _ => bail!("Choose one capture target. See spka --help"),
@@ -67,6 +64,24 @@ fn main() -> Result<()> {
         session::request(value)
     };
     match args.as_slice() {
+        ["home"] => {
+            fs::create_dir_all(&root)?;
+            println!("{}", json!({"home":root.canonicalize()?}));
+            Ok(())
+        }
+        ["menu"] => {
+            let exe = env::current_exe()?.canonicalize()?;
+            let app = exe
+                .ancestors()
+                .nth(3)
+                .filter(|p| p.extension().is_some_and(|s| s == "app"))
+                .context("Run spka from the installed app bundle")?;
+            ensure!(
+                Command::new("/usr/bin/open").arg(app).status()?.success(),
+                "Cannot open menu"
+            );
+            Ok(())
+        }
         ["actions"] | ["actions", "on" | "off"] => {
             ensure!(
                 native()?
@@ -83,7 +98,7 @@ fn main() -> Result<()> {
         ["event", id, kind, data] => {
             send(json!({"session":id,"kind":kind,"data":serde_json::from_str::<Value>(data)?}))
         }
-        ["stop"] | ["status"] => send(json!(args[0])),
+        ["status"] => send(json!(args[0])),
         ["latest"] => {
             println!("{}", json!({"latest":archive::latest(&root)?}));
             Ok(())
@@ -93,19 +108,34 @@ fn main() -> Result<()> {
             println!("{}", review::inspect(&root, id)?);
             Ok(())
         }
-        ["events", id, from, to] => review::events(&root, id, from.parse()?, to.parse()?),
+        ["events", id, from, to] => {
+            review::events(&root, id, review::time(from)?, review::time(to)?)
+        }
         ["events", id] => review::events(&root, id, 0, u64::MAX),
+        ["overview", id, rest @ ..] if rest.len() <= 1 => {
+            review::overview(&root, id, rest.first().copied())
+        }
+        [kind @ ("audio" | "clip"), id, from, to, dest] => review::export(
+            &root,
+            id,
+            kind,
+            review::time(from)?,
+            review::time(to)?,
+            dest.as_ref(),
+        ),
         ["frame", id, ms, dest] => {
+            let ms = review::time(ms)?;
             let (dir, summary) = archive::open(&root, id)?;
             ensure!(
-                ms.parse::<u64>()? < summary["durationMs"].as_u64().context("Invalid duration")?,
+                ms < summary["durationMs"].as_u64().context("Invalid duration")?,
                 "Outside recording"
             );
             ensure!(
                 native()?
                     .arg("frame")
                     .arg(dir.join("recording.mp4"))
-                    .args([ms, dest])
+                    .arg(ms.to_string())
+                    .arg(dest)
                     .status()?
                     .success(),
                 "Frame extraction failed"
@@ -116,9 +146,12 @@ fn main() -> Result<()> {
             println!(
                 "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
      Default: choose a window, microphone on. Use --display main for the whole screen.
-spka status | event ID KIND JSON | stop [ID]
-spka actions [on|off] | latest | list | inspect ID|latest
-spka events ID|latest [START_MS END_MS] | frame ID|latest MS FILE.png"
+spka status | event ID KIND JSON | stop ID
+spka menu | home | actions [on|off] | latest | list | inspect ID|latest
+spka overview ID|latest [SHEET.png] | events ID|latest [START END]
+spka frame ID|latest TIME FILE.png | audio ID|latest START END FILE.wav
+spka clip ID|latest START END NEW_FOLDER
+     Times in milliseconds or M:SS.mmm. End is exclusive."
             );
             Ok(())
         }

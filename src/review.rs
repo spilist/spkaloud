@@ -2,8 +2,8 @@ use crate::{archive, policy};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
-    fs::File,
-    io::{BufRead, BufReader},
+    fs::{self, File},
+    io::{BufRead, BufReader, Write},
     path::Path,
 };
 
@@ -39,6 +39,12 @@ impl Counts {
 }
 
 pub fn inspect(root: &Path, id: &str) -> Result<Value> {
+    let mut result = read(root, id)?;
+    result.as_object_mut().unwrap().remove("levels");
+    Ok(result)
+}
+
+fn read(root: &Path, id: &str) -> Result<Value> {
     let (dir, mut summary) = archive::open(root, id)?;
     let dir = dir.canonicalize()?;
     let events = dir.join("events.jsonl");
@@ -47,7 +53,32 @@ pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     if summary["droppedVideo"].as_u64().unwrap_or(0) > 0 {
         notes.push("droppedVideo");
     }
+    let mut sound = summary
+        .as_object_mut()
+        .context("Invalid manifest")?
+        .remove("audio")
+        .unwrap_or_default();
     if summary["microphone"] == true {
+        if sound["gapMs"].as_u64().unwrap_or(0) >= 500 {
+            notes.push("micGap");
+        }
+        if sound["hotMs"].as_u64().unwrap_or(0) >= 1000 {
+            notes.push("highMic");
+        }
+        if let Some(levels) = sound["seconds"].as_array() {
+            let quiet = levels
+                .split(|v| v.as_i64().is_none_or(|db| db >= -50))
+                .map(<[_]>::len)
+                .max()
+                .unwrap_or(0);
+            if quiet >= 30 && summary["peakDbFS"].as_i64().is_some_and(|db| db >= -50) {
+                notes.push("quietStretch");
+            }
+            summary["levels"] = sound["seconds"].take();
+            summary["longestQuietSeconds"] = json!(quiet);
+            summary["micGapMs"] = sound["gapMs"].clone();
+            summary["highMicMs"] = sound["hotMs"].clone();
+        }
         match summary["peakDbFS"].as_i64() {
             Some(db) if db < -50 => notes.push("quietMic"),
             None => notes.push("unmeasuredMic"),
@@ -73,9 +104,38 @@ pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     Ok(summary)
 }
 
+pub fn time(text: &str) -> Result<u64> {
+    let Some((minutes, rest)) = text.split_once(':') else {
+        return Ok(text.parse()?);
+    };
+    let (seconds, fraction) = rest.split_once('.').unwrap_or((rest, ""));
+    ensure!(
+        fraction.len() <= 3 && fraction.bytes().all(|x| x.is_ascii_digit()),
+        "Use M:SS.mmm"
+    );
+    let seconds = seconds.parse::<u64>()?;
+    ensure!(seconds < 60, "Seconds must be below 60");
+    let ms = format!("{fraction:0<3}").parse::<u64>()?;
+    minutes
+        .parse::<u64>()?
+        .checked_mul(60000)
+        .and_then(|t| t.checked_add(seconds * 1000 + ms))
+        .context("Time overflow")
+}
+
 pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
-    ensure!(from < to, "Expected START_MS < END_MS");
     let summary = inspect(root, id)?;
+    let mut out = std::io::stdout().lock();
+    visit(&summary, from, to, |row, _| Ok(writeln!(out, "{row}")?))
+}
+
+fn visit(
+    summary: &Value,
+    from: u64,
+    to: u64,
+    mut accept: impl FnMut(Value, u64) -> Result<()>,
+) -> Result<()> {
+    ensure!(from < to, "Expected START < END");
     let path = summary["eventLog"]
         .as_str()
         .context("Event log missing or changed")?;
@@ -86,8 +146,134 @@ pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
             break;
         }
         if policy::in_interval(ms, from, to) {
-            println!("{row}");
+            accept(row, ms)?;
         }
     }
+    Ok(())
+}
+
+pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
+    let summary = read(root, id)?;
+    let duration = summary["durationMs"].as_u64().context("Duration missing")?;
+    let width = duration.div_ceil(12).max(1000);
+    let mut bins: Vec<_> = (0..duration)
+        .step_by(width.try_into()?)
+        .map(|start| {
+            let end = (start + width).min(duration);
+            let mut row =
+                json!({"fromMs":start,"toMs":end,"actions":0,"dragSamples":0,"peakDbFS":null});
+            if let Some(levels) = summary["levels"].as_array() {
+                let range = start.div_ceil(1000) as usize
+                    ..end.div_ceil(1000).min(levels.len() as u64) as usize;
+                if let Some(samples) = levels.get(range) {
+                    row["peakDbFS"] = json!(samples.iter().filter_map(Value::as_i64).max());
+                    row["signalSeconds"] = json!(
+                        samples
+                            .iter()
+                            .filter_map(Value::as_i64)
+                            .filter(|db| *db >= -50)
+                            .count()
+                    );
+                }
+            }
+            row
+        })
+        .collect();
+    if summary["eventLog"].is_string() {
+        visit(&summary, 0, duration, |row, ms| {
+            let bin = &mut bins[(ms / width) as usize];
+            let key = match row["kind"].as_str() {
+                Some("move" | "release") => return Ok(()),
+                Some("drag") => "dragSamples",
+                _ => "actions",
+            };
+            bin[key] = json!(bin[key].as_u64().unwrap() + 1);
+            if bin["firstActionMs"].is_null() {
+                bin["firstActionMs"] = ms.into();
+            }
+            Ok(())
+        })?;
+    }
+    let mut cmd = crate::native()?;
+    cmd.arg("overview")
+        .arg(summary["video"].as_str().unwrap())
+        .arg(width.to_string())
+        .arg(duration.to_string());
+    if let Some(path) = sheet {
+        cmd.arg(path);
+    }
+    let result = cmd.stderr(std::process::Stdio::inherit()).output()?;
+    ensure!(result.status.success(), "Cannot read preview frames");
+    let frames: Vec<Value> = serde_json::from_slice(&result.stdout)?;
+    ensure!(bins.len() == frames.len(), "Incomplete overview");
+    for (bin, frame) in bins.iter_mut().zip(frames) {
+        bin["frame"] = frame;
+    }
+    println!(
+        "{}",
+        json!({"id":summary["id"],"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
+    );
+    Ok(())
+}
+
+pub fn export(
+    root: &Path,
+    id: &str,
+    kind: &str,
+    from: u64,
+    to: u64,
+    destination: &Path,
+) -> Result<()> {
+    let summary = inspect(root, id)?;
+    let duration = summary["durationMs"].as_u64().context("Duration missing")?;
+    ensure!(
+        policy::valid_window(from, to, duration),
+        "Expected START < END <= {duration} ms"
+    );
+    let audio = kind == "audio";
+    ensure!(
+        !audio || summary["microphone"] == true,
+        "Recording has no microphone"
+    );
+    ensure!(!destination.try_exists()?, "Choose a new destination");
+    let staging = destination
+        .parent()
+        .context("Invalid destination")?
+        .join(format!(".spka-{}", std::process::id()));
+    fs::create_dir(&staging)?;
+    let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
+    let result = (|| -> Result<()> {
+        if !audio {
+            let mut log = File::create_new(staging.join("events.jsonl"))?;
+            visit(&summary, from, to, |mut row, ms| {
+                row["ms"] = policy::offset(ms, from).into();
+                row.as_object_mut().unwrap().remove("session");
+                Ok(writeln!(log, "{row}")?)
+            })?;
+            log.sync_all()?;
+        }
+        ensure!(
+            crate::native()?
+                .arg(kind)
+                .arg(summary["video"].as_str().unwrap())
+                .args([from.to_string(), to.to_string()])
+                .arg(&media)
+                .status()?
+                .success(),
+            "Export failed"
+        );
+        let file = File::open(&media)?;
+        ensure!(file.metadata()?.len() > 0, "Empty export");
+        file.sync_all()?;
+        archive::publish_new(if audio { &media } else { &staging }, destination)
+    })();
+    if audio || result.is_err() {
+        let _ = fs::remove_dir_all(staging);
+    }
+    result?;
+    println!(
+        "{}",
+        json!({"id":summary["id"],"output":destination,"durationMs":to-from})
+    );
     Ok(())
 }

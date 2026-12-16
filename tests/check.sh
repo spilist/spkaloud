@@ -1,4 +1,4 @@
-set -eu
+set -euo pipefail
 export FIXTURE="$PWD/target/input.mov"
 export SPKA_HOME="$(mktemp -d "$PWD/target/sessions.XXXXXX")"
 cli=target/test/spka
@@ -9,7 +9,30 @@ cli=target/test/spka
     target/release/spka events latest 1800 2200 | grep closePreview
     target/release/spka frame latest 1800 "$out/before.png"
     target/release/spka frame latest 2200 "$out/after.png"
+    target/release/spka overview latest "$out/overview.png" | grep '"firstActionMs":1958'
+    test -s "$out/overview.png"
+    target/release/spka clip latest 0:01.958 2121 "$out/clip"
+    test "$(wc -l < "$out/clip/events.jsonl")" -eq 1
+    grep '"ms":0' "$out/clip/events.jsonl" | grep closePreview
+    if grep session "$out/clip/events.jsonl"; then exit 1; fi
+    ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$out/clip/recording.mp4" | awk -F, '$2 < .161 || $2 > .165 {exit 1} END {if (NR!=2) exit 1}'
+    target/release/spka audio latest 1805 2201 "$out/audio.wav"
+    ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$out/audio.wav" | grep '^pcm_s16le,0.396000'
+    if target/release/spka clip latest 1000 1010 "$out/clip"; then exit 1; fi
+    if target/release/spka clip latest 1 5001 "$out/new"; then exit 1; fi
+    test ! -e "$out/new"
     if cmp -s "$out/before.png" "$out/after.png"; then exit 1; fi
+    export SPKA_HOME="$out/boundary"
+    id=2026-01-01-00-00-00-000
+    dir="$SPKA_HOME/$id"
+    mkdir -p "$dir"
+    ffmpeg -nostdin -loglevel error -f lavfi -i "color=white:s=320x180:r=10:d=3,drawbox=color=black:t=fill:enable='between(t,1,1.99)'" -f lavfi -i 'sine=frequency=900:sample_rate=48000:duration=3' -af "volume=enable='between(t,0.96,1.99)':volume=0" -c:v libx264 -c:a aac -shortest "$dir/recording.mp4"
+    touch "$dir/events.jsonl"
+    printf '{"id":"%s","bytes":%s,"durationMs":3000,"microphone":true}' "$id" "$(stat -f%z "$dir/recording.mp4")" > "$dir/manifest.json"
+    target/release/spka clip latest 1000 2000 "$out/middle"
+    ffmpeg -nostdin -ignore_editlist 1 -i "$out/middle/recording.mp4" -vf signalstats,metadata=print -af volumedetect -f null - 2>&1 |
+        awk '/max_volume:/ {silent=($(NF-1) < -80)} /YAVG=/ {frames++; if ($NF != "lavfi.signalstats.YAVG=16") bad=1} END {exit !(frames && silent && !bad)}'
+    test ! -e "$out/middle/selected.wav"
 )
 ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 5 -c:v libx264 -c:a pcm_s16le "$FIXTURE"
 start() {
@@ -28,8 +51,9 @@ if "$cli" start; then exit 1; fi
 id=$(ls "$SPKA_HOME" | head -1)
 echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
 "$cli" status | grep "$id"
-"$cli" event "$id" slide '{"id":"s2"}'
-"$cli" stop
+"$cli" event "$id" view '{"id":"s2"}'
+if "$cli" stop; then exit 1; fi
+"$cli" stop "$id"
 wait "$owner"
 id=$(ls "$SPKA_HOME" | head -1)
 "$cli" inspect latest | grep "$id" | grep '"peakDbFS":-18' | grep '"host":1'
@@ -45,12 +69,12 @@ target/release/spka frame "$id" 4900 "$SPKA_HOME/end.png"
 test -s "$SPKA_HOME/end.png"
 if target/release/spka frame "$id" 0 "$SPKA_HOME/end.png"; then exit 1; fi
 start
-if "$cli" event "$id" slide "{}"; then exit 1; fi
+if "$cli" event "$id" view "{}"; then exit 1; fi
 if "$cli" stop "$id"; then exit 1; fi
 kill -INT "$owner"
 wait "$owner"
 test "$("$cli" list | grep -c durationMs)" -eq 2
-if "$cli" start --app Jangpyo --window 1; then exit 1; fi
+if "$cli" start --app org.example.synthetic --window 1; then exit 1; fi
 if "$cli" start --pick unknown; then exit 1; fi
 before=$(ls -A "$SPKA_HOME")
 for scope in app region; do
@@ -80,7 +104,7 @@ last=$("$cli" latest)
 echo "$last" | grep "$(basename "$silent")"
 export FAIL=1
 start
-if "$cli" event "$id" slide "{}"; then exit 1; fi
+if "$cli" event "$id" view "{}"; then exit 1; fi
 if "$cli" stop "$id"; then exit 1; fi
 kill -INT "$owner"
 if wait "$owner"; then exit 1; fi

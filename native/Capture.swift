@@ -85,7 +85,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             error = writer.error ?? Failure("Could not write sample")
             return
         }
-        if screen { last = sample } else { sound += 1; meter.add(sample) }
+        if screen { last = sample } else { sound += 1; meter.add(sample,since:first!) }
     }
 
     func finish(_ end: CMTime) async throws {
@@ -104,7 +104,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         mic?.markAsFinished()
         await writer.finishWriting()
         try check(writer.status == .completed, writer.error?.localizedDescription ?? "Incomplete recording")
-        print("done",Int((end-first).seconds*1000),dropped,meter.peak)
+        print("done",Int((end-first).seconds*1000),dropped,try meter.summary((end-first).seconds))
     }
 }
 
@@ -125,6 +125,12 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
                 try InteractionSettings.command(args[1])
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
             case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
+            case "overview" where (4...5).contains(args.count):
+                guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
+                try await Media(args[1]).overview(width,duration,args.count == 5 ? args[4] : nil)
+            case "clip", "audio":
+                guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
+                try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]))
             default: throw Failure("Use spka")
             }
         } catch { captureExit(error) }

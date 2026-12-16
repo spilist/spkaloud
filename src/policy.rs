@@ -1,3 +1,11 @@
+pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {
+    from < to && to <= duration
+}
+
+pub fn offset(ms: u64, from: u64) -> u64 {
+    ms.saturating_sub(from)
+}
+
 pub fn in_interval(ms: u64, from: u64, to: u64) -> bool {
     from <= ms && ms < to
 }

@@ -32,7 +32,7 @@ fn main() {
     let id = session.to_str().unwrap();
     for args in [
         &["status"][..],
-        &["event", id, "slide", r#"{"id":"intro"}"#][..],
+        &["event", id, "view", r#"{"id":"intro"}"#][..],
     ] {
         let mut us = Vec::new();
         for _ in 0..50 {
@@ -49,7 +49,7 @@ fn main() {
             us[47]
         );
     }
-    assert!(cli().arg("stop").status().unwrap().success());
+    assert!(cli().args(["stop",id]).status().unwrap().success());
     assert!(owner.wait().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
 }

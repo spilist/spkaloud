@@ -224,13 +224,11 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             let _ = write!(peer, "{status}");
             continue;
         }
-        if let Some(id) = event.get("session")
-            && id.as_str() != dir.to_str()
-        {
+        if event.get("session").and_then(Value::as_str) != dir.to_str() {
             let _ = write!(peer, "{}", json!({"error":"Session mismatch"}));
             continue;
         }
-        if event == "stop" || event["stop"] == true {
+        if event["stop"] == true {
             waiting = Some(peer);
             break;
         }
@@ -260,16 +258,18 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     );
     let ms = fields[1].parse::<u64>()?;
     let dropped = fields[2].parse::<u64>()?;
-    let peak = fields[3]
-        .parse::<i32>()
-        .ok()
-        .filter(|v| (-120..=0).contains(v));
+    let audio: Value = serde_json::from_str(fields[3])?;
+    let levels = audio["seconds"].as_array().context("Missing levels")?;
+    let peak = levels.iter().filter_map(Value::as_i64).max();
     let summary = archive::publish(
         &dir,
         &partial,
-        json!({"durationMs":ms,"droppedVideo":dropped,
-      "microphone":mode=="mic","peakDbFS":peak,"scope":target,"input":input,"inputUnavailable":unavailable,
-      "events":counts.summary(),"eventBytes":log.metadata()?.len()}),
+        json!({
+            "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
+            "audio": (mode=="mic").then_some(audio), "peakDbFS": peak,
+            "scope": target, "input": input, "inputUnavailable": unavailable,
+            "events": counts.summary(), "eventBytes": log.metadata()?.len()
+        }),
     )?;
     if let Some(file) = &mut diagnostics {
         let pointer = stats.map(

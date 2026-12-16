@@ -35,12 +35,18 @@ fn valid_id(id: &str) -> bool {
 
 pub fn name_session(pending: &Path, ms: u64) -> Result<PathBuf> {
     let name = timestamp(ms)?;
+    let path = PathBuf::from(name);
+    publish_new(pending, &path)?;
+    Ok(path)
+}
+
+pub fn publish_new(pending: &Path, destination: &Path) -> Result<()> {
     let from = CString::new(pending.as_os_str().as_encoded_bytes())?;
-    let to = CString::new(name.as_str())?;
+    let to = CString::new(destination.as_os_str().as_encoded_bytes())?;
     if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } != 0 {
         return Err(std::io::Error::last_os_error().into());
     }
-    Ok(PathBuf::from(name))
+    Ok(())
 }
 
 pub fn publish(dir: &Path, partial: &Path, mut summary: Value) -> Result<Value> {
@@ -59,7 +65,7 @@ pub fn publish(dir: &Path, partial: &Path, mut summary: Value) -> Result<Value> 
     file.sync_all()?;
     fs::rename(partial, dir.join("recording.mp4"))?;
     fs::rename(temp, dir.join("manifest.json"))?;
-    Ok(summary)
+    Ok(receipt(summary))
 }
 
 pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
@@ -110,10 +116,17 @@ pub fn latest(root: &Path) -> Result<Option<String>> {
     Ok(None)
 }
 
+fn receipt(mut summary: Value) -> Value {
+    if let Some(record) = summary.as_object_mut() {
+        record.remove("audio");
+    }
+    summary
+}
+
 pub fn list(root: &Path) -> Result<()> {
     for id in ids(root)? {
         if let Ok((_, summary)) = open(root, &id) {
-            println!("{summary}");
+            println!("{}", receipt(summary));
         } else {
             println!("{}", json!({"id":id,"incomplete":true}));
         }

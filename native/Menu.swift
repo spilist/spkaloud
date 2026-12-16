@@ -3,6 +3,8 @@ import AVFoundation
 import Carbon.HIToolbox
 
 struct Response: Decodable {
+    let home: String?
+    let durationMs: Int?
     let configured: Bool?
     let enabled: Bool?
     let granted: Bool?
@@ -25,8 +27,9 @@ struct Response: Decodable {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private let cli = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
-    private let home = ProcessInfo.processInfo.environment["SPKA_HOME"].map { URL(fileURLWithPath:$0) }
-        ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies/spkaloud")
+    private var home: URL?
+    private var exportEntry: NSMenuItem?
+    private var exporting = false
     private var active: Response?
     private var began = 0.0
     #if FIXTURE
@@ -55,6 +58,11 @@ struct Response: Decodable {
     private var owned = false
     private var timer: Timer?
     private var stopKey: EventHotKeyRef?
+    private var phase: MenuPhase { menuPhase(busy:busy,active:active != nil) }
+    private var observed: String?
+    private var reviewable: Response? {
+        canReview(idle:phase == .idle,observed:observed,saved:latest?.id) ? latest : nil
+    }
     private var latest: Response?
     private var copyEntry: NSMenuItem?
     private var level: Int?
@@ -88,23 +96,27 @@ struct Response: Decodable {
             }
             return noErr
         },1,&key,nil,nil)
-        do {
-            try FileManager.default.createDirectory(at:home,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
-            let fd = open(home.path,O_EVTONLY)
-            guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
-            let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor:fd,eventMask:.write,queue:.main)
-            source.setEventHandler { [weak self] in self?.refresh() }
-            source.setCancelHandler { close(fd) }
-            watch = source
-            source.resume()
-        } catch { alert(error.localizedDescription) }
+        Task { [self] in
+            do {
+                guard let path = try await run(["home"])?.home else { throw Failure("No recordings folder") }
+                let home = URL(fileURLWithPath:path)
+                self.home = home
+                let fd = open(home.path,O_EVTONLY)
+                guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+                let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor:fd,eventMask:.write,queue:.main)
+                source.setEventHandler { [weak self] in self?.refresh() }
+                source.setCancelHandler { close(fd) }
+                watch = source
+                source.resume()
+            } catch { alert(error.localizedDescription) }
+            refresh()
+        }
         render()
-        refresh()
         readSettings()
     }
 
     func menuWillOpen(_ menu:NSMenu) {
-        if !owned && !busy && active == nil {
+        if !owned && phase == .idle {
             readSettings()
             refreshLast()
         }
@@ -168,7 +180,7 @@ struct Response: Decodable {
     }
 
     private func refresh() {
-        guard !owned && !busy else { return }
+        guard let home, !owned && !busy else { return }
         revision += 1
         let expected = revision
         Task {
@@ -181,9 +193,11 @@ struct Response: Decodable {
 
     private func refreshLast() {
         let expected = revision
+        let candidate = observed
         Task {
-            let entry = try? await run(["inspect","latest"])
-            guard expected == revision && !owned && !busy && active == nil else { return }
+            var entry = try? await run(["inspect",candidate ?? "latest"])
+            if entry == nil && candidate != nil { entry = try? await run(["inspect","latest"]) }
+            guard expected == revision && !owned && phase == .idle else { return }
             latest = entry
             describeLast()
         }
@@ -249,6 +263,11 @@ struct Response: Decodable {
 
     private func update(_ response: Response?) {
         if response?.id != active?.id {
+            if let id = response?.id {
+                observed = id
+                latest = nil
+                problem = nil
+            }
             level = nil
             began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         }
@@ -299,6 +318,7 @@ struct Response: Decodable {
         actionEntry = nil
         lastEntry = nil
         copyEntry = nil
+        exportEntry = nil
         menu.autoenablesItems = false
         func add(_ title:String,_ action:Selector? = nil) -> NSMenuItem {
             let entry = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
@@ -309,9 +329,11 @@ struct Response: Decodable {
         item.button?.contentTintColor = active == nil ? nil : .systemRed
         item.button?.imagePosition = .imageLeading
         tick()
-        if busy {
-            _ = add(active == nil ? label("녹화 준비 중…","Preparing…") : label("저장 중…","Saving…"))
-        } else if let active {
+        switch phase {
+        case .preparing, .saving:
+            _ = add(phase == .preparing ? label("녹화 준비 중…","Preparing…") : label("저장 중…","Saving…"))
+        case .recording:
+            guard let active else { return }
             let name = active.scope.flatMap(Target.init(rawValue:))?.name ?? "spkaloud"
             let mic = active.microphone == true ? label("마이크 켜짐","Mic On") : label("마이크 꺼짐","Mic Off")
             let inputs = ["commands":label("조작 기록","Interactions"),"pointer":label("포인터만","Pointer Only")]
@@ -324,7 +346,7 @@ struct Response: Decodable {
                 stop.keyEquivalent = "s"
                 stop.keyEquivalentModifierMask = [.control,.option]
             }
-        } else {
+        case .idle:
             item.button?.toolTip = problem?.localizedDescription ?? "spkaloud"
             if let problem {
                 menu.addItem(.sectionHeader(title:problem.localizedDescription))
@@ -344,9 +366,10 @@ struct Response: Decodable {
             applySettings()
         }
         menu.addItem(.separator())
-        if active == nil && !busy {
+        if phase == .idle {
             lastEntry = add(label("최근 녹화 열기","Open Last Recording"),#selector(openLast))
             copyEntry = add(label("검토 요청 복사","Copy Review Request"),#selector(copyReview))
+            exportEntry = add(label("구간 내보내기…","Export Range…"),#selector(exportRange))
             describeLast()
         }
         _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
@@ -355,9 +378,15 @@ struct Response: Decodable {
 
     private func describeLast() {
         lastEntry?.isHidden = latest == nil
-        lastEntry?.toolTip = nil
-        copyEntry?.isHidden = latest == nil
+        lastEntry?.subtitle = nil
+        copyEntry?.isHidden = reviewable == nil
+        exportEntry?.isHidden = reviewable == nil
+        exportEntry?.isEnabled = !exporting
+        exportEntry?.title = exporting ? label("처리 중…","Working…") : label("구간 내보내기…","Export Range…")
         let messages = [
+            "micGap":label("마이크 입력 끊김","Microphone gap"),
+            "highMic":label("음량이 계속 높음","Sustained high peaks"),
+            "quietStretch":label("긴 저음량 구간","Long quiet stretch"),
             "quietMic":label("마이크 소리가 매우 작음","Very low microphone signal"),
             "unmeasuredMic":label("음량 확인 필요","Check microphone level"),
             "inputUnavailable":label("조작 기록을 시작하지 못함","Interactions unavailable"),
@@ -366,7 +395,6 @@ struct Response: Decodable {
             "droppedVideo":label("일부 프레임 누락","Some frames dropped")
         ]
         let notes = latest?.notes?.compactMap { messages[$0] } ?? []
-        lastEntry?.subtitle = notes.isEmpty ? nil : notes.joined(separator:" · ")
         guard let latest = latest?.id else { return }
         let id = DateFormatter()
         id.locale = Locale(identifier:"en_US_POSIX")
@@ -376,19 +404,45 @@ struct Response: Decodable {
             formatter.doesRelativeDateFormatting = true
             formatter.dateStyle = .short
             formatter.timeStyle = .short
-            lastEntry?.toolTip = formatter.string(from:date)
+            lastEntry?.subtitle = ([formatter.string(from:date)] + notes).joined(separator:" · ")
         }
     }
 
     @objc private func copyReview() {
-        guard let latest, let video = latest.video, let id = latest.id else { return }
+        guard let id = reviewable?.id else { return }
+        Task {
+            guard let checked = try? await run(["inspect",id]), checked.id == id, let video = checked.video,
+                  reviewable?.id == id else { refresh(); return }
+            copyRequest(id,video,checked.eventLog)
+        }
+    }
+
+    private func copyRequest(_ id:String,_ video:String,_ log:String?) {
         let request = label(
             "이 Mac에서 아래 녹화만 검토해 줘. 외부로 전송하지 마. 불편을 말한 지점의 전후 화면과 조작을 시각과 함께 정리하고 관찰과 추측을 구분해 줘. 음성을 못 들었다면 알려 줘.",
             "Review only this local recording without uploading it. Locate spoken feedback and compare the screen and interactions before and after. Give timestamps, separate observations from guesses and say if audio was unavailable.")
-        let lines = [request,video,latest.eventLog,"spka inspect "+id]
+        let lines = [request,video,log,"spka overview "+id]
         pasteboard.clearContents()
         if !pasteboard.setString(lines.compactMap { $0 }.joined(separator:"\n"),forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
+        }
+    }
+
+    @objc private func exportRange() {
+        guard !exporting, let session = reviewable, let id = session.id else { return }
+        exporting = true
+        describeLast()
+        Task {
+            defer { exporting = false; describeLast() }
+            let preview = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".png")
+            defer { try? FileManager.default.removeItem(at:preview) }
+            do {
+                guard let summary = try await run(["overview",id,preview.path]), summary.id == id,
+                      let duration = summary.durationMs, reviewable?.id == id,
+                      let args = RangePicker.choose(preview,duration,session.microphone == true,id) else { return }
+                _ = try await run(args)
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:args.last!)])
+            } catch { alert(error.localizedDescription) }
         }
     }
 
@@ -403,7 +457,7 @@ struct Response: Decodable {
     }
 
     @objc private func start(_ sender:NSMenuItem) {
-        guard !owned, !busy, !setting, active == nil, let scope = sender.representedObject as? String else { return }
+        guard !owned, !setting, phase == .idle, let scope = sender.representedObject as? String else { return }
         let selection = ["--pick",scope]
         if micBlocked {
             let dialog = appAlert(CaptureIssue.microphone.localizedDescription,label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only."))
@@ -422,6 +476,8 @@ struct Response: Decodable {
 
     private func begin(_ selection:[String], _ mic:Bool) {
         let args = ["start"] + selection + (mic ? [] : ["--screen-only"])
+        revision += 1
+        observed = nil
         problem = nil
         latest = nil
         owned = true
@@ -431,6 +487,7 @@ struct Response: Decodable {
             do {
                 _ = try await run(args)
             } catch {
+                observed = nil
                 problem = (error as? CaptureIssue) ?? (active == nil ? .failed : .interrupted)
             }
             busy = false
@@ -442,7 +499,7 @@ struct Response: Decodable {
     }
 
     @objc private func stop() {
-        guard let id = active?.id, !busy else { return }
+        guard phase == .recording, let id = active?.id else { return }
         releaseStopKey()
         busy = true
         render()
@@ -490,7 +547,7 @@ struct Response: Decodable {
         if !mic && problem == .microphone { problem = nil }
         render()
     }
-    @objc private func folder() { NSWorkspace.shared.open(home) }
+    @objc private func folder() { if let home { NSWorkspace.shared.open(home) } }
     @objc private func quit() { NSApp.terminate(nil) }
 
     private func alert(_ message:String) {

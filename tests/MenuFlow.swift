@@ -33,6 +33,7 @@ import AppKit
                 precondition(row.mixedStateImage != nil)
                 precondition(!menu.items.contains { $0.title.contains(label("입력 모니터링","Input Monitoring")) })
                 _ = await find(recent)
+                precondition(!menu.items.contains { !$0.isHidden && $0.title == label("검토 요청 복사","Copy Review Request") })
                 let options = row.submenu!
                 let disable = options.indexOfItem(withTitle:label("조작 기록 끄기","Turn Off Interactions"))
                 precondition(disable >= 0)
@@ -56,18 +57,21 @@ import AppKit
             _ = await find(actions,state:.on)
             await click(label("선택 영역…","Selected Portion…"))
             _ = await find(label("화면 기록 설정…","Screen Recording Settings…"))
+            let (failed,_) = await find(recent)
+            precondition(!failed.items.contains { !$0.isHidden && $0.title == label("검토 요청 복사","Copy Review Request") })
             precondition(NSApp.modalWindow == nil)
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
             await click(label("녹화 중지","Stop Recording"))
             _ = await find(label("최근 녹화 열기","Open Last Recording"))
             await click(label("검토 요청 복사","Copy Review Request"))
+            while delegate.pasteboard.string(forType:.string) == nil { try? await Task.sleep(for:.milliseconds(20)) }
             let request = delegate.pasteboard.string(forType:.string)!
             let lines = request.components(separatedBy:"\n")
             precondition(lines.count == 4)
             let folder = URL(fileURLWithPath:lines[1]).deletingLastPathComponent()
             let id = folder.lastPathComponent
-            precondition(lines[3] == "spka inspect "+id)
+            precondition(lines[3] == "spka overview "+id)
             let manifest = try! Data(contentsOf:folder.appendingPathComponent("manifest.json"))
             let summary = try! JSONSerialization.jsonObject(with:manifest) as! [String:Any]
             precondition(summary["id"] as? String == id)
@@ -77,10 +81,15 @@ import AppKit
                 let size = try! path.resourceValues(forKeys:[.fileSizeKey]).fileSize
                 precondition(size != nil && size == summary[key] as? Int)
             }
+            let sheet = URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!).appendingPathComponent("overview.png")
+            let (picker,start,end,type) = RangePicker.layout(sheet,5000,true)
+            picker.layout()
+            precondition(picker.accessoryView!.frame.height > 200 && type.numberOfItems == 2)
+            precondition(start.stringValue == "0:00" && end.stringValue == "0:05.000")
             delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
-            external.arguments = ["start","--app","Jangpyo","--screen-only"]
+            external.arguments = ["start","--app","org.example.synthetic","--screen-only"]
             do { try external.run() } catch { exit(4) }
             _ = await find(label("앱 · 마이크 꺼짐","Application · Mic Off"))
             await click(label("녹화 중지","Stop Recording"))

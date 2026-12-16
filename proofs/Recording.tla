@@ -1,10 +1,12 @@
 ---- MODULE Recording ----
 EXTENDS Naturals
-VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved
+VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, copied
 selection == <<region, cropped, started, current, review, approved>>
 archive == <<saved, ack, media, visible>>
-vars == <<phase, selection, archive>>
-Init == /\ region \in BOOLEAN /\ cropped = FALSE /\ started = FALSE /\ current = TRUE
+handoff == <<candidate, copied>>
+vars == <<phase, selection, archive, handoff>>
+Init == /\ candidate = "none" /\ copied = "none"
+        /\ region \in BOOLEAN /\ cropped = FALSE /\ started = FALSE /\ current = TRUE
         /\ review \in BOOLEAN /\ approved = FALSE
         /\ phase = "selecting" /\ saved = 0 /\ ack = 0 /\ media = FALSE /\ visible = FALSE
 Save == /\ phase = "live" /\ saved = ack /\ saved < 2
@@ -35,10 +37,16 @@ Begin == /\ phase = "prepared" /\ current /\ phase' = "live" /\ started' = TRUE
          /\ UNCHANGED <<region, cropped, current, review, approved>>
 Abort == /\ phase \in {"selecting","drag","access","picker","waiting","prepared"} /\ phase' = "failed"
          /\ UNCHANGED selection
-Next == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED archive)
-        \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED selection)
+Refresh == /\ candidate' \in (IF visible THEN {"previous","current"} ELSE {"previous"})
+           /\ UNCHANGED copied
+Copy == /\ phase \in {"failed","done"} /\ candidate = "current"
+        /\ copied' = candidate /\ UNCHANGED candidate
+Next == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)
+        \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED <<selection, handoff>>)
+        \/ ((Refresh \/ Copy) /\ UNCHANGED <<phase, selection, archive>>)
 Spec == Init /\ [][Next]_vars
-Safe == /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
+Safe == /\ (copied # "none" => (visible /\ copied = "current"))
+        /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
         /\ ((review /\ started) => approved)
         /\ (phase = "waiting" => (~started /\ ~approved /\ saved = 0 /\ ~media))
         /\ (region => phase # "picker")

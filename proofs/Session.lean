@@ -54,11 +54,53 @@ theorem adjacentIntervals (ms lo mid hi : Nat) :
   unfold inInterval
   omega
 
+def canReview {B : Type} (both : B → B → B) (idle observed same : B) :=
+  both idle (both observed same)
+
+theorem pinned (idle observed same : Bool) :
+    canReview (· && ·) idle observed same = true ↔
+    idle = true ∧ observed = true ∧ same = true := by simp [canReview]
+
+def phase {B A : Type} (choose : B → A → A → A) (busy active : B)
+    (preparing saving recording idle : A) :=
+  choose busy (choose active saving preparing) (choose active recording idle)
+
+inductive Phase where
+  | preparing | saving | recording | idle
+  deriving DecidableEq
+
+theorem onlyLiveCanStop (busy active : Bool) :
+    phase (fun b a c => if b then a else c) busy active
+      Phase.preparing .saving .recording .idle = .recording ↔
+      busy = false ∧ active = true := by
+  cases busy <;> cases active <;> decide
+
+def validWindow {N : Type} {B : Sort _} (both : B → B → B) (le lt : N → N → B)
+    (lo hi duration : N) := both (lt lo hi) (le hi duration)
+
+def offset {N : Type} (sub : N → N → N) (ms lo : N) := sub ms lo
+
+theorem rebased (ms lo hi duration : Nat)
+    (window : validWindow And (· ≤ ·) (· < ·) lo hi duration)
+    (inside : inInterval And (· ≤ ·) (· < ·) ms lo hi) :
+    offset (· - ·) ms lo < hi - lo ∧ offset (· - ·) ms lo + lo = ms ∧ ms < duration := by
+  unfold validWindow at window
+  unfold inInterval at inside
+  simp only [offset]
+  omega
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
   match args with
   | ["swift"] =>
+    let menu := phase (fun b a c => s!"({b} ? {a} : {c})") "busy" "active" ".preparing" ".saving" ".recording" ".idle"
+    IO.println "enum MenuPhase { case preparing, saving, recording, idle }"
+    IO.println "func menuPhase(busy: Bool, active: Bool) -> MenuPhase {"
+    IO.println ("    " ++ menu ++ "\n}\n")
+    let copy := canReview both "idle" "observed != nil" "observed == saved"
+    IO.println "func canReview(idle: Bool, observed: String?, saved: String?) -> Bool {"
+    IO.println ("    " ++ copy ++ "\n}\n")
     let review := needsReview both either "interactive" "newArea" "newMic"
     let tracks := ready both either (fun a => "!" ++ a) "video" "mic" "audio"
     IO.println "func needsReview(interactive: Bool, newArea: Bool, newMic: Bool) -> Bool {"
@@ -69,6 +111,12 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
+    let window := validWindow both (fun a b => a ++ " <= " ++ b) (fun a b => a ++ " < " ++ b) "from" "to" "duration"
+    IO.println "pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {"
+    IO.println ("    " ++ window ++ "\n}\n")
+    let relative := offset (fun a b : String => s!"{a}.saturating_sub({b})") "ms" "from"
+    IO.println "pub fn offset(ms: u64, from: u64) -> u64 {"
+    IO.println ("    " ++ relative ++ "\n}\n")
     let range := inInterval both (fun a b => a ++ " <= " ++ b) (fun a b => a ++ " < " ++ b) "ms" "from" "to"
     IO.println "pub fn in_interval(ms: u64, from: u64, to: u64) -> bool {"
     IO.println ("    " ++ range ++ "\n}\n")

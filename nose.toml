@@ -1,0 +1,8 @@
+[query]
+exclude = [
+  "src/timeline.rs",
+  "native/Crop.swift",
+  "native/Route.swift",
+  "native/Session.swift",
+  "src/policy.rs"
+]

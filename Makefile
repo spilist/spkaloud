@@ -3,17 +3,17 @@ LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
 all: app
 
 COMMON := native/Language.swift native/Failure.swift native/Target.swift
-MENU := native/Menu.swift native/Mark.swift $(COMMON)
-CAPTURE := native/Capture.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
+MENU := native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
+CAPTURE := native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
 CONTENTS := $(APP)/Contents
-SIGN_IDENTITY ?= Apple Development
+SIGN_IDENTITY ?= -
+DEV_APP := target/$(if $(filter -,$(SIGN_IDENTITY)),local/,)spkaloud.app
 
 .PHONY: app bundle run install
 INSTALL_HOME ?= $(HOME)
 INSTALLED := $(INSTALL_HOME)/Applications/spkaloud.app
 CLI := $(INSTALL_HOME)/.local/bin/spka
-install: SIGN_IDENTITY = -
 install: bundle
 	@set -eu; app="$(INSTALLED)"; cli="$(CLI)"; bin="$$app/Contents/MacOS/spka"; \
 	if test -L "$$app" || { test -e "$$app" && ! test -x "$$app/Contents/MacOS/spkaloud"; }; then echo "Existing path at $$app. Move it first." >&2; exit 1; fi; \
@@ -26,12 +26,12 @@ install: bundle
 	printf 'Installed %s\nCLI %s\n' "$$app" "$$cli"
 
 app: bundle
-	@if pgrep -fx "$(CURDIR)/target/spkaloud.app/Contents/MacOS/spkaloud" >/dev/null; then echo "Quit spkaloud before updating." >&2; exit 1; fi
-	ditto $(APP) target/spkaloud.app
-	codesign --verify --deep --strict target/spkaloud.app
+	@if pgrep -fx "$(CURDIR)/$(DEV_APP)/Contents/MacOS/spkaloud" >/dev/null; then echo "Quit spkaloud before updating." >&2; exit 1; fi
+	ditto $(APP) $(DEV_APP)
+	codesign --verify --deep --strict $(DEV_APP)
 
 run: app
-	open $(if $(filter 1,$(DEBUG)),--env SPKA_DEBUG=1) target/spkaloud.app
+	open $(if $(filter 1,$(DEBUG)),--env SPKA_DEBUG=1) $(DEV_APP)
 
 bundle: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cargo build --release --locked
@@ -90,6 +90,9 @@ measure: check
 	@find $(APP) -type f -exec stat -f '%z' {} + | awk '{n += $$1} END {print "App bytes", n}'
 	rustc --edition=2024 -O tools/measure.rs -o target/measure
 	target/measure
+
+nose.toml: Makefile
+	@awk '$$1=="diff" && $$2=="-u" && $$4 ~ /^target\// { path[++n]=$$3 } END { print "[query]\nexclude = ["; for (i=1;i<=n;i++) printf "  \"%s\"%s\n",path[i],(i<n?",":""); print "]" }' $< > $@
 
 .PHONY: public-check
 public-check:
