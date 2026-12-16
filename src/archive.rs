@@ -25,15 +25,12 @@ fn timestamp(ms: u64) -> Result<String> {
 }
 
 fn valid_id(id: &str) -> bool {
-    (id.len() == 13 && id.bytes().all(|c| c.is_ascii_digit()))
-        || (id.len() == 23
-            && id.bytes().zip(b"0000-00-00-00-00-00-000").all(|(c, mask)| {
-                if *mask == b'-' {
-                    c == b'-'
-                } else {
-                    c.is_ascii_digit()
-                }
-            }))
+    const MASK: &[u8] = b"0000-00-00-00-00-00-000";
+    id.len() == MASK.len()
+        && id.bytes().zip(MASK).all(|(c, &m)| match m {
+            b'-' => c == m,
+            _ => c.is_ascii_digit(),
+        })
 }
 
 pub fn name_session(pending: &Path, ms: u64) -> Result<PathBuf> {
@@ -63,7 +60,7 @@ pub fn publish(
     let mut file = File::create_new(&temp)?;
     writeln!(file, "{summary}")?;
     file.sync_all()?;
-    fs::rename(partial, dir.join("recording.mov"))?;
+    fs::rename(partial, dir.join("recording.mp4"))?;
     fs::rename(temp, dir.join("manifest.json"))?;
     Ok(summary)
 }
@@ -75,7 +72,7 @@ pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
         File::open(dir.join("manifest.json")).context("Recording missing or incomplete")?,
     )?;
     ensure!(summary["id"] == id, "Recording ID mismatch");
-    let file = dir.join("recording.mov").symlink_metadata()?;
+    let file = dir.join("recording.mp4").symlink_metadata()?;
     ensure!(
         file.is_file()
             && crate::policy::complete(
@@ -95,17 +92,12 @@ fn ids(root: &Path) -> Result<Vec<String>> {
             let entry = entry?;
             let id = entry.file_name().to_string_lossy().into_owned();
             if valid_id(&id) && entry.file_type()?.is_dir() {
-                let key = if let Ok(ms) = id.parse() {
-                    timestamp(ms)?
-                } else {
-                    id.clone()
-                };
-                entries.push((key, id));
+                entries.push(id);
             }
         }
     }
     entries.sort_unstable();
-    Ok(entries.into_iter().map(|(_, id)| id).collect())
+    Ok(entries)
 }
 
 pub fn latest(root: &Path) -> Result<Option<String>> {

@@ -56,7 +56,7 @@ During first-time area setup, the app briefly opens a microphone-free stream of 
 
 Press ⌃⌥M to say “right here” without interrupting your explanation. A bookmark adds a `mark` with elapsed milliseconds to `events.jsonl`. Recording continues. Ask your agent to review five seconds either side of the mark and distinguish what you said from what happened on screen.
 
-With [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding) in supported GPT‑6.3 Astra Work or Codex clients, attach an MP4 or WebM you have permission to share. spkaloud records MOV. If the client needs MP4, export a copy and check speech sync before sharing. Audio delivery depends on the model and client. A timestamp in an answer alone does not establish that the model heard the speech.
+With [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding) in supported GPT‑6.3 Astra Work or Codex clients, attach a reviewed copy of `recording.mp4` you have permission to share. The video uses HEVC. If your client cannot decode it, export an H.264 copy. Audio delivery depends on the model and client. A timestamp in an answer alone does not establish that the model heard the speech.
 
 ## CLI
 
@@ -84,7 +84,7 @@ Use a bookmark’s `ms` value from the inspection output instead of the example 
 spka frame "$ID" 1200 moment.png
 ```
 
-Folder names reflect local capture start time, e.g. `2026-12-17-09-30-05-123`. Each session has a local folder under `~/Movies/spkaloud/` with `recording.mov`, `events.jsonl` and, after completion, `manifest.json`. Set `SPKA_HOME` consistently for all processes to change the root.
+Folder names reflect local capture start time, e.g. `2026-12-17-09-30-05-123`. Each session has a local folder under `~/Movies/spkaloud/` with `recording.mp4`, `events.jsonl` and, after completion, `manifest.json`. Set `SPKA_HOME` consistently for all processes to change the root.
 
 <details>
 <summary>Capture targets, host apps and agents</summary>
@@ -106,7 +106,7 @@ A host can attach an opaque event with `spka event "$ID" slide '{"id":"intro"}'`
 
 ## Measurements
 
-**97 seconds in 5.72 MB** in one 1440 × 930 full-display recording of reading and scrolling with spoken feedback. That works out to **3.53 MB/min** for this workload. Motion changes the result.
+**97 seconds in 5.72 MB** in one 1440 × 930 full-display MOV recording of reading and scrolling with spoken feedback. That works out to **3.53 MB/min** for this workload. Motion changes the result.
 
 Apple M1 Max, macOS 27.0.1, local arm64 build. [Method and limits](docs/Measurements.md)
 
@@ -114,8 +114,8 @@ Apple M1 Max, macOS 27.0.1, local arm64 build. [Method and limits](docs/Measurem
 |---|---:|
 | Installed app, CLI, capture helper and icon | **1.27 MB** |
 | Idle menu process, median resident memory | **45.1 MiB** |
-| Status lookup including CLI launch | **3.29 ms** median |
-| Bookmark write including CLI launch and data sync | **7.96 ms** median |
+| Status lookup including CLI launch | **3.68 ms** median |
+| Bookmark write including CLI launch and data sync | **7.90 ms** median |
 | 5 s synthetic HEVC + AAC sample at 640 × 360 | **164 kB**, 0 dropped frames |
 
 Each command ran 50 times. Idle memory comes from the earlier reference build. Screen complexity, machine load and resolution affect results. The sample is not a storage forecast.

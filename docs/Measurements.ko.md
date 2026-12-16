@@ -38,6 +38,8 @@ Apple M1 Max, macOS 27.0.1, arm64, Swift 6.4.2와 macOS SDK 27.2, Rust 1.93.0으
 
 [최근 빌드](https://github.com/spilist/spkaloud/commit/7301581)는 1.27MB였습니다. 명령별 50회 측정 중앙값은 상태 조회 3.29ms, 북마크 7.96ms였습니다. 합성 영상은 164kB, 누락은 0프레임입니다.
 
+MP4 직접 녹화 빌드는 1.27MB였습니다. 명령별 50회 중앙값은 상태 조회 3.68ms, 북마크 7.90ms였습니다. 5초 MP4는 164kB였고 인코더 누락은 0프레임이었습니다. 별도 합성 입력에서 180ms 늦춘 소리는 디코딩 후 180.04ms에 시작했습니다. 위 실사용 용량은 이전 MOV 녹화본에서 측정했습니다.
+
 ## 검증 범위
 
 - [Timeline](../proofs/Timeline.lean)은 Rust 경과 시각, [Crop](../proofs/Crop.lean)과 [Route](../proofs/Route.lean)는 Swift의 영역 경계와 선택 순서를 생성합니다.

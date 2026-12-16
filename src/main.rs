@@ -108,7 +108,7 @@ fn main() -> Result<()> {
             ensure!(
                 native()?
                     .arg("frame")
-                    .arg(dir.join("recording.mov"))
+                    .arg(dir.join("recording.mp4"))
                     .args([ms, dest])
                     .status()?
                     .success(),

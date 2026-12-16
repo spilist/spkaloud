@@ -65,7 +65,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     );
     fs::create_dir(&dir)?;
     let mut log = File::create_new(dir.join("events.jsonl"))?;
-    let partial = dir.join("recording.partial.mov");
+    let partial = dir.join("recording.partial.mp4");
     let mut child = capture
         .arg("capture")
         .arg(&partial)
@@ -96,7 +96,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let elapsed = timeline::elapsed(start, now()?);
     let wall_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let dir = archive::name_session(&dir, wall_ms.saturating_sub(elapsed))?;
-    let partial = dir.join("recording.partial.mov");
+    let partial = dir.join("recording.partial.mp4");
     let target = if scope[0] == "--pick" {
         scope[1]
     } else {

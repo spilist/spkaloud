@@ -25,8 +25,10 @@ wait "$owner"
 id=$(ls "$SPKA_HOME" | head -1)
 "$cli" inspect "$id" | grep s2
 test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
-file="$SPKA_HOME/$id/recording.mov"
+file="$SPKA_HOME/$id/recording.mp4"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
+ffprobe -v error -show_entries format_tags=major_brand -of csv=p=0 "$file" | grep -E '^(mp4[12]|iso[m0-9])'
+ffprobe -v error -show_entries stream=start_time -of csv=p=0 "$file" | awk 'NR==1 {v=$1} NR==2 {a=$1} END {exit !(NR==2 && v==0 && a>=0 && a<0.01)}'
 grep '^hevc,5' "$SPKA_HOME/probe"
 grep '^aac,5' "$SPKA_HOME/probe"
 target/release/spka frame "$id" 4900 "$SPKA_HOME/end.png"
@@ -58,7 +60,7 @@ grep '"action":"undo"' "$activity/events.jsonl"
 if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
-test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc
+test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mp4")" = hevc
 test ! -e "$silent/diagnostics.jsonl"
 last=$("$cli" latest)
 echo "$last" | grep "$(basename "$silent")"
@@ -70,17 +72,10 @@ kill -INT "$owner"
 if wait "$owner"; then exit 1; fi
 "$cli" list | grep '"incomplete":true'
 test "$last" = "$("$cli" latest)"
-mv "$silent/recording.mov" "$silent/moved.mov"
+mv "$silent/recording.mp4" "$silent/moved.mp4"
 if "$cli" inspect "$(basename "$silent")"; then exit 1; fi
 "$cli" list | grep "$(basename "$silent")" | grep incomplete
 test "$last" != "$("$cli" latest)"
-mv "$silent/moved.mov" "$silent/recording.mov"
-legacy=1609459200000
-mkdir "$SPKA_HOME/$legacy"
-cp "$silent/recording.mov" "$SPKA_HOME/$legacy/"
-touch "$SPKA_HOME/$legacy/events.jsonl"
-sed "s/$(basename "$silent")/$legacy/g" "$silent/manifest.json" > "$SPKA_HOME/$legacy/manifest.json"
-"$cli" inspect "$legacy" | grep "$legacy"
-test "$last" = "$("$cli" latest)"
+mv "$silent/moved.mp4" "$silent/recording.mp4"
 REOPEN=1 MIC_DENIED=1 NO_PERMISSION=1 target/test/menu-flow
 rm -r "$SPKA_HOME"

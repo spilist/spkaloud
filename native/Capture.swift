@@ -23,7 +23,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     var userStopped = false
 
     init(_ url: URL, _ width: Int, _ height: Int, _ voice: Bool, permit:StartPermit) throws {
-        writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: width, AVVideoHeightKey: height,

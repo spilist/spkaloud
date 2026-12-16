@@ -342,7 +342,7 @@ struct Response: Decodable {
         let id = DateFormatter()
         id.locale = Locale(identifier:"en_US_POSIX")
         id.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
-        if let date = Double(latest).map({ Date(timeIntervalSince1970:$0/1000) }) ?? id.date(from:latest) {
+        if let date = id.date(from:latest) {
             let formatter = DateFormatter()
             formatter.doesRelativeDateFormatting = true
             formatter.dateStyle = .short
@@ -353,7 +353,7 @@ struct Response: Decodable {
 
     @objc private func openLast() {
         guard let latest else { return }
-        let movie = home.appendingPathComponent(latest).appendingPathComponent("recording.mov")
+        let movie = home.appendingPathComponent(latest).appendingPathComponent("recording.mp4")
         guard FileManager.default.fileExists(atPath:movie.path), NSWorkspace.shared.open(movie) else {
             refresh()
             alert(label("녹화 파일을 열 수 없습니다. 녹화 폴더를 확인하세요.","Couldn’t open this recording. Check the recordings folder."))

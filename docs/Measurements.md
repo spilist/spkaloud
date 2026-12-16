@@ -39,6 +39,8 @@ The separate clone checks reproducibility. Real captures also depend on the disp
 
 The [updated build](https://github.com/spilist/spkaloud/commit/7301581) measured 1.27 MB (1,273,421 bytes). A fresh run of 50 calls per command gave 3.29 ms median for status and 7.96 ms for a bookmark. The synthetic movie was 164 kB with zero encoder drops.
 
+Direct MP4 capture measured 1.27 MB for the bundle, 3.68 ms for status and 7.90 ms for bookmarks (medians of 50 calls). The five-second MP4 was 164 kB with zero encoder drops. A separate tone delayed by 180 ms began at 180.04 ms after decoding. The real-world size above is from the earlier MOV recorder.
+
 ## Verification boundaries
 
 | Source | Executable rules or model |

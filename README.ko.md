@@ -56,7 +56,7 @@ open "$HOME/Applications/spkaloud.app"
 
 말을 멈추지 않고 “방금 여기”를 표시하려면 `⌃⌥M`을 누르세요. `events.jsonl`에 녹화 시작부터 지난 밀리초와 함께 `mark`가 남습니다. 영상은 그대로 이어집니다. 에이전트에 “북마크 앞뒤 5초를 보고, 내가 한 말과 화면에서 일어난 일을 구분해 줘”라고 요청할 수 있습니다.
 
-[OpenAI 동영상 이해](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)를 지원하는 GPT‑6.3 Astra Work 또는 Codex에서는 공유 가능한 MP4나 WebM을 첨부하세요. 앱은 MOV로 저장합니다. 업로드에 MP4가 필요하면 QuickTime 호환 영상을 변환할 수 있는 도구로 사본을 만들고 말소리와 화면이 맞는지 확인하세요. 음성 전달은 모델과 클라이언트에 따라 달라집니다. 시각이 적힌 답변만으로 음성을 들었다고 판단할 수 없습니다.
+[OpenAI 동영상 이해](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)를 지원하는 GPT‑6.3 Astra Work 또는 Codex에서는 공유해도 되는지 확인한 `recording.mp4`를 첨부하세요. 클라이언트가 HEVC를 지원하지 않으면 H.264로 변환한 사본을 사용하세요. 음성 전달은 모델과 클라이언트에 따라 달라집니다. 시각이 적힌 답변만으로 음성을 들었다고 판단할 수 없습니다.
 
 ## CLI
 
@@ -84,7 +84,7 @@ spka inspect "$ID"
 spka frame "$ID" 1200 moment.png
 ```
 
-폴더명은 녹화 시작 현지 시각입니다(예: `2026-12-17-09-30-05-123`). 회차별로 `~/Movies/spkaloud/` 아래에 영상 `recording.mov`, 기록 `events.jsonl`, 완료 정보 `manifest.json`이 저장됩니다. 위치를 바꾸려면 모든 프로세스에 같은 `SPKA_HOME`을 지정하세요.
+폴더명은 녹화 시작 현지 시각입니다(예: `2026-12-17-09-30-05-123`). 회차별로 `~/Movies/spkaloud/` 아래에 영상 `recording.mp4`, 기록 `events.jsonl`, 완료 정보 `manifest.json`이 저장됩니다. 위치를 바꾸려면 모든 프로세스에 같은 `SPKA_HOME`을 지정하세요.
 
 <details>
 <summary>대상 선택과 외부 앱·에이전트 연결</summary>
@@ -106,7 +106,7 @@ spka frame "$ID" 1200 moment.png
 
 ## 성능
 
-**실사용 97초에 5.72MB**였습니다. 1440 × 930 전체 화면에서 문서를 스크롤하며 마이크로 설명한 한 건으로, 분당 약 3.53MB입니다. 화면 움직임에 따라 달라집니다.
+**실사용 97초에 5.72MB**였습니다. 1440 × 930 전체 화면에서 문서를 스크롤하며 마이크로 설명한 MOV 녹화 한 건으로, 분당 약 3.53MB입니다. 화면 움직임에 따라 달라집니다.
 
 Apple M1 Max, macOS 27.0.1, arm64 로컬 빌드에서 측정했습니다. [측정 방법과 한계](docs/Measurements.ko.md)
 
@@ -114,8 +114,8 @@ Apple M1 Max, macOS 27.0.1, arm64 로컬 빌드에서 측정했습니다. [측�
 |---|---:|
 | 앱, CLI, 녹화 도우미, 아이콘을 합친 설치 크기 | **1.27MB** |
 | 대기 중 메뉴 프로세스의 상주 메모리 중앙값 | **45.1MiB** |
-| CLI 실행을 포함한 상태 조회 | 중앙값 **3.29ms** |
-| CLI 실행과 디스크 동기화를 포함한 북마크 저장 | 중앙값 **7.96ms** |
+| CLI 실행을 포함한 상태 조회 | 중앙값 **3.68ms** |
+| CLI 실행과 디스크 동기화를 포함한 북마크 저장 | 중앙값 **7.90ms** |
 | 640 × 360 합성 영상 5초, HEVC + AAC | **164kB**, 누락 0프레임 |
 
 CLI는 명령별로 50번 실행했습니다. 대기 메모리는 이전 기준 빌드에서 측정했습니다. 화면의 복잡도와 해상도, 기기 부하에 따라 결과가 달라집니다. 짧은 예시로 장시간 녹화 용량을 예측할 수는 없습니다.
