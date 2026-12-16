@@ -1,1 +1,5 @@
-Read [the operating principles](docs/Principles.md). Keep recording independent of Jangpyo, cloud services and agents. Rust owns the CLI and durable state. Swift owns Apple frameworks. Never capture a person's screen or voice in tests. Use make check.
+# spkaloud
+
+Read [the goal](docs/Goal.md) at task start and after compaction. Follow the [principles](docs/Principles.md) and [ownership map](docs/Architecture.md). Keep [the roadmap and evidence](docs/Verification.md) current as decisions and measurements change.
+
+Rust owns commands, sessions and archives. Keep Swift specific to macOS. One implementation per operation. Use names instead of code comments. Keep host integrations optional. Never record a person's screen or voice in automated checks. Keep personal data, logs and recordings out of Git. Run make check and verify affected model claims. Commit focused changes. Defer publishing until requested.

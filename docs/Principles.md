@@ -9,3 +9,11 @@ Keep clips and notes local. Give agents only the interval or frame the user asks
 Prove pure rules in Lean, check ordering in TLA+, then exercise assumptions at file and device boundaries. Reject a deliberately broken rule before trusting a check. Remove redundant checks.
 
 Adapted from [Agent Company](<https://github.com/spilist/agent-company/blob/main/docs/Core%20Operating%20Principles.md>).
+
+## Design review
+
+Before adding a layer, identify the moment the person needs to recover. Keep only enough information to recover it. Compare the same finished outcome, including misses, interruptions and machine cost. A smaller file that hides the defect is a failed experiment.
+
+For a protocol change, name the forbidden result, map each transition to its implementation and break one guard deliberately. Delete a check only when the replacement catches the same fault. Record what remains unproved.
+
+See [Design Meta-Patterns](https://github.com/spilist/agent-company/blob/main/docs/Design%20Meta-Patterns.md) and [Lean and TLA+ Verification Prompt](https://github.com/spilist/agent-company/blob/main/docs/Lean%20and%20TLA%2B%20Verification%20Prompt.md).
