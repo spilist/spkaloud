@@ -31,7 +31,7 @@ app: bundle
 	codesign --verify --deep --strict target/spkaloud.app
 
 run: app
-	open target/spkaloud.app
+	open $(if $(filter 1,$(DEBUG)),--env SPKA_DEBUG=1) target/spkaloud.app
 
 bundle: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cargo build --release --locked

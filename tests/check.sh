@@ -49,14 +49,17 @@ CANCEL_START=1 "$cli" start --pick app | grep cancelled
 DISPLAY_CHANGE=1 "$cli" start --pick region || code=$?
 test "$code" = 22
 test "$before" = "$(ls -A "$SPKA_HOME")"
-ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
+SPKA_DEBUG=1 ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
 activity=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(wc -l < "$activity/events.jsonl")" -eq 3
+grep '"received":5' "$activity/diagnostics.jsonl" | grep '"savedPointer":1'
+if grep -E 'secret|undo|typing|"x"|"y"' "$activity/diagnostics.jsonl"; then exit 1; fi
 grep '"action":"undo"' "$activity/events.jsonl"
 if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc
+test ! -e "$silent/diagnostics.jsonl"
 last=$("$cli" latest)
 echo "$last" | grep "$(basename "$silent")"
 export FAIL=1

@@ -107,12 +107,37 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         Some("pointer") => "pointer",
         _ => "off",
     };
+    let mut diagnostics = if std::env::var("SPKA_DEBUG").as_deref() == Ok("1") {
+        File::create_new(dir.join("diagnostics.jsonl"))
+            .map_err(|e| eprintln!("Diagnostics unavailable: {e}"))
+            .ok()
+    } else {
+        None
+    };
+    if let Some(file) = &mut diagnostics {
+        let _ = writeln!(
+            file,
+            "{}",
+            json!({"stage":"ready","scope":target,"input":input,"microphone":mode=="mic"})
+        );
+    }
+    let debug = diagnostics.is_some();
     let (tx, rx) = std::sync::mpsc::sync_channel(256);
-    let reader = std::thread::spawn(move || -> Result<String> {
+    let reader = std::thread::spawn(move || -> Result<(String, Option<[u64; 7]>)> {
+        let mut stats = None;
         for line in output {
             let line = line?;
             if line.starts_with("done ") {
-                return Ok(line);
+                return Ok((line, stats));
+            }
+            if debug && let Some(values) = line.strip_prefix("pointerStats ") {
+                stats = values
+                    .split_ascii_whitespace()
+                    .map(str::parse::<u64>)
+                    .collect::<Result<Vec<_>, _>>()
+                    .ok()
+                    .and_then(|v| v.try_into().ok());
+                continue;
             }
             if let Some(event) = activity::decode(&line, input) {
                 tx.send(event).context("Recording closed")?;
@@ -120,11 +145,14 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         }
         anyhow::bail!("No completion receipt")
     });
+    let mut saved_pointer = 0u64;
     let mut append = |mut event: Value, durable: bool| -> Result<Value> {
         event["ms"] = timeline::elapsed(start, now()?).into();
         writeln!(log, "{event}")?;
         if durable {
             log.sync_data()?;
+        } else if debug && event.get("x").is_some() {
+            saved_pointer += 1;
         }
         Ok(event)
     };
@@ -215,7 +243,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let _ = fs::remove_file(SOCKET);
     forward_issue(status);
     ensure!(status.success(), "Capture failed. Partial files retained");
-    let done = reader
+    let (done, stats) = reader
         .join()
         .map_err(|_| anyhow::anyhow!("Capture stream interrupted"))??;
     let fields = done.split_whitespace().collect::<Vec<_>>();
@@ -226,6 +254,29 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let ms = fields[1].parse::<u64>()?;
     let dropped = fields[2].parse::<u64>()?;
     let summary = archive::publish(&dir, &partial, ms, dropped, mode, input)?;
+    if let Some(file) = &mut diagnostics {
+        let pointer = stats.map(
+            |[
+                received,
+                secure,
+                missing,
+                throttled,
+                outside,
+                invalid,
+                merged,
+            ]| {
+                json!({
+                    "received":received,"secure":secure,"missing":missing,"throttled":throttled,
+                    "outsideOrUncertain":outside,"invalid":invalid,"merged":merged
+                })
+            },
+        );
+        let _ = writeln!(
+            file,
+            "{}",
+            json!({"stage":"published","durationMs":ms,"droppedVideo":dropped,"pointer":pointer,"savedPointer":saved_pointer})
+        );
+    }
     if let Some(mut peer) = waiting {
         let _ = write!(peer, "{summary}");
     }

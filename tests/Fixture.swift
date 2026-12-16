@@ -108,6 +108,7 @@ import ScreenCaptureKit
                     print("command undo")
                     print("typing secret")
                     print("command other")
+                    PointerStats(received:5,throttled:3,outside:1).report()
                 }
                 fflush(stdout)
             }

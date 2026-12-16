@@ -43,6 +43,15 @@ struct ActivityScope {
     }
 }
 
+struct PointerStats {
+    var received = 0, secure = 0, missing = 0, throttled = 0, outside = 0, invalid = 0, merged = 0
+
+    func report() {
+        print("pointerStats",received,secure,missing,throttled,outside,invalid,merged)
+        fflush(stdout)
+    }
+}
+
 #if !FIXTURE
 @available(macOS 15.2,*)
 extension Selection {
@@ -75,6 +84,7 @@ extension Selection {
     private var typed = false
     private var interval: Timer?
     private var scrollTimer: Timer?
+    private var stats: PointerStats? = ProcessInfo.processInfo.environment["SPKA_DEBUG"] == "1" ? PointerStats() : nil
     private var enabled = false
 
     init(_ scope: ActivityScope) { self.scope = scope }
@@ -122,6 +132,7 @@ extension Selection {
     }
 
     func stop() {
+        guard enabled else { return }
         enabled = false
         if let pointer { NSEvent.removeMonitor(pointer); self.pointer = nil }
         if let commands { CFMachPortInvalidate(commands); self.commands = nil }
@@ -129,6 +140,7 @@ extension Selection {
         scrollTimer?.invalidate()
         flushTyping()
         flushScroll()
+        stats?.report()
     }
 
     private func flushTyping() {
@@ -147,7 +159,10 @@ extension Selection {
     }
 
     private func pointerEvent(_ event:NSEvent) {
-        guard enabled, let input = event.cgEvent, !IsSecureEventInputEnabled() else { return }
+        guard enabled else { return }
+        stats?.received += 1
+        guard !IsSecureEventInputEnabled() else { stats?.secure += 1; return }
+        guard let input = event.cgEvent else { stats?.missing += 1; return }
         let kind:String
         switch event.type {
         case .leftMouseDown: kind = event.clickCount == 2 ? "doubleClick" : "click"
@@ -155,16 +170,17 @@ extension Selection {
         case .leftMouseUp,.rightMouseUp: kind = "release"
         case .scrollWheel: kind = "scroll"
         default:
-            guard event.timestamp - lastMove >= 0.08 else { return }
+            guard event.timestamp - lastMove >= 0.08 else { stats?.throttled += 1; return }
             lastMove = event.timestamp
             kind = event.type == .mouseMoved ? "move" : "drag"
         }
-        guard let (x,y) = scope.point(input.location,surfaces:surfaces(),front:front) else { return }
+        guard let (x,y) = scope.point(input.location,surfaces:surfaces(),front:front) else { stats?.outside += 1; return }
         if kind == "scroll" {
             let dx = event.scrollingDeltaX
             let dy = event.scrollingDeltaY
-            guard dx.isFinite, dy.isFinite, abs(dx)<100000, abs(dy)<100000 else { return }
+            guard dx.isFinite, dy.isFinite, abs(dx)<100000, abs(dy)<100000 else { stats?.invalid += 1; return }
             if let previous = wheel, previous.dx*dx >= 0, previous.dy*dy >= 0 {
+                stats?.merged += 1
                 wheel = (x,y,previous.dx+dx,previous.dy+dy)
             } else {
                 flushScroll()
