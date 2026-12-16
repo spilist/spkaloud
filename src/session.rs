@@ -5,6 +5,7 @@ use std::{
     fs::{self, File},
     io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::Shutdown,
+    os::fd::AsRawFd,
     os::unix::net::{UnixListener, UnixStream},
     path::PathBuf,
     process::{Command, Stdio},
@@ -146,7 +147,17 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         let mut peer = match server.accept() {
             Ok((peer, _)) => peer,
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(30));
+                let mut fd = libc::pollfd {
+                    fd: server.as_raw_fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                if unsafe { libc::poll(&mut fd, 1, 30) } < 0 {
+                    let error = std::io::Error::last_os_error();
+                    if error.kind() != ErrorKind::Interrupted {
+                        return Err(error.into());
+                    }
+                }
                 continue;
             }
             Err(e) => return Err(e.into()),
