@@ -9,6 +9,10 @@ import ScreenCaptureKit
         let point = CGPoint(x:60,y:70)
         let window = ActivityScope(display:nil,app:1,window:3)
         let app = ActivityScope(display:CGRect(x:0,y:0,width:200,height:200),app:1,window:nil)
+        let region = ActivityScope(display:a.bounds,app:nil,window:nil)
+        func unexpectedLookup() -> [Surface] { preconditionFailure("A display must not query window ownership") }
+        precondition(region.point(point,surfaces:unexpectedLookup(),front:0)?.1 == 5000)
+        precondition(region.point(.zero,surfaces:unexpectedLookup(),front:0) == nil)
         let other = Surface(pid:1,id:5,bounds:a.bounds)
         precondition(window.point(point,surfaces:[a],front:1)?.0 == 5000)
         precondition(window.point(point,surfaces:[b,a],front:1) == nil)
