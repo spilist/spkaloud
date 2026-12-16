@@ -21,15 +21,11 @@ struct ActivityScope {
     }
 
     func point(_ p: CGPoint, surfaces: @autoclosure () -> [Surface], front: @autoclosure () -> pid_t) -> (Int,Int)? {
-        let rect: CGRect
-        if app == nil && window == nil {
-            guard let display else { return nil }
-            rect = display
-        } else {
-            guard let target = surfaces().first(where: {$0.bounds.contains(p)}),
-                  let visible = area(target,front:front()) else { return nil }
-            rect = visible
+        func verified() -> CGRect? {
+            guard let target = surfaces().first(where: { $0.bounds.contains(p) }) else { return nil }
+            return area(target,front:front())
         }
+        guard let rect = pointerArea(app:app != nil,window:window != nil,screen:display,verified:verified()) else { return nil }
         guard rect.contains(p), rect.width > 0, rect.height > 0 else { return nil }
         return (Int((p.x-rect.minX)*10000/rect.width),Int((p.y-rect.minY)*10000/rect.height))
     }

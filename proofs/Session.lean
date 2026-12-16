@@ -34,6 +34,18 @@ theorem commandScope (scope : String) :
     commands (· || ·) (fun name => decide (scope = name)) = true ↔
       scope = "app" ∨ scope = "window" := by simp [commands]
 
+def pointerArea {B A : Type} (choose : B → A → A → A) (either : B → B → B)
+    (app window : B) (screen verified : A) :=
+  choose (either app window) verified screen
+
+theorem screenIndependent {A : Type} (screen verified : Option A) :
+    pointerArea (fun b a c => if b then a else c) (· || ·) false false screen verified = screen := by rfl
+
+theorem restrictedArea {A : Type} (screen verified : Option A) (app window : Bool)
+    (restricted : app = true ∨ window = true) :
+    pointerArea (fun b a c => if b then a else c) (· || ·) app window screen verified = verified := by
+  cases app <;> cases window <;> simp_all [pointerArea]
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -45,6 +57,9 @@ def main (args : List String) : IO Unit := do
     IO.println ("    " ++ review ++ "\n}\n")
     IO.println "func tracksReady(video: Bool, mic: Bool, audio: Bool) -> Bool {"
     IO.println ("    " ++ tracks ++ "\n}")
+    let area := pointerArea (fun b a c => s!"{b} ? {a} : {c}") either "app" "window" "screen" "verified()"
+    IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
+    IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
     let allowed := commands (fun a b => a ++ " || " ++ b) (fun name => "scope == " ++ reprStr name)
     IO.println "pub fn allows_commands(scope: &str) -> bool {"
