@@ -10,6 +10,40 @@ fn native() -> Result<Command> {
     ))
 }
 
+fn start(root: PathBuf, args: &[&str]) -> Result<()> {
+    let mut scope = None;
+    let mut mic = true;
+    let mut rest = args;
+    while !rest.is_empty() {
+        match rest {
+            ["--screen-only", tail @ ..] if mic => {
+                mic = false;
+                rest = tail;
+            }
+            [
+                flag @ ("--app" | "--window" | "--display" | "--region" | "--pick"),
+                value,
+                tail @ ..,
+            ] if scope.is_none() && !value.is_empty() && !value.starts_with("--") => {
+                ensure!(
+                    *flag != "--pick" || matches!(*value, "app" | "window" | "display"),
+                    "Choose app, window or display"
+                );
+                scope = Some([*flag, *value]);
+                rest = tail;
+            }
+            _ => bail!("Choose one capture target. See spka --help"),
+        }
+    }
+    fs::create_dir_all(&root)?;
+    env::set_current_dir(root)?;
+    session::record(
+        native()?,
+        if mic { "mic" } else { "silent" },
+        scope.unwrap_or(["--display", "main"]),
+    )
+}
+
 fn main() -> Result<()> {
     unsafe {
         libc::umask(0o077);
@@ -25,11 +59,9 @@ fn main() -> Result<()> {
         session::request(value)
     };
     match args.as_slice() {
-        ["start"] | ["start", "--screen-only"] => {
-            fs::create_dir_all(&root)?;
-            env::set_current_dir(root)?;
-            session::record(native()?, if args.len() == 1 { "mic" } else { "silent" })
-        }
+        ["start", options @ ..] => start(root, options),
+        ["mark", id, text] => send(json!({"session":id,"kind":"mark","text":text})),
+        ["stop", id] => send(json!({"session":id,"stop":true})),
         ["mark", text] => send(json!({"kind":"mark","text":text})),
         ["event", id, kind, data] => {
             send(json!({"session":id,"kind":kind,"data":serde_json::from_str::<Value>(data)?}))
@@ -64,7 +96,10 @@ fn main() -> Result<()> {
         }
         [] | ["--help"] => {
             println!(
-                "spka start [--screen-only] | mark TEXT | status | event ID KIND JSON | stop | list | inspect ID | frame ID MS FILE.png"
+                "spka start [--screen-only] [--pick app|window|display | --app NAME | --window ID | --display ID | --region x,y,w,h|pick]
+     Default: main display and microphone
+spka status | mark [ID] TEXT | event ID KIND JSON | stop [ID]
+spka list | inspect ID | frame ID MS FILE.png"
             );
             Ok(())
         }

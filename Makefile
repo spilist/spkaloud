@@ -1,11 +1,24 @@
 LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
 .PHONY: all check
-all: target/release/spka-capture
-	cargo build --release --locked
+all: app
 
-target/release/spka-capture: native/Capture.swift native/Info.plist
+APP = target/spkaloud.app/Contents
+.PHONY: app
+app: target/release/spkaloud target/release/spka-capture
+	cargo build --release --locked
+	mkdir -p $(APP)/MacOS
+	cp target/release/spka target/release/spka-capture target/release/spkaloud $(APP)/MacOS
+	cp native/App.plist $(APP)/Info.plist
+	codesign --force --sign - $(APP)/..
+	codesign --verify --deep --strict $(APP)/..
+
+target/release/spkaloud: native/Menu.swift native/Failure.swift
 	mkdir -p target/release
-	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $< -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
+	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $^ -o $@
+
+target/release/spka-capture: native/Capture.swift native/Failure.swift native/Selection.swift native/Info.plist
+	mkdir -p target/release
+	xcrun swiftc -O -parse-as-library -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
 check: all
@@ -15,7 +28,8 @@ check: all
 	diff -u src/timeline.rs target/timeline.rs
 	mkdir -p target/test
 	cp target/release/spka target/test/
-	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Capture.swift tests/Fixture.swift -o target/test/spka-capture
+	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Capture.swift native/Failure.swift tests/Fixture.swift -o target/test/spka-capture
+	xcrun swiftc -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 native/Menu.swift native/Failure.swift tests/MenuFlow.swift -o target/test/menu-flow
 	bash tests/check.sh
 
 .PHONY: model

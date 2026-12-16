@@ -33,12 +33,23 @@ test -s "$SPKA_HOME/end.png"
 if target/release/spka frame "$id" 0 "$SPKA_HOME/end.png"; then exit 1; fi
 start
 if "$cli" event "$id" slide "{}"; then exit 1; fi
+if "$cli" stop "$id"; then exit 1; fi
 kill -INT "$owner"
 wait "$owner"
 test "$("$cli" list | grep -c durationMs)" -eq 2
+if "$cli" start --app Jangpyo --window 1; then exit 1; fi
+if "$cli" start --pick unknown; then exit 1; fi
+before=$(ls -A "$SPKA_HOME")
+CANCEL=1 "$cli" start --pick app | grep cancelled
+test "$before" = "$(ls -A "$SPKA_HOME")"
+SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
+target/test/menu-flow
+silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
+test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc
 export FAIL=1
 start
 if "$cli" event "$id" slide "{}"; then exit 1; fi
+if "$cli" stop "$id"; then exit 1; fi
 kill -INT "$owner"
 if wait "$owner"; then exit 1; fi
 "$cli" list | grep '"incomplete":true'

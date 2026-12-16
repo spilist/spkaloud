@@ -3,10 +3,6 @@ import ScreenCaptureKit
 import AVFoundation
 import AppKit
 
-struct Failure: LocalizedError {
-    let errorDescription: String?
-    init(_ message: String) { errorDescription = message }
-}
 
 func check(_ ok: Bool, _ message: String) throws {
     if !ok { throw Failure(message) }
@@ -24,6 +20,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     var sound = 0
     var dropped = 0
     var error: Error?
+    var userStopped = false
 
     init(_ url: URL, _ width: Int, _ height: Int, _ voice: Bool) throws {
         writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -52,7 +49,14 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
-        queue.async { self.error = error }
+        queue.async {
+            let reason = error as NSError
+            if reason.domain == SCStreamErrorDomain && reason.code == SCStreamError.Code.userStopped.rawValue {
+                self.userStopped = true
+            } else {
+                self.error = error
+            }
+        }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -105,15 +109,22 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
 
 #if !FIXTURE
 @main struct Capture {
-    static func main() async {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        Task { await run(); exit(0) }
+        app.run()
+    }
+
+    @MainActor static func run() async {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
             switch args.first {
-            case "capture" where args.count == 3 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic")
+            case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
             case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
             default: throw Failure("Use spka")
             }
-        } catch {
+        } catch is Cancelled { exit(2) } catch {
             FileHandle.standardError.write(Data((error.localizedDescription+"\n").utf8))
             exit(1)
         }
@@ -128,22 +139,25 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         try bitmap.representation(using: .png, properties: [:])!.write(to: output, options: .withoutOverwriting)
     }
 
-    static func capture(_ url: URL, _ voice: Bool) async throws {
+    @MainActor static func capture(_ url: URL, _ voice: Bool, _ kind: String, _ value: String) async throws {
+        let target = try await Selection.resolve(kind,value)
         signal(SIGINT,SIG_IGN)
         if voice {
             try check(await AVCaptureDevice.requestAccess(for: .audio), "Allow microphone access or use --screen-only")
         }
-        let content = try await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: {$0.displayID == CGMainDisplayID()}) else { throw Failure("No main display") }
         let options = SCStreamConfiguration()
-        options.width = min(1440, display.width) / 2 * 2
-        options.height = options.width * display.height / display.width / 2 * 2
+        let size = target.size
+        try check(size.width >= 2 && size.height >= 2, "Empty selection")
+        let scale = min(1, 1440 / size.width, 2160 / size.height)
+        options.width = max(2,Int(size.width * scale) / 2 * 2)
+        options.height = max(2,Int(size.height * scale) / 2 * 2)
+        if let rect = target.region { options.sourceRect = rect }
         options.minimumFrameInterval = CMTime(value: 1,timescale: 10)
         options.queueDepth = 4
         options.showsCursor = true
         options.captureMicrophone = voice
         let sink = try Recorder(url,options.width,options.height,voice)
-        let stream = SCStream(filter: SCContentFilter(display: display,excludingWindows: []),configuration: options,delegate: sink)
+        let stream = SCStream(filter: target.filter,configuration: options,delegate: sink)
         try stream.addStreamOutput(sink,type: .screen,sampleHandlerQueue: sink.queue)
         if voice { try stream.addStreamOutput(sink,type: .microphone,sampleHandlerQueue: sink.queue) }
         try await stream.startCapture()
@@ -161,11 +175,13 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let stop = DispatchSemaphore(value: 0)
         DispatchQueue.global().async { _ = readLine(); stop.signal() }
         let stopped = { stop.wait(timeout: .now()) == .success }
-        while !stopped() {
+        while !stopped() && !sink.queue.sync(execute: {sink.userStopped}) {
             try await Task.sleep(for: .milliseconds(80))
             if let error = sink.queue.sync(execute: {sink.error}) { throw error }
         }
-        try await stream.stopCapture()
+        if !sink.queue.sync(execute: {sink.userStopped}) {
+            try await stream.stopCapture()
+        }
         sink.queue.sync {}
         try await sink.finish(host())
     }

@@ -47,7 +47,7 @@ pub fn request(value: Value) -> Result<()> {
     Ok(())
 }
 
-pub fn record(mut capture: Command, mode: &str) -> Result<()> {
+pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> {
     let lock = File::open(".")?;
     lock.try_lock()
         .context("A recording already owns this directory")?;
@@ -69,11 +69,25 @@ pub fn record(mut capture: Command, mode: &str) -> Result<()> {
         .arg("capture")
         .arg(&partial)
         .arg(mode)
+        .args(scope)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
     let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
-    let ready = output.next().context("Capture did not start")??;
+    let Some(ready) = output.next() else {
+        let status = child.wait()?;
+        if !partial.exists() {
+            drop(log);
+            fs::remove_file(dir.join("events.jsonl"))?;
+            fs::remove_dir(&dir)?;
+        }
+        if status.code() == Some(2) {
+            println!("{}", json!({"cancelled":true}));
+            return Ok(());
+        }
+        anyhow::bail!("Capture did not start")
+    };
+    let ready = ready?;
     let start = ready
         .strip_prefix("ready ")
         .context("Invalid capture clock")?
@@ -92,9 +106,14 @@ pub fn record(mut capture: Command, mode: &str) -> Result<()> {
         "Recording ({mode}) — {} — Ctrl+C to finish",
         dir.canonicalize()?.display()
     );
+    let state = json!({"id":dir,"microphone":mode=="mic","scope":if scope[0]=="--pick"{scope[1]}else{&scope[0][2..]}});
+    println!("{state}");
+    std::io::stdout().flush()?;
     let mut waiting = None;
     while !STOP.load(Ordering::Relaxed) {
-        ensure!(child.try_wait()?.is_none(), "Capture interrupted");
+        if child.try_wait()?.is_some() {
+            break;
+        }
         let mut peer = match server.accept() {
             Ok((peer, _)) => peer,
             Err(e) if e.kind() == ErrorKind::WouldBlock => {
@@ -113,18 +132,20 @@ pub fn record(mut capture: Command, mode: &str) -> Result<()> {
             continue;
         };
         if event == "status" {
-            let _ = write!(peer, "{}", json!({"id":dir,"microphone":mode=="mic"}));
+            let mut status = state.clone();
+            status["elapsedMs"] = timeline::elapsed(start, now()?).into();
+            let _ = write!(peer, "{status}");
             continue;
-        }
-        if event == "stop" {
-            waiting = Some(peer);
-            break;
         }
         if let Some(id) = event.get("session")
             && id.as_str() != dir.to_str()
         {
             let _ = write!(peer, "{}", json!({"error":"Session mismatch"}));
             continue;
+        }
+        if event == "stop" || event["stop"] == true {
+            waiting = Some(peer);
+            break;
         }
         if !event["kind"].is_string() {
             continue;
