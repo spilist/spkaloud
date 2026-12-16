@@ -17,6 +17,7 @@ start
 if "$cli" start; then exit 1; fi
 "$cli" mark '시험'
 id=$(ls "$SPKA_HOME" | head -1)
+echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
 "$cli" status | grep "$id"
 "$cli" event "$id" slide '{"id":"s2"}'
 "$cli" stop
@@ -71,5 +72,12 @@ if "$cli" inspect "$(basename "$silent")"; then exit 1; fi
 "$cli" list | grep "$(basename "$silent")" | grep incomplete
 test "$last" != "$("$cli" latest)"
 mv "$silent/moved.mov" "$silent/recording.mov"
+legacy=1609459200000
+mkdir "$SPKA_HOME/$legacy"
+cp "$silent/recording.mov" "$SPKA_HOME/$legacy/"
+touch "$SPKA_HOME/$legacy/events.jsonl"
+sed "s/$(basename "$silent")/$legacy/g" "$silent/manifest.json" > "$SPKA_HOME/$legacy/manifest.json"
+"$cli" inspect "$legacy" | grep "$legacy"
+test "$last" = "$("$cli" latest)"
 REOPEN=1 MIC_DENIED=1 NO_PERMISSION=1 target/test/menu-flow
 rm -r "$SPKA_HOME"

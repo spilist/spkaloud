@@ -1,10 +1,50 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
+    ffi::CString,
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
 };
+
+fn timestamp(ms: u64) -> Result<String> {
+    let seconds = (ms / 1000) as libc::time_t;
+    let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
+    let time = unsafe { libc::localtime_r(&seconds, local.as_mut_ptr()).as_ref() }
+        .context("Local clock unavailable")?;
+    Ok(format!(
+        "{:04}-{:02}-{:02}-{:02}-{:02}-{:02}-{:03}",
+        time.tm_year + 1900,
+        time.tm_mon + 1,
+        time.tm_mday,
+        time.tm_hour,
+        time.tm_min,
+        time.tm_sec,
+        ms % 1000
+    ))
+}
+
+fn valid_id(id: &str) -> bool {
+    (id.len() == 13 && id.bytes().all(|c| c.is_ascii_digit()))
+        || (id.len() == 23
+            && id.bytes().zip(b"0000-00-00-00-00-00-000").all(|(c, mask)| {
+                if *mask == b'-' {
+                    c == b'-'
+                } else {
+                    c.is_ascii_digit()
+                }
+            }))
+}
+
+pub fn name_session(pending: &Path, ms: u64) -> Result<PathBuf> {
+    let name = timestamp(ms)?;
+    let from = CString::new(pending.as_os_str().as_encoded_bytes())?;
+    let to = CString::new(name.as_str())?;
+    if unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(PathBuf::from(name))
+}
 
 pub fn publish(
     dir: &Path,
@@ -29,7 +69,8 @@ pub fn publish(
 }
 
 pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
-    let dir = root.join(id.parse::<u64>()?.to_string());
+    ensure!(valid_id(id), "Invalid recording ID");
+    let dir = root.join(id);
     let summary: Value = serde_json::from_reader(
         File::open(dir.join("manifest.json")).context("Recording missing or incomplete")?,
     )?;
@@ -47,28 +88,28 @@ pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
     Ok((dir, summary))
 }
 
-fn ids(root: &Path) -> Result<Vec<u64>> {
-    let mut ids = Vec::new();
+fn ids(root: &Path) -> Result<Vec<String>> {
+    let mut entries = Vec::new();
     if root.try_exists()? {
         for entry in fs::read_dir(root)? {
             let entry = entry?;
-            if entry.file_type()?.is_dir()
-                && let Some(id) = entry
-                    .file_name()
-                    .to_str()
-                    .and_then(|name| name.parse().ok())
-            {
-                ids.push(id);
+            let id = entry.file_name().to_string_lossy().into_owned();
+            if valid_id(&id) && entry.file_type()?.is_dir() {
+                let key = if let Ok(ms) = id.parse() {
+                    timestamp(ms)?
+                } else {
+                    id.clone()
+                };
+                entries.push((key, id));
             }
         }
     }
-    ids.sort_unstable();
-    Ok(ids)
+    entries.sort_unstable();
+    Ok(entries.into_iter().map(|(_, id)| id).collect())
 }
 
 pub fn latest(root: &Path) -> Result<Option<String>> {
-    for number in ids(root)?.into_iter().rev() {
-        let id = number.to_string();
+    for id in ids(root)?.into_iter().rev() {
         if open(root, &id).is_ok() {
             return Ok(Some(id));
         }
@@ -78,7 +119,6 @@ pub fn latest(root: &Path) -> Result<Option<String>> {
 
 pub fn list(root: &Path) -> Result<()> {
     for id in ids(root)? {
-        let id = id.to_string();
         if let Ok((_, summary)) = open(root, &id) {
             println!("{summary}");
         } else {

@@ -93,6 +93,10 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let mut parts = ready.split_whitespace();
     ensure!(parts.next() == Some("ready"), "Capture unavailable");
     let start = parts.next().context("Invalid capture clock")?.parse()?;
+    let elapsed = timeline::elapsed(start, now()?);
+    let wall_ms = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
+    let dir = archive::name_session(&dir, wall_ms.saturating_sub(elapsed))?;
+    let partial = dir.join("recording.partial.mov");
     let target = if scope[0] == "--pick" {
         scope[1]
     } else {

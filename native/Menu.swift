@@ -337,8 +337,12 @@ struct Response: Decodable {
 
     private func describeLast() {
         lastEntry?.isHidden = latest == nil
-        if let latest, let ms = Double(latest) {
-            let date = Date(timeIntervalSince1970:ms/1000)
+        lastEntry?.toolTip = nil
+        guard let latest else { return }
+        let id = DateFormatter()
+        id.locale = Locale(identifier:"en_US_POSIX")
+        id.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
+        if let date = Double(latest).map({ Date(timeIntervalSince1970:$0/1000) }) ?? id.date(from:latest) {
             let formatter = DateFormatter()
             formatter.doesRelativeDateFormatting = true
             formatter.dateStyle = .short
