@@ -1,0 +1,34 @@
+set -eu
+export FIXTURE="$PWD/target/input.mov"
+export SPKA_HOME="$(mktemp -d "$PWD/target/sessions.XXXXXX")"
+cli=target/test/spka
+ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 5 -c:v libx264 -c:a pcm_s16le "$FIXTURE"
+start() {
+    "$cli" start &
+    owner=$!
+    for i in {1..100}; do
+        if test -S "$SPKA_HOME/.control"; then return; fi
+        sleep .05
+    done
+    exit 1
+}
+start
+if "$cli" start; then exit 1; fi
+"$cli" mark '시험'
+"$cli" event slide '{"id":"s2"}'
+"$cli" stop
+wait "$owner"
+id=$(ls "$SPKA_HOME" | head -1)
+test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
+file="$SPKA_HOME/$id/recording.mov"
+ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
+grep '^hevc,5' "$SPKA_HOME/probe"
+grep '^aac,5' "$SPKA_HOME/probe"
+target/release/spka frame "$id" 4900 "$SPKA_HOME/end.png"
+test -s "$SPKA_HOME/end.png"
+export FAIL=1
+start
+kill -INT "$owner"
+if wait "$owner"; then exit 1; fi
+"$cli" list | grep '"incomplete":true'
+rm -r "$SPKA_HOME"
