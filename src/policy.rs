@@ -1,3 +1,7 @@
+pub fn in_interval(ms: u64, from: u64, to: u64) -> bool {
+    from <= ms && ms < to
+}
+
 pub fn allows_commands(scope: &str) -> bool {
     scope == "app" || scope == "window"
 }

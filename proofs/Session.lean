@@ -46,6 +46,14 @@ theorem restrictedArea {A : Type} (screen verified : Option A) (app window : Boo
     pointerArea (fun b a c => if b then a else c) (· || ·) app window screen verified = verified := by
   cases app <;> cases window <;> simp_all [pointerArea]
 
+def inInterval {N : Type} {B : Sort _} (both : B → B → B) (le lt : N → N → B) (ms lo hi : N) :=
+  both (le lo ms) (lt ms hi)
+
+theorem adjacentIntervals (ms lo mid hi : Nat) :
+    ¬ (inInterval And (· ≤ ·) (· < ·) ms lo mid ∧ inInterval And (· ≤ ·) (· < ·) ms mid hi) := by
+  unfold inInterval
+  omega
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -61,6 +69,9 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
+    let range := inInterval both (fun a b => a ++ " <= " ++ b) (fun a b => a ++ " < " ++ b) "ms" "from" "to"
+    IO.println "pub fn in_interval(ms: u64, from: u64, to: u64) -> bool {"
+    IO.println ("    " ++ range ++ "\n}\n")
     let allowed := commands (fun a b => a ++ " || " ++ b) (fun name => "scope == " ++ reprStr name)
     IO.println "pub fn allows_commands(scope: &str) -> bool {"
     IO.println ("    " ++ allowed ++ "\n}\n")

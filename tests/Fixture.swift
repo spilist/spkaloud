@@ -97,6 +97,9 @@ import ScreenCaptureKit
                 video = v.copyNextSampleBuffer()
             }
             sink.ingest(audio,false)
+            if announced && ProcessInfo.processInfo.environment["SPKA_METER"] == "1" {
+                sink.meter.report(audio.presentationTimeStamp.seconds)
+            }
             if let error = sink.error { throw error }
             if !announced && tracksReady(video:sink.last != nil,mic:sink.mic != nil,audio:sink.sound > 0) {
                 announced = true

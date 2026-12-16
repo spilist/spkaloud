@@ -43,19 +43,16 @@ pub fn name_session(pending: &Path, ms: u64) -> Result<PathBuf> {
     Ok(PathBuf::from(name))
 }
 
-pub fn publish(
-    dir: &Path,
-    partial: &Path,
-    ms: u64,
-    dropped: u64,
-    mode: &str,
-    input: &str,
-) -> Result<Value> {
+pub fn publish(dir: &Path, partial: &Path, mut summary: Value) -> Result<Value> {
     let media = File::open(partial)?;
     media.sync_all()?;
     let bytes = media.metadata()?.len();
-    ensure!(crate::policy::nonempty(ms, bytes), "Empty recording");
-    let summary = json!({"id":dir,"durationMs":ms,"droppedVideo":dropped,"input":input,"bytes":bytes,"microphone":mode=="mic"});
+    ensure!(
+        crate::policy::nonempty(summary["durationMs"].as_u64().unwrap_or(0), bytes),
+        "Empty recording"
+    );
+    summary["bytes"] = bytes.into();
+    summary["id"] = json!(dir);
     let temp = dir.join(".manifest");
     let mut file = File::create_new(&temp)?;
     writeln!(file, "{summary}")?;
@@ -66,6 +63,10 @@ pub fn publish(
 }
 
 pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
+    if id == "latest" {
+        let latest = latest(root)?.context("No complete recording. See spka list")?;
+        return open(root, &latest);
+    }
     ensure!(valid_id(id), "Invalid recording ID");
     let dir = root.join(id);
     let summary: Value = serde_json::from_reader(

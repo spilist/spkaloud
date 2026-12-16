@@ -7,13 +7,15 @@ struct Response: Decodable {
     let enabled: Bool?
     let granted: Bool?
     let supported: Bool?
-    let latest: String?
+    let video: String?
+    let eventLog: String?
+    let notes: [String]?
+    let level: Int?
     let id: String?
     let microphone: Bool?
     let scope: String?
     let input: String?
     let elapsedMs: Int?
-    let durationMs: Int?
 }
 
 #if !FIXTURE
@@ -53,7 +55,14 @@ struct Response: Decodable {
     private var owned = false
     private var timer: Timer?
     private var stopKey: EventHotKeyRef?
-    private var latest: String?
+    private var latest: Response?
+    private var copyEntry: NSMenuItem?
+    private var level: Int?
+    #if FIXTURE
+    let pasteboard = NSPasteboard.withUniqueName()
+    #else
+    private let pasteboard = NSPasteboard.general
+    #endif
     private var watch: DispatchSourceFileSystemObject?
     private var problem: CaptureIssue?
     private var revision = 0
@@ -173,9 +182,9 @@ struct Response: Decodable {
     private func refreshLast() {
         let expected = revision
         Task {
-            let entry = try? await run(["latest"])
+            let entry = try? await run(["inspect","latest"])
             guard expected == revision && !owned && !busy && active == nil else { return }
-            latest = entry?.latest
+            latest = entry
             describeLast()
         }
     }
@@ -184,6 +193,9 @@ struct Response: Decodable {
         let process = Process()
         process.executableURL = cli
         process.arguments = args
+        if args.first == "start" && !args.contains("--screen-only") && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            process.environment = ProcessInfo.processInfo.environment.merging(["SPKA_METER":"1"]) { _,new in new }
+        }
         let output = Pipe()
         let errors = Pipe()
         process.standardOutput = output
@@ -205,8 +217,17 @@ struct Response: Decodable {
                     while let end = pending.firstIndex(of:10) {
                         let line = pending[..<end]
                         pending.removeSubrange(...end)
-                        last = try? JSONDecoder().decode(Response.self,from:line)
-                        if args.first == "start", let state = last, state.scope != nil {
+                        guard let state = try? JSONDecoder().decode(Response.self,from:line) else { continue }
+                        if let level = state.level {
+                            DispatchQueue.main.async {
+                                guard self.owned && self.active != nil else { return }
+                                self.level = level
+                                self.tick()
+                            }
+                            continue
+                        }
+                        last = state
+                        if args.first == "start", state.elapsedMs != nil {
                             DispatchQueue.main.async {
                                 self.busy = false
                                 self.update(state)
@@ -228,13 +249,14 @@ struct Response: Decodable {
 
     private func update(_ response: Response?) {
         if response?.id != active?.id {
+            level = nil
             began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         }
         active = response
         timer?.invalidate()
         releaseStopKey()
         if response != nil {
-            let ticker = Timer(timeInterval:NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : Mark.interval,repeats:true) { _ in
+            let ticker = Timer(timeInterval:1,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
             }
             RunLoop.main.add(ticker,forMode:.common)
@@ -268,8 +290,7 @@ struct Response: Decodable {
         let t = max(0,Int(now - began))
         let title = String(format:" %02d:%02d",t/60,t%60)
         if button.title != title { button.title = title }
-        let index = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : Int(now / Mark.interval) % Mark.recording.count
-        button.image = Mark.recording[index]
+        button.image = Mark.recording[level ?? 8]
     }
 
     private func render() {
@@ -277,6 +298,7 @@ struct Response: Decodable {
         micEntry = nil
         actionEntry = nil
         lastEntry = nil
+        copyEntry = nil
         menu.autoenablesItems = false
         func add(_ title:String,_ action:Selector? = nil) -> NSMenuItem {
             let entry = menu.addItem(withTitle:title,action:action,keyEquivalent:"")
@@ -324,6 +346,7 @@ struct Response: Decodable {
         menu.addItem(.separator())
         if active == nil && !busy {
             lastEntry = add(label("최근 녹화 열기","Open Last Recording"),#selector(openLast))
+            copyEntry = add(label("검토 요청 복사","Copy Review Request"),#selector(copyReview))
             describeLast()
         }
         _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
@@ -333,7 +356,18 @@ struct Response: Decodable {
     private func describeLast() {
         lastEntry?.isHidden = latest == nil
         lastEntry?.toolTip = nil
-        guard let latest else { return }
+        copyEntry?.isHidden = latest == nil
+        let messages = [
+            "quietMic":label("마이크 소리가 매우 작음","Very low microphone signal"),
+            "unmeasuredMic":label("음량 확인 필요","Check microphone level"),
+            "inputUnavailable":label("조작 기록을 시작하지 못함","Interactions unavailable"),
+            "noPointerEvents":label("포인터 기록 없음","No pointer events"),
+            "checkEventLog":label("조작 기록 파일 확인 필요","Check the event log"),
+            "droppedVideo":label("일부 프레임 누락","Some frames dropped")
+        ]
+        let notes = latest?.notes?.compactMap { messages[$0] } ?? []
+        lastEntry?.subtitle = notes.isEmpty ? nil : notes.joined(separator:" · ")
+        guard let latest = latest?.id else { return }
         let id = DateFormatter()
         id.locale = Locale(identifier:"en_US_POSIX")
         id.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
@@ -346,9 +380,21 @@ struct Response: Decodable {
         }
     }
 
+    @objc private func copyReview() {
+        guard let latest, let video = latest.video, let id = latest.id else { return }
+        let request = label(
+            "이 Mac에서 아래 녹화만 검토해 줘. 외부로 전송하지 마. 불편을 말한 지점의 전후 화면과 조작을 시각과 함께 정리하고 관찰과 추측을 구분해 줘. 음성을 못 들었다면 알려 줘.",
+            "Review only this local recording without uploading it. Locate spoken feedback and compare the screen and interactions before and after. Give timestamps, separate observations from guesses and say if audio was unavailable.")
+        let lines = [request,video,latest.eventLog,"spka inspect "+id]
+        pasteboard.clearContents()
+        if !pasteboard.setString(lines.compactMap { $0 }.joined(separator:"\n"),forType:.string) {
+            alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
+        }
+    }
+
     @objc private func openLast() {
-        guard let latest else { return }
-        let movie = home.appendingPathComponent(latest).appendingPathComponent("recording.mp4")
+        guard let path = latest?.video else { return }
+        let movie = URL(fileURLWithPath:path)
         guard FileManager.default.fileExists(atPath:movie.path), NSWorkspace.shared.open(movie) else {
             refresh()
             alert(label("녹화 파일을 열 수 없습니다. 녹화 폴더를 확인하세요.","Couldn’t open this recording. Check the recordings folder."))
@@ -377,13 +423,13 @@ struct Response: Decodable {
     private func begin(_ selection:[String], _ mic:Bool) {
         let args = ["start"] + selection + (mic ? [] : ["--screen-only"])
         problem = nil
+        latest = nil
         owned = true
         busy = true
         render()
         Task {
             do {
-                let result = try await run(args)
-                if result?.durationMs != nil { latest = result?.id }
+                _ = try await run(args)
             } catch {
                 problem = (error as? CaptureIssue) ?? (active == nil ? .failed : .interrupted)
             }
@@ -402,7 +448,7 @@ struct Response: Decodable {
         render()
         Task {
             do {
-                latest = try await run(["stop",id])?.id
+                _ = try await run(["stop",id])
                 if !owned && active?.id == id {
                     busy = false
                     update(nil)

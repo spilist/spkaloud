@@ -61,6 +61,23 @@ import AppKit
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
             await click(label("녹화 중지","Stop Recording"))
             _ = await find(label("최근 녹화 열기","Open Last Recording"))
+            await click(label("검토 요청 복사","Copy Review Request"))
+            let request = delegate.pasteboard.string(forType:.string)!
+            let lines = request.components(separatedBy:"\n")
+            precondition(lines.count == 4)
+            let folder = URL(fileURLWithPath:lines[1]).deletingLastPathComponent()
+            let id = folder.lastPathComponent
+            precondition(lines[3] == "spka inspect "+id)
+            let manifest = try! Data(contentsOf:folder.appendingPathComponent("manifest.json"))
+            let summary = try! JSONSerialization.jsonObject(with:manifest) as! [String:Any]
+            precondition(summary["id"] as? String == id)
+            for (index,file,key) in [(1,"recording.mp4","bytes"),(2,"events.jsonl","eventBytes")] {
+                let path = folder.appendingPathComponent(file)
+                precondition(lines[index] == path.path)
+                let size = try! path.resourceValues(forKeys:[.fileSizeKey]).fileSize
+                precondition(size != nil && size == summary[key] as? Int)
+            }
+            delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
             external.arguments = ["start","--app","Jangpyo","--screen-only"]

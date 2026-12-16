@@ -17,6 +17,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     let mic: AVAssetWriterInput?
     var first: CMTime?
     var last: CMSampleBuffer?
+    var meter = Meter()
     var sound = 0
     var dropped = 0
     var error: Error?
@@ -84,7 +85,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             error = writer.error ?? Failure("Could not write sample")
             return
         }
-        if screen { last = sample } else { sound += 1 }
+        if screen { last = sample } else { sound += 1; meter.add(sample) }
     }
 
     func finish(_ end: CMTime) async throws {
@@ -103,7 +104,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         mic?.markAsFinished()
         await writer.finishWriting()
         try check(writer.status == .completed, writer.error?.localizedDescription ?? "Incomplete recording")
-        print("done",Int((end-first).seconds*1000),dropped)
+        print("done",Int((end-first).seconds*1000),dropped,meter.peak)
     }
 }
 
@@ -195,9 +196,13 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let stop = DispatchSemaphore(value: 0)
         DispatchQueue.global().async { _ = readLine(); stop.signal() }
         let stopped = { stop.wait(timeout: .now()) == .success }
+        let levels = voice && ProcessInfo.processInfo.environment["SPKA_METER"] == "1"
         while !stopped() && !sink.queue.sync(execute: {sink.userStopped}) {
             try await Task.sleep(for: .milliseconds(80))
-            if let error = sink.queue.sync(execute: {sink.error}) { throw error }
+            try sink.queue.sync {
+                if let error = sink.error { throw error }
+                if levels { sink.meter.report(ProcessInfo.processInfo.systemUptime) }
+            }
         }
         activity?.stop()
         activity = nil

@@ -4,7 +4,7 @@ all: app
 
 COMMON := native/Language.swift native/Failure.swift native/Target.swift
 MENU := native/Menu.swift native/Mark.swift $(COMMON)
-CAPTURE := native/Capture.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
+CAPTURE := native/Capture.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
 CONTENTS := $(APP)/Contents
 SIGN_IDENTITY ?= Apple Development

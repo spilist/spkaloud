@@ -2,6 +2,15 @@ set -eu
 export FIXTURE="$PWD/target/input.mov"
 export SPKA_HOME="$(mktemp -d "$PWD/target/sessions.XXXXXX")"
 cli=target/test/spka
+(
+    out="$SPKA_HOME"
+    export SPKA_HOME="$PWD/docs/sample"
+    target/release/spka inspect latest | grep '"host":3' | grep '"notes":\[\]'
+    target/release/spka events latest 1800 2200 | grep closePreview
+    target/release/spka frame latest 1800 "$out/before.png"
+    target/release/spka frame latest 2200 "$out/after.png"
+    if cmp -s "$out/before.png" "$out/after.png"; then exit 1; fi
+)
 ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 5 -c:v libx264 -c:a pcm_s16le "$FIXTURE"
 start() {
     "$cli" start --display main &
@@ -23,7 +32,8 @@ echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
 "$cli" stop
 wait "$owner"
 id=$(ls "$SPKA_HOME" | head -1)
-"$cli" inspect "$id" | grep s2
+"$cli" inspect latest | grep "$id" | grep '"peakDbFS":-18' | grep '"host":1'
+"$cli" events "$id" 0 5000 | grep s2
 test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 1
 file="$SPKA_HOME/$id/recording.mp4"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
@@ -51,13 +61,17 @@ CANCEL_START=1 "$cli" start --pick app | grep cancelled
 DISPLAY_CHANGE=1 "$cli" start --pick region || code=$?
 test "$code" = 22
 test "$before" = "$(ls -A "$SPKA_HOME")"
-SPKA_DEBUG=1 ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
+SPKA_DEBUG=1 SPKA_METER=1 ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
 activity=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(wc -l < "$activity/events.jsonl")" -eq 3
 grep '"received":5' "$activity/diagnostics.jsonl" | grep '"savedPointer":1'
 if grep -E 'secret|undo|typing|"x"|"y"' "$activity/diagnostics.jsonl"; then exit 1; fi
 grep '"action":"undo"' "$activity/events.jsonl"
 if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
+"$cli" inspect latest | grep '"pointer":1' | grep '"commandsOrTyping":2'
+echo '{}' >> "$activity/events.jsonl"
+"$cli" inspect latest | grep checkEventLog
+if "$cli" events latest; then exit 1; fi
 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mp4")" = hevc

@@ -3,7 +3,7 @@ import AppKit
 enum Mark {
     static let size = CGSize(width:20,height:18)
 
-    static func draw(_ c:CGContext, filled:Bool, phase:Double = 0, color:CGColor) {
+    static func draw(_ c:CGContext, filled:Bool, level:Double = 1, color:CGColor) {
         c.saveGState()
         c.setFillColor(color)
         c.setStrokeColor(color)
@@ -26,9 +26,7 @@ enum Mark {
         c.setLineWidth(filled ? 2.05 : 1.7)
         for (i,base) in [0.15,1.55,3.0,1.1].enumerated() {
             let x = 5.35 + Double(i)*3.1
-            let t = phase*2*Double.pi - Double(i)*1.45
-            let h = filled ? base + (1.7 - base) * (1 - cos(phase*2*Double.pi)) * 0.5 + 1.5 * sin(t) * sin(phase*Double.pi) : base
-            let half = max(0.1,min(h,3.25))
+            let half = filled ? 0.1 + base * level : base
             c.move(to:CGPoint(x:x,y:10.25-half))
             c.addLine(to:CGPoint(x:x,y:10.25+half))
             c.strokePath()
@@ -36,10 +34,10 @@ enum Mark {
         c.restoreGState()
     }
 
-    static func symbol(filled:Bool, frame:Int = 0) -> NSImage {
+    static func symbol(filled:Bool, level:Int = 8) -> NSImage {
         let image = NSImage(size:size,flipped:false) { _ in
             guard let c = NSGraphicsContext.current?.cgContext else { return false }
-            draw(c,filled:filled,phase:Double(frame)/Double(frames),color:NSColor.black.cgColor)
+            draw(c,filled:filled,level:Double(level)/8,color:NSColor.black.cgColor)
             return true
         }
         image.isTemplate = true
@@ -48,7 +46,5 @@ enum Mark {
     }
 
     static let idle = symbol(filled:false)
-    static let interval = 0.25
-    private static let frames = Int(2 / interval)
-    static let recording = (0..<frames).map { symbol(filled:true,frame:$0) }
+    static let recording = (0...8).map { symbol(filled:true,level:$0) }
 }

@@ -1,6 +1,7 @@
 mod activity;
 mod archive;
 mod policy;
+mod review;
 mod session;
 mod timeline;
 use anyhow::{Context, Result, bail, ensure};
@@ -89,14 +90,11 @@ fn main() -> Result<()> {
         }
         ["list"] => archive::list(&root),
         ["inspect", id] => {
-            let (dir, summary) = archive::open(&root, id)?;
-            println!("{summary}");
-            std::io::copy(
-                &mut fs::File::open(dir.join("events.jsonl"))?,
-                &mut std::io::stdout(),
-            )?;
+            println!("{}", review::inspect(&root, id)?);
             Ok(())
         }
+        ["events", id, from, to] => review::events(&root, id, from.parse()?, to.parse()?),
+        ["events", id] => review::events(&root, id, 0, u64::MAX),
         ["frame", id, ms, dest] => {
             let (dir, summary) = archive::open(&root, id)?;
             ensure!(
@@ -119,7 +117,8 @@ fn main() -> Result<()> {
                 "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
      Default: choose a window, microphone on. Use --display main for the whole screen.
 spka status | event ID KIND JSON | stop [ID]
-spka actions [on|off] | latest | list | inspect ID | frame ID MS FILE.png"
+spka actions [on|off] | latest | list | inspect ID|latest
+spka events ID|latest [START_MS END_MS] | frame ID|latest MS FILE.png"
             );
             Ok(())
         }

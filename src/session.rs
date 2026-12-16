@@ -107,6 +107,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         Some("pointer") => "pointer",
         _ => "off",
     };
+    let unavailable = parts.next() == Some("unavailable");
     let mut diagnostics = if std::env::var("SPKA_DEBUG").as_deref() == Ok("1") {
         File::create_new(dir.join("diagnostics.jsonl"))
             .map_err(|e| eprintln!("Diagnostics unavailable: {e}"))
@@ -127,6 +128,12 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let mut decode = |line: String| {
         if line.starts_with("done ") {
             done = Some(line);
+        } else if let Some(level) = line
+            .strip_prefix("level ")
+            .and_then(|v| v.parse::<u8>().ok())
+            .filter(|n| *n <= 8)
+        {
+            println!("{}", json!({"level":level}));
         } else if debug && let Some(values) = line.strip_prefix("pointerStats ") {
             stats = values
                 .split_ascii_whitespace()
@@ -139,15 +146,14 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         }
         None
     };
-    let mut saved_pointer = 0u64;
+    let mut counts = crate::review::Counts::default();
     let mut append = |mut event: Value, durable: bool| -> Result<Value> {
         event["ms"] = timeline::elapsed(start, now()?).into();
         writeln!(log, "{event}")?;
         if durable {
             log.sync_data()?;
-        } else if debug && event.get("x").is_some() {
-            saved_pointer += 1;
         }
+        counts.record(&event, durable);
         Ok(event)
     };
     if fs::symlink_metadata(SOCKET).is_ok() {
@@ -249,12 +255,22 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let done = done.context("No completion receipt")?;
     let fields = done.split_whitespace().collect::<Vec<_>>();
     ensure!(
-        fields.len() == 3 && fields[0] == "done",
+        fields.len() == 4 && fields[0] == "done",
         "Invalid completion receipt"
     );
     let ms = fields[1].parse::<u64>()?;
     let dropped = fields[2].parse::<u64>()?;
-    let summary = archive::publish(&dir, &partial, ms, dropped, mode, input)?;
+    let peak = fields[3]
+        .parse::<i32>()
+        .ok()
+        .filter(|v| (-120..=0).contains(v));
+    let summary = archive::publish(
+        &dir,
+        &partial,
+        json!({"durationMs":ms,"droppedVideo":dropped,
+      "microphone":mode=="mic","peakDbFS":peak,"scope":target,"input":input,"inputUnavailable":unavailable,
+      "events":counts.summary(),"eventBytes":log.metadata()?.len()}),
+    )?;
     if let Some(file) = &mut diagnostics {
         let pointer = stats.map(
             |[
@@ -275,7 +291,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         let _ = writeln!(
             file,
             "{}",
-            json!({"stage":"published","durationMs":ms,"droppedVideo":dropped,"pointer":pointer,"savedPointer":saved_pointer})
+            json!({"stage":"published","durationMs":ms,"droppedVideo":dropped,"pointer":pointer,"savedPointer":counts.pointer})
         );
     }
     if let Some(mut peer) = waiting {
