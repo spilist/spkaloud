@@ -2,43 +2,19 @@
 
 [English](README.md) · [설치](#설치) · [CLI](#cli) · [성능](#성능) · [MIT](LICENSE)
 
-**Mac에서 쓰던 그대로 작업하며 불편한 점을 말하세요.** 내 에이전트가 화면과 말소리, 조작 시각을 함께 확인할 수 있습니다. 녹화는 Mac에 저장되며 자동으로 전송되지 않습니다.
+**Mac에서 화면과 목소리를 녹화하고, 내 에이전트에게 문제 전후를 보여 주세요.**
 
-## 첫 녹화
+“18장에서 미리보기를 닫았는데, 왜 첫 장으로 돌아가죠?”
 
-[![창을 고르고 말하면서 녹화한 뒤 다시 보는 과정](docs/media/guide-ko.gif)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-ko.mp4)
+[![1.8초에는 18장, 2.2초에는 1장이 보이는 샘플 영상 열기](docs/media/review.png)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4)
 
-[12초 사용 안내 영상 · MP4](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-ko.mp4) · 메뉴를 간략히 그린 무음 예시입니다. macOS 권한 창은 환경에 따라 다릅니다.
+[5초 샘플 영상 · 69kB](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4) · [에이전트로 검토하기](#cli)
 
-창 하나는 `윈도우…`, 같은 화면에서 여러 창을 오가는 작업은 `앱…`을 고릅니다. `선택 영역…`은 드래그하고 Esc로 취소합니다. 중지는 **⌃⌥S** 또는 메뉴의 **녹화 중지**를 사용하세요.
-
-### 처음 뜨는 권한 창
-
-![화면은 필수, 마이크는 음성용, 조작 기록은 선택입니다. 시작 막대가 보이면 녹화 시작을 누르세요.](docs/media/permissions-ko.png)
-
-macOS와 앱의 안내를 간략히 그렸습니다. 이미 허용한 창은 생략될 수 있습니다. 막히면 **시스템 설정 → 개인정보 보호 및 보안**에서 화면 기록, 마이크 또는 입력 모니터링을 확인하세요. 처음 영역을 준비할 때는 화면 기록 표시가 먼저 켜질 수 있습니다. **빨간 타이머**가 녹화 시작 신호입니다.
-
-기기 소리는 녹음하지 않습니다. 조작 기록은 입력한 글자와 클립보드 내용을 저장하지 않습니다. 영상에는 알림과 다른 문서가 보일 수 있습니다. 공유 전 영상·음성·이벤트를 확인하세요.
-
-## 피드백이 나온 순간 찾기
-
-![11.8초에 18장에서 미리보기를 닫고 12.2초에 편집기가 1장으로 돌아가는 예시](docs/media/review-ko.png)
-
-> “첫 장으로 돌아가네요”라고 말한 곳을 찾아 직전과 직후의 화면을 비교해 줘. 내가 한 말과 화면에서 확인한 사실을 구분하고, 소리를 듣지 못했다면 알려줘.
-
-[OpenAI 동영상 이해](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)를 지원하는 GPT‑6.3 Astra Work 또는 Codex에 공유 가능한 `recording.mp4`를 첨부할 수 있습니다. 음성 전달은 모델과 클라이언트에 따라 다릅니다. HEVC를 읽지 못하면 H.264 사본을 사용하세요.
+녹화와 조작 기록은 Mac에 남습니다. **검토 요청 복사**는 로컬 파일 경로와 요청문만 복사합니다. 화면과 음성이 자동으로 전송되지 않습니다.
 
 ## 설치
 
-**macOS 15 이상**에서 소스를 직접 빌드합니다. 조작 기록은 macOS 15.2부터 지원합니다.
-
-| 필요한 것 | 확인하는 명령 |
-|---|---|
-| macOS 15.2 이상 SDK가 있는 [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) 또는 Xcode | `xcode-select -p`, `xcrun --sdk macosx --show-sdk-version` |
-| [Rust](https://rustup.rs/) 1.89 이상과 Cargo | `rustc --version`, `cargo --version` |
-| Git, Make, 첫 빌드에 쓸 인터넷 연결 | `git --version`, `make --version` |
-
-Apple 개발 도구가 없다면 `xcode-select --install`로 먼저 설치하세요. Rust를 설치한 뒤에는 새 터미널을 엽니다. Lean으로 생성한 코드가 리포에 포함되어 있어 설치할 때 Lean, Java, FFmpeg는 필요 없습니다.
+macOS 15 이상에서 소스를 빌드합니다. [Apple 개발 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2+ SDK), [Rust 1.89 이상](https://rustup.rs/), Git, Make와 첫 빌드용 인터넷 연결이 필요합니다. Apple 개발 도구가 없다면 먼저 `xcode-select --install`을 실행하세요.
 
 ```sh
 git clone https://github.com/spilist/spkaloud.git
@@ -47,9 +23,7 @@ make install
 open "$HOME/Applications/spkaloud.app"
 ```
 
-![터미널에서 설치한 뒤 메뉴 막대의 말풍선을 찾는 방법](docs/media/install-ko.png)
-
-화면 위 **메뉴 막대의 말풍선**을 찾으세요. Dock에는 창이 뜨지 않습니다. 앱은 `~/Applications`에 설치되고 `~/.local/bin/spka`는 앱 안의 CLI를 가리킵니다. 내 Mac에서 임시 서명하므로 sudo나 Apple 개발자 계정이 필요 없습니다.
+메뉴 막대의 말풍선을 찾으세요. 앱은 `~/Applications`에 설치되고 CLI는 `~/.local/bin/spka`로 연결됩니다. 로컬 빌드에 관리자 권한, 개발자 계정, Lean, Java, FFmpeg는 필요 없습니다.
 
 <details>
 <summary>업데이트, 서명, 삭제</summary>
@@ -60,31 +34,55 @@ open "$HOME/Applications/spkaloud.app"
 
 </details>
 
+## 첫 녹화
+
+[![윈도우 선택, 설명, 녹화 중지, 검토 요청 복사](docs/media/guide-ko.png)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-ko.mp4)
+
+[12초 사용 안내 · 무음](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-ko.mp4) · 창 하나는 `윈도우…`, 같은 화면에서 여러 창을 오갈 때는 `앱…`을 고릅니다. `선택 영역…`은 드래그하고 Esc로 취소합니다. **⌃⌥S** 또는 메뉴로 중지합니다.
+
+### 처음 뜨는 권한 창
+
+![화면만 필수입니다. 말하려면 마이크, 클릭 기록에는 입력 모니터링을 허용하세요.](docs/media/permissions-ko.png)
+
+macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 **시스템 설정 → 개인정보 보호 및 보안**에서 확인하세요. 영역 설정 중에도 macOS 기록 표시가 뜰 수 있습니다. **빨간 타이머**가 녹화 시작 신호입니다.
+
+- **목소리** · 마이크를 켜면 메뉴 아이콘이 입력 크기에 반응합니다. 기기 소리는 담지 않습니다. 동작 줄이기가 켜져 있거나 CLI에서 시작한 녹화는 고정 아이콘입니다.
+- **조작 기록** · macOS 15.2 이상에서 선택할 수 있습니다. 클릭과 스크롤, 앱·윈도우에서는 일부 편집 명령과 타이핑 여부도 기록합니다. 입력한 글자나 클립보드 내용은 기록에 남기지 않습니다. 영상에는 다른 문서와 알림이 보일 수 있습니다.
+
+## 피드백 검토
+
+중지 후 **검토 요청 복사**를 눌러 같은 Mac의 에이전트에게 붙여 넣으세요. 마이크가 매우 작거나 조작 기록에 이상이 있으면 **최근 녹화 열기** 아래에 표시됩니다. 조작하지 않은 녹화도 포인터 기록이 비어 있을 수 있습니다.
+
+> 불편을 말한 곳의 직전과 직후를 비교해 줘. 말한 내용, 화면에서 본 사실, 추측을 구분하고 소리를 못 들었다면 알려 줘.
+
+외부에 공유할 때는 영상과 음성을 먼저 확인하세요. [OpenAI 동영상 이해](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)를 지원하는 클라이언트에 MP4를 첨부할 수 있습니다. 음성 전달은 모델과 클라이언트에 따라 다릅니다. HEVC를 읽지 못하면 H.264 사본을 사용하세요.
+
 ## CLI
 
-에이전트는 먼저 기존 녹화부터 확인하세요. 새 녹화는 사용자가 요청할 때만 시작합니다. `ID`에는 응답의 문자열을 그대로 사용합니다.
+**권한 요청 없이 예제부터** · 설치 후 리포 루트에서 실행합니다. 실제 녹화 엔진에 합성 화면과 eSpeak 음성을 넣은 샘플입니다. 1.958초에 미리보기를 닫고 2.121초에 편집기가 1장으로 돌아옵니다. 시간은 앱이 전달한 사건의 수신 기준입니다.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-spka latest
-ID=REPLACE_WITH_RECORDING_ID
-spka inspect "$ID"
-spka frame "$ID" 11800 before.png
-spka frame "$ID" 12200 after.png
+(
+  export SPKA_HOME="$PWD/docs/sample"
+  spka inspect latest
+  spka events latest 1800 2200
+  spka frame latest 1800 before.png
+  spka frame latest 2200 after.png
+)
 ```
 
-`inspect`는 첫 줄에 완료 정보, 이후 줄에 사건을 JSON으로 출력합니다. `ms`는 시작 후 밀리초입니다. 파일은 `~/Movies/spkaloud/<ID>/`의 `recording.mp4`, `events.jsonl`, `manifest.json`입니다.
+**내 녹화 검토** · 사용자가 지정한 회차를 우선하세요. `spka inspect latest`는 가장 최근 완료본의 ID, 영상·이벤트 경로, 음량 최고치, 조작 집계와 점검 사항을 JSON 한 줄로 반환합니다. 이후에는 해당 ID를 고정하세요. `events ID 시작 끝`은 밀리초 단위로 시작을 포함하고 끝을 제외합니다. `frame`은 기존 파일을 덮어쓰지 않습니다. 새 녹화나 외부 전송은 요청이 있을 때만 합니다.
 
 ### 녹화와 외부 앱 연결
 
-별도 프로세스에서 `spka start --pick window`를 계속 실행합니다. 준비 응답의 `id`를 한 번만 보관하세요.
+별도 프로세스에서 `spka start --pick window`를 계속 실행합니다. 준비 응답의 `id`를 셸 변수 `ID`에 한 번만 보관하세요.
 
-```sh
-spka status
-ID=REPLACE_WITH_LIVE_ID
-spka event "$ID" slide '{"id":"intro"}'
-spka stop "$ID"
-```
+| 작업 | 명령 |
+|---|---|
+| 활성 회차 확인 | `spka status` |
+| 장면 기록 | `spka event "$ID" slide '{"id":"intro"}'` |
+| 해당 회차 종료 | `spka stop "$ID"` |
 
 `spka start`의 기본값은 윈도우 선택과 마이크 켜짐입니다. 음성을 빼려면 `--screen-only`를 추가합니다. 대상은 하나만 지정합니다.
 
@@ -105,11 +103,11 @@ spka stop "$ID"
 
 | Apple M1 Max에서 측정한 항목 | 결과 |
 |---|---:|
-| 메뉴 앱, CLI, 도우미, 아이콘 합계 | 1.23MB |
+| 메뉴 앱, CLI, 도우미, 아이콘 합계 | 1.26MB |
 | 대기 중 메뉴의 물리 메모리 부담 | 12.0MiB |
-| 2분 합성 녹화 중 세 프로세스의 최대 표본 메모리 | 33.5MiB |
-| CLI 상태 조회 중앙값 | 2.84~3.10ms |
-| 외부 앱 이벤트 저장 중앙값 | 7.01~7.94ms |
+| 저장 후 파일 크기가 완료 기록과 일치한 짧은 합성 녹화 | 100/100 |
+| CLI 상태 조회 중앙값 | 2.93~3.30ms |
+| 외부 앱 이벤트 저장 중앙값 | 7.01~7.39ms |
 
 [100회 반복, 녹화 중 CPU와 전력 추정, 15분 분량의 가속 실험](docs/Measurements.ko.md)
 
@@ -125,4 +123,4 @@ Rust가 회차·명령·보관을 담당합니다. Swift는 AppKit, ScreenCaptur
 
 증명 범위는 생성 규칙과 모델에 한정됩니다. OS 권한, 실제 장치 입력, 코드 생성기 자체, 전원 차단 시 내구성은 별도 검증이 필요합니다.
 
-[개발과 측정](docs/Measurements.ko.md) · [핵심 원칙](docs/Principles.md) · [설계](docs/Architecture.md) · [검증](docs/Verification.md)
+[개발과 측정](docs/Measurements.ko.md) · [핵심 원칙(영문)](docs/Principles.md) · [설계](docs/Architecture.md) · [검증](docs/Verification.md)

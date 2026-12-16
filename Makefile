@@ -90,3 +90,13 @@ measure: check
 	@find $(APP) -type f -exec stat -f '%z' {} + | awk '{n += $$1} END {print "App bytes", n}'
 	rustc --edition=2024 -O tools/measure.rs -o target/measure
 	target/measure
+
+.PHONY: public-check
+public-check:
+	@set -eu; repo=$$(gh repo view --json nameWithOwner --jq .nameWithOwner); \
+	head=$$(gh api "repos/$$repo/commits/main" --jq .sha); \
+	test "$$head" = "$$(git rev-parse HEAD)" || { echo "Published main differs from HEAD"; exit 1; }; \
+	about=$$(git show HEAD:README.md | sed -n '/^\*\*/{s/^\*\*//;s/\*\*$$//;p;q;}'); \
+	description=$$(gh api "repos/$$repo" --jq .description); \
+	test -n "$$about" && test "$$about" = "$$description" || { echo "GitHub About differs from README"; exit 1; }; \
+	echo "$$repo $$head — $$description"
