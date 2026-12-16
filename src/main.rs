@@ -1,3 +1,4 @@
+mod activity;
 mod archive;
 mod session;
 mod timeline;
@@ -59,6 +60,13 @@ fn main() -> Result<()> {
         session::request(value)
     };
     match args.as_slice() {
+        ["actions"] => {
+            ensure!(
+                native()?.arg("actions").status()?.success(),
+                "Unable to review interaction settings"
+            );
+            Ok(())
+        }
         ["start", options @ ..] => start(root, options),
         ["mark", id, text] => send(json!({"session":id,"kind":"mark","text":text})),
         ["stop", id] => send(json!({"session":id,"stop":true})),
@@ -99,7 +107,7 @@ fn main() -> Result<()> {
                 "spka start [--screen-only] [--pick app|window|display | --app NAME | --window ID | --display ID | --region x,y,w,h|pick]
      Default: main display and microphone
 spka status | mark [ID] TEXT | event ID KIND JSON | stop [ID]
-spka list | inspect ID | frame ID MS FILE.png"
+spka actions | list | inspect ID | frame ID MS FILE.png"
             );
             Ok(())
         }

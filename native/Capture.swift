@@ -120,6 +120,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
             switch args.first {
+            case "actions" where args.count == 1:
+                let allowed = Activity.permission(review:true)
+                print(allowed ? #"{"allowed":true}"# : #"{"allowed":false}"#)
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
             case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
             default: throw Failure("Use spka")
@@ -144,6 +147,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         signal(SIGINT,SIG_IGN)
         if voice {
             try check(await AVCaptureDevice.requestAccess(for: .audio), "Allow microphone access or use --screen-only")
+        }
+        var activity: Activity?
+        if #available(macOS 15.2,*), let scope = target.activityScope(kind == "--pick" ? value : String(kind.dropFirst(2))), Activity.permission() {
+            activity = Activity(scope)
         }
         let options = SCStreamConfiguration()
         let size = target.size
@@ -170,7 +177,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             if ready { break }
             try check(i < 100, "Screen or microphone did not start")
         }
-        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000))
+        let input = activity?.start() ?? "off"
+        defer { activity?.stop() }
+        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input)
         fflush(stdout)
         let stop = DispatchSemaphore(value: 0)
         DispatchQueue.global().async { _ = readLine(); stop.signal() }
@@ -179,6 +188,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             try await Task.sleep(for: .milliseconds(80))
             if let error = sink.queue.sync(execute: {sink.error}) { throw error }
         }
+        activity?.stop()
+        activity = nil
         if !sink.queue.sync(execute: {sink.userStopped}) {
             try await stream.stopCapture()
         }

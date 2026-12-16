@@ -42,7 +42,11 @@ if "$cli" start --pick unknown; then exit 1; fi
 before=$(ls -A "$SPKA_HOME")
 CANCEL=1 "$cli" start --pick app | grep cancelled
 test "$before" = "$(ls -A "$SPKA_HOME")"
-SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
+ACTIONS=1 SYSTEM_STOP=1 "$cli" start --pick window | grep durationMs
+activity=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
+test "$(wc -l < "$activity/events.jsonl")" -eq 3
+grep '"action":"undo"' "$activity/events.jsonl"
+if grep -E 'secret|other' "$activity/events.jsonl"; then exit 1; fi
 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mov")" = hevc

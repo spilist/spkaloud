@@ -22,19 +22,19 @@ import AppKit
                 fflush(stdout)
                 menu.performActionForItem(at:index)
             }
-            await click("앱 전체")
-            _ = await find("앱 · 마이크 켜짐")
-            await click("순간 표시")
-            _ = await find("마지막 표시")
-            await click("녹화 중지")
-            _ = await find("저장 완료")
+            await click(label("앱…","Application…"))
+            _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
+            await click(label("북마크 추가","Add Bookmark"))
+            _ = await find(label("최근 북마크","Last Bookmark"))
+            await click(label("녹화 중지","Stop Recording"))
+            _ = await find(label("최근 녹화 열기","Open Last Recording"))
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
             external.arguments = ["start","--app","Jangpyo","--screen-only"]
             do { try external.run() } catch { exit(4) }
-            _ = await find("앱 · 마이크 꺼짐")
-            await click("녹화 중지")
-            _ = await find("앱 전체")
+            _ = await find(label("앱 · 마이크 꺼짐","Application · Mic Off"))
+            await click(label("녹화 중지","Stop Recording"))
+            _ = await find(label("앱…","Application…"))
             external.waitUntilExit()
             guard external.terminationStatus == 0 else { exit(5) }
             print("Menu completed")

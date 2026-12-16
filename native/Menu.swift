@@ -5,6 +5,7 @@ struct Response: Decodable {
     let id: String?
     let microphone: Bool?
     let scope: String?
+    let input: String?
     let elapsedMs: Int?
     let durationMs: Int?
     let ms: Int?
@@ -25,7 +26,8 @@ struct Response: Decodable {
     private var busy = false
     private var owned = false
     private var timer: Timer?
-    private var hotkey: EventHotKeyRef?
+    private var keys = [UInt32:EventHotKeyRef]()
+    private var latest: String?
     private var watch: DispatchSourceFileSystemObject?
     private var notice: String?
     private var revision = 0
@@ -40,8 +42,14 @@ struct Response: Decodable {
     func applicationDidFinishLaunching(_ note: Notification) {
         item.menu = menu
         var key = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { (NSApp.delegate as? Menu)?.mark() }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hot = EventHotKeyID()
+            guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&hot) == noErr, hot.signature == 0x53504B41 else { return OSStatus(eventNotHandledErr) }
+            let code = hot.id
+            DispatchQueue.main.async {
+                guard let app = NSApp.delegate as? Menu, app.keys[code] != nil else { return }
+                if code == 1 { app.mark() } else if code == 2 { app.stop() }
+            }
             return noErr
         },1,&key,nil,nil)
         do {
@@ -118,15 +126,29 @@ struct Response: Decodable {
         active = response
         began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
         timer?.invalidate()
-        if let hotkey { UnregisterEventHotKey(hotkey); self.hotkey = nil }
+        releaseKeys()
         if response != nil {
             timer = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
             }
-            RegisterEventHotKey(UInt32(kVK_ANSI_M),UInt32(controlKey | optionKey),
-                EventHotKeyID(signature:0x53504B41,id:1),GetApplicationEventTarget(),0,&hotkey)
+            #if !FIXTURE
+            if !NSWorkspace.shared.isVoiceOverEnabled {
+                for (id,key) in [(UInt32(1),kVK_ANSI_M),(UInt32(2),kVK_ANSI_S)] {
+                    var hotkey: EventHotKeyRef?
+                    if RegisterEventHotKey(UInt32(key),UInt32(controlKey | optionKey),
+                        EventHotKeyID(signature:0x53504B41,id:id),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&hotkey) == noErr {
+                        keys[id] = hotkey
+                    }
+                }
+            }
+            #endif
         }
         render()
+    }
+
+    private func releaseKeys() {
+        for key in keys.values { UnregisterEventHotKey(key) }
+        keys.removeAll()
     }
 
     private func tick() {
@@ -147,23 +169,40 @@ struct Response: Decodable {
         item.button?.imagePosition = .imageLeading
         tick()
         if busy {
-            _ = add(active == nil ? "녹화 준비 중…" : "저장 중…")
+            _ = add(active == nil ? label("녹화 준비 중…","Preparing…") : label("저장 중…","Saving…"))
         } else if let active {
-            let name = ["app":"앱","window":"창","display":"화면","region":"영역"][active.scope ?? ""] ?? "녹화"
-            _ = add(name + (active.microphone == true ? " · 마이크 켜짐" : " · 마이크 꺼짐"))
-            _ = add(hotkey == nil ? "순간 표시" : "순간 표시    ⌃⌥M",#selector(mark))
-            _ = add("녹화 중지",#selector(stop))
-        } else {
-            add("마이크",#selector(toggle)).state = mic ? .on : .off
+            let names = ["app":label("앱","Application"),"window":label("윈도우","Window"),"display":label("전체 화면","Display"),"region":label("선택 영역","Selection")]
+            let name = names[active.scope ?? ""] ?? "spkaloud"
+            let mic = active.microphone == true ? label("마이크 켜짐","Mic On") : label("마이크 꺼짐","Mic Off")
+            menu.addItem(.sectionHeader(title:name+" · "+mic))
+            let input = ["commands":label("포인터와 편집 동작 기록 중","Recording Pointer & Actions"),"pointer":label("포인터만 기록 중","Pointer Only")]
+            _ = add(input[active.input ?? ""] ?? label("조작 기록 꺼짐","Actions Off"))
             menu.addItem(.separator())
-            for (label,scope) in [("앱 전체…","app"),("창 하나…","window"),("화면 전체…","display"),("영역 지정 · 주 화면…","region")] {
-                add(label,#selector(start(_:))).representedObject = scope
+            let mark = add(label("북마크 추가","Add Bookmark"),#selector(mark))
+            let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
+            for (id,entry,key) in [(UInt32(1),mark,"m"),(UInt32(2),stop,"s")] where keys[id] != nil {
+                entry.keyEquivalent = key
+                entry.keyEquivalentModifierMask = [.control,.option]
             }
+            if let notice { _ = add(notice) }
+        } else {
+            menu.addItem(.sectionHeader(title:label("녹화 대상","Record")))
+            for (name,scope) in [(label("앱…","Application…"),"app"),(label("윈도우…","Window…"),"window"),(label("전체 화면…","Entire Screen…"),"display"),(label("선택 영역…","Selected Portion…"),"region")] {
+                add(name,#selector(start(_:))).representedObject = scope
+            }
+            menu.addItem(.separator())
+            add(label("마이크","Microphone"),#selector(toggle)).state = mic ? .on : .off
+            _ = add(label("조작 기록 설정…","Interaction Settings…"),#selector(review))
         }
-        if let notice { _ = add(notice) }
         menu.addItem(.separator())
-        _ = add("녹화 폴더 열기",#selector(folder))
-        if !owned && !busy { _ = add("spkaloud 종료",#selector(quit)) }
+        if latest != nil && active == nil { _ = add(label("최근 녹화 열기","Open Last Recording"),#selector(openLast)) }
+        _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
+        if !owned && !busy { _ = add(label("spkaloud 종료","Quit spkaloud"),#selector(quit)) }
+    }
+
+    @objc private func openLast() {
+        guard let latest else { return }
+        NSWorkspace.shared.open(home.appendingPathComponent(latest).appendingPathComponent("recording.mov"))
     }
 
     @objc private func start(_ sender:NSMenuItem) {
@@ -177,7 +216,7 @@ struct Response: Decodable {
         Task {
             do {
                 let result = try await run(args)
-                if result?.durationMs != nil { notice = "저장 완료" }
+                if result?.durationMs != nil { latest = result?.id }
             } catch { alert(error.localizedDescription) }
             busy = false
             owned = false
@@ -191,7 +230,7 @@ struct Response: Decodable {
         Task {
             do {
                 if let ms = try await run(["mark",id,""])?.ms, active?.id == id {
-                    notice = String(format:"마지막 표시 %02d:%02d",ms/60000,ms/1000%60)
+                    notice = String(format:label("최근 북마크 %02d:%02d","Last Bookmark %02d:%02d"),ms/60000,ms/1000%60)
                     render()
                     item.button?.title = " ✓"
                 }
@@ -201,16 +240,24 @@ struct Response: Decodable {
 
     @objc private func stop() {
         guard let id = active?.id, !busy else { return }
+        releaseKeys()
         busy = true
         render()
         Task {
-            do { _ = try await run(["stop",id]) }
+            do { latest = try await run(["stop",id])?.id }
             catch { if active?.id == id { alert(error.localizedDescription) } }
             if active?.id == id {
                 busy = false
                 if !owned { refresh() }
                 render()
             }
+        }
+    }
+
+    @objc private func review() {
+        Task {
+            do { _ = try await run(["actions"]) }
+            catch { alert(error.localizedDescription) }
         }
     }
 

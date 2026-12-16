@@ -4,7 +4,7 @@ Judge the result by what a person can replay. Prefer removing work to dividing i
 
 Keep one owner for every transition. A visible foreground process owns the recording. Closing a session must never promote incomplete media. A marker is acknowledged only after its event reaches disk.
 
-Keep clips and notes local. Give agents only the interval or frame the user asks for. Do not collect keys, clipboard contents or application names.
+Keep clips and notes local. Give agents only the interval or frame the user asks for. Persist only approved action categories within the selected scope. Never store raw keys, typed characters, clipboard contents or application names in automatic events. Omit uncertain interactions. Keep recording available without interaction permission.
 
 Prove pure rules in Lean, check ordering in TLA+, then exercise assumptions at file and device boundaries. Reject a deliberately broken rule before trusting a check. Remove redundant checks.
 

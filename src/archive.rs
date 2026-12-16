@@ -6,12 +6,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn publish(dir: &Path, partial: &Path, ms: u64, dropped: u64, mode: &str) -> Result<Value> {
+pub fn publish(
+    dir: &Path,
+    partial: &Path,
+    ms: u64,
+    dropped: u64,
+    mode: &str,
+    input: &str,
+) -> Result<Value> {
     let media = File::open(partial)?;
     media.sync_all()?;
     let bytes = media.metadata()?.len();
     ensure!(ms > 0 && bytes > 0, "Empty recording");
-    let summary = json!({"id":dir,"durationMs":ms,"droppedVideo":dropped,"bytes":bytes,"microphone":mode=="mic"});
+    let summary = json!({"id":dir,"durationMs":ms,"droppedVideo":dropped,"input":input,"bytes":bytes,"microphone":mode=="mic"});
     let temp = dir.join(".manifest");
     let mut file = File::create_new(&temp)?;
     writeln!(file, "{summary}")?;

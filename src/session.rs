@@ -1,4 +1,4 @@
-use crate::{archive, timeline};
+use crate::{activity, archive, timeline};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -88,10 +88,35 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         anyhow::bail!("Capture did not start")
     };
     let ready = ready?;
-    let start = ready
-        .strip_prefix("ready ")
-        .context("Invalid capture clock")?
-        .parse()?;
+    let mut parts = ready.split_whitespace();
+    ensure!(parts.next() == Some("ready"), "Capture unavailable");
+    let start = parts.next().context("Invalid capture clock")?.parse()?;
+    let input = match parts.next() {
+        Some("commands") => "commands",
+        Some("pointer") => "pointer",
+        _ => "off",
+    };
+    let (tx, rx) = std::sync::mpsc::sync_channel(256);
+    let reader = std::thread::spawn(move || -> Result<String> {
+        for line in output {
+            let line = line?;
+            if line.starts_with("done ") {
+                return Ok(line);
+            }
+            if let Some(event) = activity::decode(&line, input) {
+                tx.send(event).context("Recording closed")?;
+            }
+        }
+        anyhow::bail!("No completion receipt")
+    });
+    let mut append = |mut event: Value, durable: bool| -> Result<Value> {
+        event["ms"] = timeline::elapsed(start, now()?).into();
+        writeln!(log, "{event}")?;
+        if durable {
+            log.sync_data()?;
+        }
+        Ok(event)
+    };
     if fs::symlink_metadata(SOCKET).is_ok() {
         use std::os::unix::fs::FileTypeExt;
         ensure!(
@@ -106,11 +131,14 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         "Recording ({mode}) — {} — Ctrl+C to finish",
         dir.canonicalize()?.display()
     );
-    let state = json!({"id":dir,"microphone":mode=="mic","scope":if scope[0]=="--pick"{scope[1]}else{&scope[0][2..]}});
+    let state = json!({"id":dir,"input":input,"microphone":mode=="mic","scope":if scope[0]=="--pick"{scope[1]}else{&scope[0][2..]}});
     println!("{state}");
     std::io::stdout().flush()?;
     let mut waiting = None;
     while !STOP.load(Ordering::Relaxed) {
+        for event in rx.try_iter() {
+            append(event, false)?;
+        }
         if child.try_wait()?.is_some() {
             break;
         }
@@ -128,7 +156,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         if (&peer).take(LIMIT + 1).read_to_end(&mut data).is_err() || data.len() > LIMIT as usize {
             continue;
         }
-        let Ok(mut event) = serde_json::from_slice::<Value>(&data) else {
+        let Ok(event) = serde_json::from_slice::<Value>(&data) else {
             continue;
         };
         if event == "status" {
@@ -150,18 +178,24 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         if !event["kind"].is_string() {
             continue;
         }
-        event["ms"] = timeline::elapsed(start, now()?).into();
-        writeln!(log, "{event}")?;
-        log.sync_data()?;
+        for event in rx.try_iter() {
+            append(event, false)?;
+        }
+        let event = append(event, true)?;
         let _ = write!(peer, "{event}");
     }
     drop(server);
     drop(child.stdin.take());
-    let done = output.next();
+    for event in rx {
+        append(event, false)?;
+    }
+    log.sync_data()?;
     let status = child.wait()?;
     let _ = fs::remove_file(SOCKET);
     ensure!(status.success(), "Capture failed. Partial files retained");
-    let done = done.context("No completion receipt")??;
+    let done = reader
+        .join()
+        .map_err(|_| anyhow::anyhow!("Capture stream interrupted"))??;
     let fields = done.split_whitespace().collect::<Vec<_>>();
     ensure!(
         fields.len() == 3 && fields[0] == "done",
@@ -169,7 +203,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     );
     let ms = fields[1].parse::<u64>()?;
     let dropped = fields[2].parse::<u64>()?;
-    let summary = archive::publish(&dir, &partial, ms, dropped, mode)?;
+    let summary = archive::publish(&dir, &partial, ms, dropped, mode, input)?;
     if let Some(mut peer) = waiting {
         let _ = write!(peer, "{summary}");
     }
