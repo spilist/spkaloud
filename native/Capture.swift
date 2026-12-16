@@ -109,8 +109,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         do {
             let args = Array(CommandLine.arguments.dropFirst())
             switch args.first {
-            case "capture": try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic")
-            case "frame": try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
+            case "capture" where args.count == 3 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic")
+            case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
             default: throw Failure("Use spka")
             }
         } catch {
@@ -121,6 +121,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
 
     static func frame(_ url: URL, _ ms: Int64, _ output: URL) async throws {
         let source = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        source.requestedTimeToleranceBefore = .zero
         source.requestedTimeToleranceAfter = .zero
         let (image, _) = try await source.image(at: CMTime(value: ms,timescale: 1000))
         let bitmap = NSBitmapImageRep(cgImage: image)

@@ -190,6 +190,9 @@ fn main() -> Result<()> {
             request(json!("stop"))
         }
         ["list"] => {
+            if !root.try_exists()? {
+                return Ok(());
+            }
             let mut dirs = fs::read_dir(root)?.collect::<std::io::Result<Vec<_>>>()?;
             dirs.sort_by_key(|e| e.file_name());
             for d in dirs {
