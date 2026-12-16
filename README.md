@@ -4,7 +4,7 @@
 
 **Talk through a bug on your Mac. Press ⌃⌥M when it happens.** Later, pull out the exact frame and your note without scrubbing through a long recording.
 
-A **1.25 MB** menu bar app and Rust CLI, measured together on Apple silicon. Video, microphone audio and timestamped events stay on your Mac. No account, server or subscription.
+A **1.27 MB** menu bar app and Rust CLI, measured together on Apple silicon. Video, microphone audio and timestamped events stay on your Mac. No account, server or subscription.
 
 [![Illustrated workflow showing window selection, narration, a bookmark and replay](docs/media/guide-en.gif)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4)
 
@@ -46,13 +46,21 @@ To remove it, quit the app, remove the shortcut and move the app to the Trash. Y
 
 1. Open the menu. Leave **Microphone** on to narrate. Choose **Window…** for one window, or **Application…** to follow windows of the same app on the selected display. **Selected Portion…** lets you drag immediately on one display. Esc cancels.
 2. Allow the access you want. If a start bar appears, finish the macOS prompts and click **Start Recording**. Speak when the red timer appears.
-3. Press **⌃⌥M** to drop a bookmark, then **⌃⌥S** to stop. Use the menu if a shortcut is unavailable. Choose **Open Last Recording** to replay the movie. The CLI below reads the bookmarks.
+3. Press `⌃⌥M` to drop a bookmark, then `⌃⌥S` to stop. Use the menu if a shortcut is unavailable. Choose **Open Last Recording** to replay the movie. The CLI below reads the bookmarks.
 
 During first-time area setup, the app briefly opens a microphone-free stream of the selected area and discards its samples. You may see the macOS capture indicator before recording starts. The bar also appears after new microphone approval in the interactive flow. Returning users normally go straight to recording. System audio is excluded.
 
 **Privacy.** Other windows and notifications can appear in a display or area recording. An application recording can include other documents. Optional **Interactions** uses Input Monitoring. It stores pointer actions and, for apps and windows, selected commands and typing activity. The automatic event log excludes typed characters, raw key codes and clipboard contents. **The movie can still show secrets.** Check the movie, notes and any host-supplied events before sharing.
 
+## Find the moment you meant
+
+Press ⌃⌥M to say “right here” without interrupting your explanation. A bookmark adds a `mark` with elapsed milliseconds to `events.jsonl`. Recording continues. Ask your agent to review five seconds either side of the mark and distinguish what you said from what happened on screen.
+
+With [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding) in supported GPT‑6.3 Astra Work or Codex clients, attach an MP4 or WebM you have permission to share. spkaloud records MOV. If the client needs MP4, export a copy and check speech sync before sharing. Audio delivery depends on the model and client. A timestamp in an answer alone does not establish that the model heard the speech.
+
 ## CLI
+
+The menu works on its own. These commands let your agent or script control recording and find the moment you meant.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -76,7 +84,7 @@ Use a bookmark’s `ms` value from the inspection output instead of the example 
 spka frame "$ID" 1200 moment.png
 ```
 
-Each session has a local folder under `~/Movies/spkaloud/` with `recording.mov`, `events.jsonl` and, after completion, `manifest.json`. Set `SPKA_HOME` consistently for all processes to change the root.
+Folder names reflect local capture start time, e.g. `2026-12-17-09-30-05-123`. Each session has a local folder under `~/Movies/spkaloud/` with `recording.mov`, `events.jsonl` and, after completion, `manifest.json`. Set `SPKA_HOME` consistently for all processes to change the root.
 
 <details>
 <summary>Capture targets, host apps and agents</summary>
@@ -98,17 +106,19 @@ A host can attach an opaque event with `spka event "$ID" slide '{"id":"intro"}'`
 
 ## Measurements
 
+**97 seconds in 5.72 MB** in one 1440 × 930 full-display recording of reading and scrolling with spoken feedback. That works out to **3.53 MB/min** for this workload. Motion changes the result.
+
 Apple M1 Max, macOS 27.0.1, local arm64 build. [Method and limits](docs/Measurements.md)
 
 | What was measured | Result |
 |---|---:|
-| Installed app, CLI, capture helper and icon | **1,251,149 bytes** |
+| Installed app, CLI, capture helper and icon | **1.27 MB** |
 | Idle menu process, median resident memory | **45.1 MiB** |
-| Status lookup including CLI launch | **2.7–3.2 ms** median |
-| Bookmark write including CLI launch and data sync | **7.0–8.0 ms** median |
-| 5 s synthetic HEVC + AAC sample at 640 × 360 | **164–165 kB**, 0 dropped frames in 3 runs |
+| Status lookup including CLI launch | **3.29 ms** median |
+| Bookmark write including CLI launch and data sync | **7.96 ms** median |
+| 5 s synthetic HEVC + AAC sample at 640 × 360 | **164 kB**, 0 dropped frames |
 
-The CLI ranges cover three runs of 50 calls each. Screen complexity, machine load and resolution affect results. The sample is not a storage forecast.
+Each command ran 50 times. Idle memory comes from the earlier reference build. Screen complexity, machine load and resolution affect results. The sample is not a storage forecast.
 
 ## What the implementation guarantees
 
@@ -116,6 +126,7 @@ Rust owns sessions, commands and archives. Swift uses AppKit, ScreenCaptureKit a
 
 - **Selection** starts with the chosen action. Area selection requests a drag before screen lookup. The crop must fit the display.
 - **Readiness** requires video and, when requested, microphone samples. The interactive setup gate requires confirmation before constructing the recorder.
+- **Pointer bounds** for screens and areas are independent of window metadata. App and window recordings omit points if ownership cannot be verified.
 - **Scope** limits automatic command events to app and window sessions.
 - **Completion** requires a positive duration and a nonempty file whose byte count matches its manifest. The model checks that acknowledgements follow saves and publication follows media completion.
 
