@@ -13,6 +13,9 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [session.rs](../src/session.rs) | One writer per directory, session IDs, clock, events, local socket and completion |
 | [archive.rs](../src/archive.rs) | Exclusive naming, publication, validity and lookup |
 | [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |
+| [evidence.rs](../src/evidence.rs) | Candidate ranking, action alignment, media references and incident folders |
+| [Visual.swift](../native/Visual.swift) | One change detector for capture buffers and local movies |
+| [RangePicker.swift](../native/RangePicker.swift) | Player, timeline and the selected disclosure scope |
 | [Menu.swift](../native/Menu.swift) | Localized UI, shortcut, accessibility preferences and clipboard |
 | [Selection.swift](../native/Selection.swift) and [Start.swift](../native/Start.swift) | System picker, region geometry, permission prompts and confirmation |
 | [Capture.swift](../native/Capture.swift) and [Media.swift](../native/Media.swift) | Apple capture, encoding, frame sampling and media export |
@@ -25,7 +28,7 @@ Region selection starts with a drag on one display. Its bounds are checked again
 
 The CLI locks the recording root, starts the helper and waits for readiness. It derives the folder name from local start time. It then accepts local commands on `.control`. Elapsed time uses an uptime clock relative to the first video sample. Event timestamps include processing delay. The writer syncs host events before acknowledgement and automatic interactions at finish. It syncs the movie, renames it, then publishes the manifest last. An interruption can leave partial files. Never infer completion from a filename alone.
 
-The menu observes a specific live ID. A new attempt clears the previous binding. A completed recording can be opened after a restart, but a review request or export requires an observed ID matching a validated completion. The menu rechecks the pinned ID before copying. The last valid archive entry is never a substitute for a failed attempt.
+A new attempt clears the live binding. The immediate review shortcut requires an observed ID and validated completion. A separate explicit selection can pin an older session or a local movie after a restart. A refresh cannot substitute a different selection. Copying requires a matching export receipt and destination. The request contains only the resulting path.
 
 ## Optional host contract
 
@@ -37,6 +40,10 @@ Automatic activity has a separate boundary. [Activity.swift](../native/Activity.
 
 The manifest stores one-second microphone peaks and summaries of missing samples and sustained high peaks. The menu meter updates at most four times per second. No speech recognition runs. The overview samples at most 48 frames across twelve windows and pairs visual differences with interaction counts and microphone levels. It can miss short changes.
 
-A single time parser accepts integer milliseconds or minutes and seconds. Events within the half-open range are rebased for export. The helper decodes the selected audio to PCM for both WAV and video export. Video is re-encoded. The CLI prepares a private sibling directory and renames the result exclusively after success. Inspect both movie and log before sharing. Trimming cannot redact what is visible or audible inside the chosen range.
+The visual index samples a 128 × 72 luminance grid from accepted frames, at most once per 80 ms. It retains a timestamp and score for significant tile or whole-screen changes, never an extra screenshot. Movies without an index use the same grid on decoded frames. A seek into an interval can decode up to 250 ms of context to estimate the first change. Only in-range samples are returned.
+
+`moments` groups signals over 650 ms, or 160 ms inside a requested interval. A burst ranks by the sum of each signal's peak score. Its representative time is the earliest sample of the strongest signal within 80% to 100% of that peak. Report up to 24 candidates in time order. The scores are heuristic, not probabilities. `around` asks for a preceding frame, the focus, a nearby transition and a later check. `compare` aligns one unambiguous host kind or two user-supplied times. No component infers speech or judges a fix.
+
+A single time parser accepts integer milliseconds or minutes and seconds. Events within the half-open range are rebased for export. The helper decodes the selected audio to PCM for both WAV and video export. Video uses one render path with or without an opaque mask. It renders a regular cadence based on the nominal source rate, bounded to 10–120 fps. This holds a static final picture through the cut. A re-encoded clip can still resample fine timing. Use the source for exact frame evidence. The CLI prepares a private sibling directory and renames the result exclusively after success. Inspect both movie and log before sharing. An optional top-left normalized rectangle is composited in display orientation on every exported frame. A masked export excludes logs. A silent export excludes sound. A recovery takes the same directory lock as a recording and exports a readable prefix to a new file without promoting the source. See [isolation](Isolation.md) for process boundaries and [design references](Research.md) for alternatives.
 
 See [verification](Verification.md) for the executable rules and their limits.

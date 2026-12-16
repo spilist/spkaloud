@@ -10,7 +10,7 @@
 
 [5-second sample · 69 kB](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4) · [Review it with your agent](#cli)
 
-Recordings and interactions stay on your Mac. **Copy Review Request** copies instructions and local paths. The app never uploads your recording.
+Recordings and interactions stay on your Mac. **Save & Copy Request…** copies instructions and the saved excerpt’s path. The app does not upload your recording. Check where your agent processes files.
 
 ## Install
 
@@ -55,14 +55,18 @@ The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CL
 
 These illustrations simplify the macOS and app prompts. Check **System Settings → Privacy & Security** if blocked. The macOS capture indicator may appear during area setup. Wait for the **red timer** to speak.
 
-- **Voice** · The menu icon responds to microphone level. System audio is excluded. With Reduce Motion or a CLI-initiated recording, the icon stays still.
+- **Voice** · The menu icon responds to microphone level. During a menu recording, look for a warning after 30 seconds of very low input or when less than 256 MiB is free. System audio is excluded. With Reduce Motion or a CLI-initiated recording, the icon stays still.
 - **Interactions** · Optional on macOS 15.2+. Logs pointer actions and, for apps and windows, selected commands and typing activity. Typed characters and clipboard contents stay out of the log. The movie may still show private documents or notifications.
 
 ## Review the feedback
 
-After stopping, choose **Copy Review Request** and paste into an agent on this Mac. Check **Open Last Recording** for notes about a quiet microphone or missing events. An empty pointer log can also mean you did not move the pointer.
+After stopping, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie…** for a local MOV or MP4 from another recorder.
 
-Use **Export Range…** to see a contact sheet and choose an interval. Save video and events together or just the microphone as WAV. After a failed attempt or restart, you can still open a previous recording. Copy and export appear only for a matching session the menu observed live. Use the CLI with a specific ID for older recordings.
+![Audio peaks, actions and a range from 0.9 to 3.6 seconds in the review window](docs/media/controls-en.png)
+
+1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
+2. Choose a movie with sound, silent video or just audio. Drag over the picture to burn a fixed black rectangle into the exported copy. Check moving content and sound separately.
+3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice and may contain data supplied by other apps.
 
 > Find where I described a problem. Compare the screen before and after. Separate what I said from what you saw and what you inferred. Tell me if you couldn't hear the audio.
 
@@ -76,6 +80,8 @@ Check the picture and sound before sharing externally. You can attach MP4 in cli
 (
   export SPKA_HOME="$PWD/docs/sample"
   spka inspect latest
+  spka moments latest
+  spka around latest 1958
   spka overview latest overview.png
   spka events latest 1800 2200
   spka frame latest 1800 before.png
@@ -89,11 +95,23 @@ Check the picture and sound before sharing externally. You can attach MP4 in cli
 
 | Review one session | Command |
 |---|---|
+| Find bursts of changes or interaction | `spka moments "$ID" 0:01 0:04` |
+| Extract frames, audio and an action summary | `spka around "$ID" 1958 --out evidence` |
+| Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 1958 2430` |
+| Hide the upper left, omit sound and events | `spka silent "$ID" 1000 3000 cut.mp4 --mask 0,0,0.3,0.2` |
 | Compare sampled changes, actions and mic levels in up to 12 windows | `spka overview "$ID" sheet.png` |
 | Listen to the microphone alone | `spka audio "$ID" 0:01 0:04 voice.wav` |
 | Save video and events relative to the start of the excerpt | `spka clip "$ID" 0:01 0:04 excerpt` |
 
 Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
+
+Media commands accept local MOV/MP4 paths in place of IDs. `around` uses up to 1.5 seconds on either side. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared host event kind uniquely identifies the same action. Inspect the resulting frames to verify a fix.
+
+To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud) into a skill directory your agent reads. The app does not install it.
+
+[Optional agent skill](skills/spkaloud/SKILL.md) · [Review example](docs/Reviewing.md) · [Sandbox experiment](docs/Isolation.md)
+
+For an interrupted session, check `spka recent` and try `spka recover "$ID" recovered.mp4`. Recovery writes a new file and requires a readable fragment.
 
 ### Capture targets, host apps and agents
 
@@ -124,11 +142,13 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 | Measured on an Apple M1 Max | Result |
 |---|---:|
-| Menu app, CLI, helper and icon | 1.36 MB |
-| Idle menu physical footprint | 12.2 MiB |
-| 30-minute synthetic overview, JSON and contact sheet | 1.09–1.48 s |
-| CLI status median | 2.60–3.35 ms |
-| Host event write median | 6.98–7.02 ms |
+| App, CLI, helper and icon | 1.57 MB |
+| Synthetic one-minute video with 200 ms popups | 20 of 20 sampled |
+| Scan time with a blinking distractor | 0.44 s |
+| CLI status median | 10.00–13.05 ms |
+| Host event write median | 11.32–17.23 ms |
+
+The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. CLI ranges include all three runs of 50 calls each on a busy machine.
 
 [100 cycles, recording CPU and estimated power, accelerated 15-minute workload](docs/Measurements.md)
 
@@ -144,4 +164,4 @@ Rust owns sessions, commands and archives. Swift uses AppKit, ScreenCaptureKit a
 
 These claims cover the generated rules and the modeled protocol. OS permissions, physical capture, the code generators themselves and power-loss durability are outside those proofs.
 
-[Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture](docs/Architecture.md) · [Verification](docs/Verification.md)
+[Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture](docs/Architecture.md) · [Verification](docs/Verification.md) · [Design references](docs/Research.md)

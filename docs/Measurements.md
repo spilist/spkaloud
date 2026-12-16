@@ -13,6 +13,20 @@ make model TLA_JAR=/absolute/path/to/tla2tools.jar
 
 `make measure` runs `make check` first. It verifies generated Swift and Rust against their Lean sources, builds the menu and the test helper, feeds synthetic media to the recorder and runs one timed session. After that, `target/measure` repeats just the timed session. No real microphone, screen or keyboard input is needed. The fixture uses a separate recording directory and test preferences.
 
+## Short incidents
+
+Run `bash tools/Incidents.sh` after building. This experiment uses Python 3 and FFmpeg. Each 60-second external H.264 movie is 1280 × 720 at 10 fps. An 80 × 38 white box appears at 400 ms and every three seconds thereafter for 200 ms. A hit requires a timestamp inside the visible interval.
+
+| Scene | Hits among 48 probes | Hits from moments | Other candidates | Wall time |
+|---|---:|---:|---:|---:|
+| Static control | 0 | 0 | 0 | 1.05 s |
+| Flash | 4 | 20 | 0 | 0.36 s |
+| Flash plus a blinking 17 × 18 distractor | 4 | 20 | 0 | 0.44 s |
+
+The baseline counts every timestamp tried before the overview chooses twelve images. Selecting the largest change alone missed all twenty in the last condition. The chosen signal now contributes its earliest timestamp at or above 80% of its peak. These are one-off M1 Max runs on a regular synthetic pattern. They do not establish text legibility, real defect recall, dense scrolling behavior or real-time recording overhead.
+
+The final bundle totaled 1,568,897 bytes. Three runs of 50 calls each during synthetic recording yielded status medians of 10.001–13.047 ms and p95 of 19.627–46.747 ms. Synced event medians were 11.324–17.225 ms and p95 was 20.211–33.216 ms. The first five-second session reported zero encoder drops. The system's one-minute load average was 11.56 before the two repeats and 17.47 after. An earlier build measured 2.526 ms and 8.059 ms medians. Load was uncontrolled, so we cannot isolate the reason for the difference. The historical measurements below apply to earlier builds.
+
 ## Field samples
 
 Two full-screen recordings with narration. The content differed, so these are workload examples, not a container comparison. Decimal sizes cover the movie alone.
@@ -73,7 +87,7 @@ During an earlier, overlapping build and synthetic recording, event p95 reached 
 | [Timeline.lean](../proofs/Timeline.lean) | Saturating elapsed time in Rust |
 | [Crop.lean](../proofs/Crop.lean) | Integer bounds in Swift |
 | [Route.lean](../proofs/Route.lean) | Swift target dispatch and area selection order |
-| [Session.lean](../proofs/Session.lean) | Swift pointer bounds, setup and track conditions, Rust command scope, half-open event windows and media validity |
-| [Recording.tla](../proofs/Recording.tla) | Finite protocol model with review, cancellation, display change before start, two saved events, interruption and publication |
+| [Session.lean](../proofs/Session.lean) | Swift pointer bounds, setup and track conditions, Rust command scope, half-open event windows, bounded focus intervals and media validity |
+| [Recording.tla](../proofs/Recording.tla) | Finite protocol model with review, cancellation, display change before start, two saved events, interruption, publication and matching export receipts |
 
 Lean checks pure rules. The build compares emitted files during `make check`. TLC explores a separate model. Neither tool proves the compiler, the translation to source strings, macOS interfaces or the whole application. See [verification notes](Verification.md) for field checks.
