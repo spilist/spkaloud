@@ -22,6 +22,14 @@ Two full-screen recordings with narration. The content differed, so these are wo
 | MP4 | 39.00 s | 3.30 MB | 5.07 MB |
 | Earlier MOV | 97.06 s | 5.72 MB | 3.53 MB |
 
+## Finding a moment
+
+On an Apple M1 Max, the CLI recorded a 640 × 360 synthetic pattern and a 48 kHz tone at real-time speed for ten minutes. The fixture fed the encoder directly. HEVC and AAC each measured 600 seconds, the MP4 occupied 27.86 MB, and the encoder reported zero video drops. No microphone gaps were reported. The absent pointer warning matched the absence of pointer input.
+
+- Producing JSON and a 12-frame PNG took 1.17 s. An event at 12.095 s appeared at 1.095 s in the excerpt from 11 to 15 seconds. The WAV of the last second measured 1.000 s.
+- Concatenating the same movie three times gave a 30-minute workload. Overview runs took 1.16, 1.09 and 1.48 s. These times exclude interpretation and transcription. The long file was assembled offline.
+- At most 48 timestamps are sampled. Resolution, keyframe spacing, decoder and load affect timing. Brief changes can be missed.
+
 ## Synthetic load experiments
 
 With [the microphone meter enabled](https://github.com/spilist/spkaloud/tree/5590654), one menu process recorded 100 clips of 0.4 s each at 640 × 360 with synthetic audio. All file sizes matched their manifests and the encoder reported zero video drops. Menu footprint 120 ms after returning to idle had a median of 11.88 MiB over the first ten cycles and 12.07 MiB over the last ten. This cannot rule out long-term leaks.
@@ -48,13 +56,15 @@ We summed macOS `proc_pid_rusage` samples for the menu, CLI and helper once a se
 
 ## Short benchmark
 
-Files inside the ad hoc signed bundle totaled 1.26 MB. Starting three seconds after launch into an empty directory, we took ten idle samples at 0.5 s intervals across three runs. Median of medians was 12.0 MiB physical footprint and 45.4 MiB RSS. The [runner](../tools/measure.rs) times 50 calls per command including process launch and exit. Events include data sync.
+Files inside the ad hoc signed bundle totaled 1.36 MB. Starting three seconds after launch into an empty directory, we took ten idle samples at 0.5 s intervals across three runs. Median of medians was 12.2 MiB physical footprint and 46.4 MiB RSS. The [runner](../tools/measure.rs) times 50 calls per command including process launch and exit. Events include data sync.
 
 | Run | Status median / p95 (ms) | Event median / p95 (ms) |
 |---|---:|---:|
-| 1 | 2.928 / 6.249 | 7.010 / 10.491 |
-| 2 | 3.192 / 5.280 | 7.390 / 10.564 |
-| 3 | 3.302 / 4.256 | 7.008 / 8.015 |
+| 1 | 2.603 / 3.669 | 7.009 / 8.109 |
+| 2 | 3.349 / 10.080 | 7.021 / 9.075 |
+| 3 | 2.769 / 3.303 | 6.978 / 7.860 |
+
+During an earlier, overlapping build and synthetic recording, event p95 reached 68.4 ms. The table above was measured after the long recording ended.
 
 ## Verification boundaries
 
@@ -66,4 +76,4 @@ Files inside the ad hoc signed bundle totaled 1.26 MB. Starting three seconds af
 | [Session.lean](../proofs/Session.lean) | Swift pointer bounds, setup and track conditions, Rust command scope, half-open event windows and media validity |
 | [Recording.tla](../proofs/Recording.tla) | Finite protocol model with review, cancellation, display change before start, two saved events, interruption and publication |
 
-Lean checks pure rules. The build compares emitted files during `make check`. TLC explores a separate model. Neither tool proves the compiler, the translation to source strings, macOS interfaces or the whole application. See [verification notes in Korean](Verification.md) for field checks.
+Lean checks pure rules. The build compares emitted files during `make check`. TLC explores a separate model. Neither tool proves the compiler, the translation to source strings, macOS interfaces or the whole application. See [verification notes](Verification.md) for field checks.

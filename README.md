@@ -14,23 +14,32 @@ Recordings and interactions stay on your Mac. **Copy Review Request** copies ins
 
 ## Install
 
-Build from source on macOS 15+ with [Apple developer tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) (macOS 15.2+ SDK), [Rust 1.89+](https://rustup.rs/), Git, Make and internet for the first build. Run `xcode-select --install` first if Apple’s tools are missing.
+Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
+
+**Homebrew** builds the latest main on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+
+```sh
+brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
+brew trust --formula spilist/spkaloud/spkaloud
+brew install --HEAD spilist/spkaloud/spkaloud
+spka menu
+```
+
+Look for the speech bubble in the menu bar. Quit before running `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
+
+<details>
+<summary>Build without Homebrew</summary>
+
+Install [Rust 1.89+](https://rustup.rs/), Git and Make. The first build needs internet access. Lean, Java and FFmpeg are unnecessary at runtime.
 
 ```sh
 git clone https://github.com/spilist/spkaloud.git
 cd spkaloud
 make install
-open "$HOME/Applications/spkaloud.app"
+"$HOME/.local/bin/spka" menu
 ```
 
-Look for the speech bubble in the menu bar. The app installs in `~/Applications` with a CLI link at `~/.local/bin/spka`. Local builds need no sudo, Apple Developer account, Lean, Java or FFmpeg.
-
-<details>
-<summary>Updates, signing and removal</summary>
-
-Quit spkaloud before running `git pull --ff-only` and `make install` again. An ad hoc rebuild can trigger new permission prompts. If you already have a suitable identity in Keychain, use `make install SIGN_IDENTITY="Apple Development"` consistently. Use the same copy of the app each time. Do not move the app without updating the CLI link.
-
-To remove it, quit the app, remove the shortcut and move the app to the Trash. Your recordings stay in `~/Movies/spkaloud`.
+The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CLI. Quit before `git pull --ff-only` and `make install`. To uninstall, remove the app and CLI link.
 
 </details>
 
@@ -53,26 +62,38 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 
 After stopping, choose **Copy Review Request** and paste into an agent on this Mac. Check **Open Last Recording** for notes about a quiet microphone or missing events. An empty pointer log can also mean you did not move the pointer.
 
+Use **Export Range…** to see a contact sheet and choose an interval. Save video and events together or just the microphone as WAV. After a failed attempt or restart, you can still open a previous recording. Copy and export appear only for a matching session the menu observed live. Use the CLI with a specific ID for older recordings.
+
 > Find where I described a problem. Compare the screen before and after. Separate what I said from what you saw and what you inferred. Tell me if you couldn't hear the audio.
 
 Check the picture and sound before sharing externally. You can attach MP4 in clients with [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding). Audio delivery depends on the model and client. Export an H.264 copy if HEVC is unsupported.
 
 ## CLI
 
-**Try the sample without capture permissions.** After installation, run this in the repository root. The production encoder recorded synthetic frames and an eSpeak voice. Host events place the preview closing at 1.958 s and the editor returning to slide 1 at 2.121 s.
+**Try the sample without capture permissions.** Run this from a [checkout](https://github.com/spilist/spkaloud) with `spka` on your PATH. The production encoder recorded synthetic frames and an eSpeak voice. Host events place the preview closing at 1.958 s and the editor returning to slide 1 at 2.121 s.
 
 ```sh
-export PATH="$HOME/.local/bin:$PATH"
 (
   export SPKA_HOME="$PWD/docs/sample"
   spka inspect latest
+  spka overview latest overview.png
   spka events latest 1800 2200
   spka frame latest 1800 before.png
   spka frame latest 2200 after.png
 )
 ```
 
+[See the contact sheet produced by these commands](docs/media/overview.png)
+
 **For agents** · Prefer the recording the user named. `spka inspect latest` returns one JSON line for the newest complete session with ID, paths, peak dBFS, event counts and notes. Pin that ID for subsequent calls. `events ID START END` includes the start and excludes the end in milliseconds. `frame` refuses to overwrite a file. Start a capture or upload content only when asked.
+
+| Review one session | Command |
+|---|---|
+| Compare sampled changes, actions and mic levels in up to 12 windows | `spka overview "$ID" sheet.png` |
+| Listen to the microphone alone | `spka audio "$ID" 0:01 0:04 voice.wav` |
+| Save video and events relative to the start of the excerpt | `spka clip "$ID" 0:01 0:04 excerpt` |
+
+Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
 
 ### Capture targets, host apps and agents
 
@@ -81,7 +102,7 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 | Action | Command |
 |---|---|
 | Check the active session | `spka status` |
-| Attach a slide change | `spka event "$ID" slide '{"id":"intro"}'` |
+| Attach a view change | `spka event "$ID" view '{"id":"settings"}'` |
 | End that session | `spka stop "$ID"` |
 
 `spka start` defaults to picking a window with the mic on. Add `--screen-only` to omit audio. Choose at most one target.
@@ -103,11 +124,11 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 | Measured on an Apple M1 Max | Result |
 |---|---:|
-| Menu app, CLI, helper and icon | 1.26 MB |
-| Idle menu physical footprint | 12.0 MiB |
-| Short synthetic recordings saved with matching file sizes | 100/100 |
-| CLI status median | 2.93–3.30 ms |
-| Host event write median | 7.01–7.39 ms |
+| Menu app, CLI, helper and icon | 1.36 MB |
+| Idle menu physical footprint | 12.2 MiB |
+| 30-minute synthetic overview, JSON and contact sheet | 1.09–1.48 s |
+| CLI status median | 2.60–3.35 ms |
+| Host event write median | 6.98–7.02 ms |
 
 [100 cycles, recording CPU and estimated power, accelerated 15-minute workload](docs/Measurements.md)
 
@@ -123,4 +144,4 @@ Rust owns sessions, commands and archives. Swift uses AppKit, ScreenCaptureKit a
 
 These claims cover the generated rules and the modeled protocol. OS permissions, physical capture, the code generators themselves and power-loss durability are outside those proofs.
 
-[Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture (한국어)](docs/Architecture.md) · [Verification (한국어)](docs/Verification.md)
+[Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture](docs/Architecture.md) · [Verification](docs/Verification.md)

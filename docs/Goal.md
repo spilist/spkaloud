@@ -1,12 +1,10 @@
-# 말하는 동안 남기고, 다시 설명하지 않는다
+# Say it once
 
-작업하던 사람이 “여기서 왜 이러지?”라고 말한 순간을 나중에 동료나 자신의 에이전트와 함께 볼 수 있다. 상대는 긴 녹화를 처음부터 재생하지 않고도 그 직전의 행동과 결과를 짚고 개선안을 낸다. 당사자가 무엇을 건넬지 결정한다.
+Someone working on a Mac notices a problem and says what they expected. A reviewer can find the moment, see what happened just before and after, and check a fix without asking them to explain it again.
 
-## 성공을 판단하는 장면
+- **Start.** Choose what may be recorded. The capture never silently widens its scope.
+- **Work.** Keep using the app. Voice, visible actions and optional host events share a timeline.
+- **Review.** Find a candidate interval cheaply. Read small text, check the pointer and listen to the original audio. Distinguish missing evidence from a quiet moment.
+- **Share.** Inspect an excerpt before handing it over. Preserve the original and keep control over who sees it.
 
-- **시작** — 무엇이 찍히고 어떤 소리가 들어가는지 확인하고 녹화한다. 허용하지 않은 화면으로 범위가 넓어지지 않는다.
-- **작업** — 하던 일을 계속하면서 걸리는 순간을 말한다. 앱이 보낸 사건과 발화가 같은 시간축에서 만난다.
-- **검토** — 말한 시점 앞뒤를 열면 작은 한글, 포인터와 발화가 이해된다. 중단되거나 빠진 기록은 구분된다.
-- **전달** — 필요한 구간만 골라 전달한다. 제품이나 에이전트를 바꿔도 원본을 열 수 있다.
-
-첫 실사용은 Jangpyo에서 편집 중 막힌 한 순간을 찾아 수정 전후를 비교하는 일이다. 두 번째 앱도 같은 명령과 파일로 참여할 수 있어야 한다. 녹화를 위해 계정, 서버, 특정 모델이나 특정 고객 앱을 요구하지 않는다.
+The recorder must work without a host integration, account, server, transcription engine or specific agent. Measure time to a correct observation, missed context, unnecessary disclosure and machine cost.

@@ -1,79 +1,41 @@
-# 검증과 다음 순서
+# Verification
 
-## 공개 전후
+See [build prerequisites and commands](Measurements.md#reproduce). Run `make check` and, for protocol changes, `make model TLA_JAR=/absolute/path/to/tla2tools.jar`.
 
-먼저 처음 온 사람이 하려는 일 하나와, 모든 명령이 성공해도 그 일이 실패할 수 있는 경우 하나를 적는다. 녹화 완료만으로는 잘 들렸는지, 복사 성공만으로는 검토자가 같은 회차를 열 수 있는지 모른다.
-
-1. 새 기능을 넣거나 뺄 때 메뉴, CLI, 양쪽 README, 이미지와 영상, GitHub 소개까지 같은 사용 흐름으로 읽는다. 설치부터 시작해 타인이 결과를 재생하는 지점까지 따라간다. 권한이 없거나 마이크가 조용하거나 사건이 없는 경우에도 다음 행동이 보이는지 살핀다.
-2. `make check`는 메뉴가 복사한 경로와 ID를 저장 결과에 대조한다. 양쪽 README에서 공용으로 쓰는 합성 녹화를 열어 사건과 전후 화면을 조회한다. 예제를 바꾸면 발화와 화면의 의미도 사람이 대조한다. 개인 자료는 공개하지 않는다.
-3. 공개 요청이 있을 때만 푸시한다. GitHub 소개는 영문 README 첫 굵은 문장을 따른다. 푸시 후 `make public-check`로 원격 main과 소개를 읽어 대조한다. GitHub CLI 인증이 필요하며 이 명령은 원격에 쓰지 않는다.
-4. 공개된 양쪽 README에서 미디어를 열고 깨끗한 복제본에서 예제 명령을 실행한다. 검토자가 발화, 바뀐 화면, 사건을 같은 시각에서 찾는지 확인한다. 실제 장치와 합성 입력, 현재 빌드와 이전 빌드 측정을 구분해 보고한다.
-
-## 현장에서 먼저 확인할 것
-
-1. 실제 Mac에서 비공개 자료를 닫고 30초간 녹화한다. 시작과 끝에 포인터로 서로 다른 한글 문구를 짚으며 읽는다. 권한 거절, 마이크 미입력, 정상 종료를 구분한다. 영상에서 같은 문구와 음성을 확인한다.
-2. 같은 편집 과정을 기본 Mac 녹화와 비교한다. 미리보기 열기, 스크롤, 30초 정지, 마지막 발화, 종료를 포함한다. 첫 사용과 재시작에서 준비 시간, 결과 바이트, 화면 누락, 음성 밀림, 타인이 문제 장면을 찾는 시간을 기록한다. 시간당 100 MB는 탐색 목표다. 읽히지 않는 한글이나 잘린 발화가 있으면 압축률 개선으로 세지 않는다.
-3. 작은 메뉴 막대 앱에서 선택 범위를 실험한다. 앱 선택 후 새 미리보기, 별도 프로젝트, 외부 브라우저, 다른 디스플레이, 청중 창 닫기와 재생성을 확인한다. 선택 밖의 창이 한 프레임이라도 들어가면 배포를 중단한다.
-4. 장표의 선택적 어댑터가 현재 ID에 사건을 붙여 주는지 관찰한다. 이후 원본 전체를 공유하지 않고 문제 장면 앞뒤를 내보내는 기능을 검토한다. 아직 호스트 연결과 구간 내보내기는 구현하지 않았다.
-
-## 증거와 한계
-
-| 주장 | 실행과 연결 | 반례 또는 남은 간극 |
+| Claim | Evidence | Boundary |
 |---|---|---|
-| 시각 순서가 보존되고 시작 이후 시각이 복원된다 | Lean의 ordered, aligned와 같은 elapsed 식으로 Rust를 출력하고 make check에서 비교한다. | Nat 뺄셈과 Rust u64 포화 뺄셈의 대응은 수동 검토한다. 두 장치 시계가 일치한다는 증명은 없다. |
-| 응답한 사건 수가 저장 수를 넘지 않고 완료 표시 전에 미디어가 확정된다 | Recording.tla의 Save와 Reply는 sync_data와 응답에, Finish와 Publish는 미디어와 manifest 이름 변경에 대응한다. | 사건 두 건까지 152개 상태를 탐색했다. Publish에서 media 조건을 빼면 Safe 위반이다. 파일시스템과 Rust 구현 전체를 검증한 것은 아니다. |
-| 선택 영역의 첫 동작은 드래그다 | Route.lean은 네 대상의 첫 동작과 드래그 성공 여부에 따른 동작열을 증명한다. 같은 route에서 생성한 Swift를 빌드와 검사에 사용한다. 전체 화면 선택을 앞에 넣으면 증명이 실패한다. | 시작점은 마이크 사전 확인을 마친 Target이다. 메뉴 제목과 CLI 전달, Swift 출력기와 OS 동작은 자동 증명 범위 밖이다. |
-| 영역 확정 전 화면을 조회하지 않고 오래된 선택으로 시작하지 않는다 | Recording.tla는 클릭, 드래그, 화면 접근, 준비, 시작을 구분한다. 영역에 시스템 선택기를 연결하면 Safe 위반이다. | TLA+는 독립 모델이다. 화면 변경은 시작 전 감지 가능한 ID나 경계 변화로 한정한다. |
-| 사각형이 화면 안에 들어간다 | Crop.lean의 exactBounds와 subtractionSafe를 검사한다. 같은 식에서 생성한 Swift와 비교한다. 길이를 빼지 않으면 증명이 깨진다. | Swift의 단락 평가와 정수 변환, 좌표계, 픽셀 합성은 Lean의 범위 밖이다. |
-| 준비와 녹화가 구분된다 | Session.lean의 시작 확인 조건과 필수 트랙 조건을 Swift로 생성한다. Recording.tla의 waiting을 건너뛰면 Safe가 깨진다. 합성 입력에서 시작 취소 시 빈 회차가 남지 않는다. | 준비용 스트림과 시스템 창의 실제 순서, Esc와 시작 버튼은 개발 서명 앱에서 직접 확인해야 한다. |
-| 불완전한 파일을 완료본으로 열지 않는다 | Lean의 validMedia와 같은 식으로 만든 Rust 조건을 목록, 최근 회차, 검사와 프레임 추출에서 공유한다. 합성 영상 파일을 옮기면 미완료로 분류된다. | 같은 크기로 바뀐 파일, 재생 가능 여부와 전원 차단 복구는 보장하지 않는다. |
-| 합성 정지 화면 끝까지 소리가 남는다 | 합성 640×360 입력에서 3초부터 영상 공급을 멈췄다. HEVC와 AAC 모두 5초였고 4.9초 PNG를 생성했다. | 실제 마이크와 화면 입력, 장시간 녹화는 미확인이다. |
-| 잘못된 회차에 기록하거나 미완성본을 정상으로 돌려주지 않는다 | tests/check.sh가 동시 시작, 이전 ID, Ctrl+C, 기존 PNG 충돌과 인코더 실패를 실행한다. | 강제 전원 차단, 디스크 부족, 재시도 중복까지 다루지 않는다. |
+| Elapsed time is monotone and saturates before the start | [Timeline.lean](../proofs/Timeline.lean) emits Rust | Platform clocks and processing delays |
+| A region starts with a drag and must fit the display | [Route.lean](../proofs/Route.lean) and [Crop.lean](../proofs/Crop.lean) emit Swift | AppKit events, display changes and scaling |
+| Requested tracks must be present, pointer scope is checked, and only a live menu can stop | [Session.lean](../proofs/Session.lean) emits Swift | Device delivery, permissions and identity observations |
+| A handoff requires an observed ID matching a completed recording | Lean emits the menu predicate. [MenuFlow.swift](../tests/MenuFlow.swift) checks success, refusal and restart with a private pasteboard. | The CLI validates identity and size. A same-size file replacement can evade detection. |
+| Command scope, media validity, interval membership and event offsets | Session.lean emits Rust. Adjacent intervals are disjoint and rebased events fit the selected range. | Native media codecs have their own timing precision. |
+| Save precedes acknowledgement, publication follows media completion, a stale result cannot be copied | [Recording.tla](../proofs/Recording.tla) with two host events and previous/current candidates | TLC explores a finite model, separate from runtime code. Power loss and all filesystem schedules remain outside it. |
+| The excerpt contains the intended picture and sound in a boundary example | [check.sh](../tests/check.sh) decodes a black, silent interval surrounded by bright frames and a tone, and checks the event boundary separately | A synthetic example cannot establish privacy for arbitrary media. |
 
-make check에는 Rust, Xcode, Lean, ffmpeg와 ffprobe가 필요하다. make model TLA_JAR=/path/to/tla2tools.jar는 Java로 유한 상태 모델을 확인한다. 증명이 외부 경계를 대신하지 않으므로 합성 미디어 검사를 유지한다.
+The build compares generated Swift and Rust against the checked-in outputs. Compilers, source emitters and correspondence between a model and runtime calls need independent review. Change a guard in a temporary copy and confirm the property can fail. The current model explores 364 distinct states. Accepting any available candidate in Copy admits a stale result.
 
-## 메뉴 막대와 CLI
+For optional duplication review, run `make nose.toml` after changing generated paths, then `nose query . all --mode syntax` from the repository root. The exclusions come from the Makefile's output comparisons and are relative to the analysis root. Confirm that the tool recognizes four Lean files and one TLA+ file. Repeated lines are review leads only. They say nothing about semantic equivalence.
 
-tests/MenuFlow.swift는 실제 AppKit 메뉴 항목을 실행한다. 화면·마이크 대신 합성 입력을 쓴다. 앱에서 시작, 표시, 중지, 저장 완료를 확인하고 외부 CLI가 시작한 회차도 메뉴에서 중지한다. 두 번째 파일에 음성 트랙이 없는지 ffprobe로 확인한다. 메뉴를 통째로 교체하던 버전은 첫 동작에서 충돌했고, 긴 녹화와 짧은 명령이 출력 읽기를 공유하던 버전은 표시 응답이 지연됐다. 따라서 이 경계 검사를 유지한다.
+## Physical checks
 
-선택 취소, 캡처 프로세스가 먼저 정상 종료하는 경우와 이전 회차의 중지 요청도 합성 검사에 포함한다. 시스템 선택기와 실제 기기 권한, 전역 단축키 충돌, 주 화면의 배율별 영역 좌표는 직접 확인할 항목이다. 합성 검사 번들은 임시 서명으로 격리한다. 실행용 앱은 개발 서명을 사용하며 공증하지 않는다.
+Use disposable documents and synthetic text. Only record a real person with explicit permission.
 
-## 조작 기록
+- Start, cancel, deny and retry for each scope. Reopen a window, move across displays, change scale and check first and last frames for unintended content.
+- Check the shortcut in another foreground app. Verify real pointer delivery, secure-input suppression, a quiet microphone and a revoked permission. Repeat after updating the same installation.
+- In a long session, compare a spoken cue near each end against the picture and event timestamps. Record time to find both cues, missing evidence and resource usage.
+- Exercise an interruption and a full disk. A previous valid recording should remain accessible without being handed off as the new result.
 
-가짜 창으로 포커스 이탈, 다른 앱의 가림, 다중 창, 선택 화면 밖 창, 대상 불명을 검사한다. 합성 캡처 스트림에 허용되지 않은 문자열을 섞어 Rust가 파일에 쓰지 않는지 확인한다. 메뉴 검사는 실제 단축키를 점유하지 않는다. Lean은 Rust가 앱과 윈도우에서만 편집 명령을 받도록 범위를 제한한다. macOS의 실제 포커스, 접근 권한과 창 판별은 별도 검증이 필요하다.
+## Release review
 
-실제 사용 시 빈 문서 두 개로 앱과 창을 구분해 확인한다. 녹화 중 선택 앱에서 실행 취소와 스크롤을 하고, 다른 앱으로 이동해 같은 동작을 반복한다. 녹화본의 events.jsonl에서 다른 앱 동작이 빠졌는지 보고, 일반 글자가 저장되지 않았는지 확인한다. 실제 비밀번호로 검사하지 않는다. 권한 거절·철회, 보안 입력, 단축키 충돌, 화면 배율별 좌표와 장시간 성능은 별도 실기기 항목이다.
+Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.
 
-5초 합성 입력의 원래 가속 검사는 단독 실행에서도 1~3프레임을 놓쳤다. 동일한 640×360 합성 입력을 오디오 시각에 맞춰 실제 속도로 두 번 공급했을 때 누락은 두 번 모두 0이었다. 이 실험은 실제 화면에서 창 경계 조회와 권한 처리 비용까지 측정하지 않는다.
+1. Review both READMEs, menu, CLI, media and repository description together. Keep contributor documentation in English. Keep customer-specific setup in its host project.
+2. Run the documented sample with the built CLI. Listen and compare the two frames to the events. Never commit private recordings or logs.
+3. Publish only when requested. After pushing, run `make public-check` with authenticated GitHub CLI to compare main and the About text to the first bold line of the English README.
+4. Read both rendered READMEs, open all media and try the sample from a clean checkout. Test the published tap separately from a local build. Report synthetic and physical checks separately.
 
-설정 회귀 검사는 테스트 전용 저장소에서 마이크를 끄고 조작 기록을 켰다가 두 번째 프로세스를 시작한다. 입력 권한 거절을 모의해 경고 심벌, 상태 부제와 복구 하위 메뉴를 확인한다. 마지막 회차의 저장이 실패해도 이전 완료본이 열기 대상으로 남아야 한다.
+## Local builds
 
-시스템 설정에 허용으로 보여도 현재 서명이 기존 요구 사항과 다르면 실제 입력 모니터링은 거부될 수 있다. 이전 임시 서명에서 macOS 로그의 코드 요구 사항 불일치를 확인했다. 유효하지 않은 서명을 지정한 빌드가 실패해도 이전 앱의 실행 파일 해시는 유지된다. 개발 서명 간 권한 유지 여부는 같은 인증서로 내용이 다른 두 빌드에서 별도로 확인한다.
+`make run` builds the menu and its sibling commands in `target/local` using ad hoc signatures. Use `make run DEBUG=1` for aggregate diagnostics. A developer with an existing signing identity may set `SIGN_IDENTITY` to keep a consistent identity across builds. The default requires no certificate. The installed, development and Homebrew copies may have different permissions.
 
-## 다음 실사용에서 실패할 가능성이 큰 순서
-
-1. 사용자가 선택한 범위 밖이 녹화된다. 외부 화면에서 바깥에 다른 색 테두리를 두고 안쪽만 선택한다. 모니터 재배치와 배율 변경을 선택 중, 권한 대기 중, 녹화 중에 각각 해 본다. 처음과 마지막 프레임, 중간 장면과 포인터 위치를 확인한다. 선택 중 화면 변경은 취소하도록 구현했다. 녹화 중 재배치는 미검증이다.
-2. 권한 창과 앱 오류가 겹치거나 취소가 실패처럼 보인다. 이전 합성 검사에서 빠진 Selection.swift를 실제 대상과 동일한 소스 목록으로 컴파일한다. 시스템 선택 취소와 드래그 취소는 각각 한 번만 검사한다. 표시하지 않은 실제 AppKit 패널에 짧은 클릭과 역방향 드래그를 보내고 스트림 설정의 좌표까지 대조한다. 화면 변경과 권한 거절을 주입해 빈 회차 정리와 메뉴 복귀를 검사한다. 실제 macOS 선택기, 권한 창의 순서와 개발자 서명 갱신은 실기기에서 따로 확인한다.
-3. 표시가 늦거나 마지막 발화가 잘린다. 제어 소켓 응답과 원본 미디어의 시각 차이를 구분한다. 합성 녹화에서 상태 조회가 빨라져도 마이크 동기화를 보장하지 않는다. 한 시간 이상의 배터리·저장 공간·누락 프레임 측정은 남아 있다.
-
-합성 화면 전용 녹화 중 별도 프로세스로 spka status를 50회 연속 실행했다. 두 번의 비교에서 응답 중앙값은 기존 33.8~34.0ms, 변경 후 4.2~5.0ms였다. 소켓 연결이 도착하면 즉시 깨어난다. 이후에는 도우미 출력을 같은 poll에 포함해 30ms 주기 확인과 중계 스레드를 제거했다. [녹화 중 측정](Measurements.ko.md)을 참고한다.
-
-한국어 메뉴의 외부 CLI 무음 합성 회차에서 5초 입력의 영상 누락 수가 세 번에 걸쳐 1, 0, 0으로 기록됐다. 합성 입력은 오디오 버퍼마다 8ms를 기다리며 실제 재생 속도와 다르다. 실사용 누락률은 확인하지 못했다.
-
-## 첫 녹화와 연결 검증
-
-이전 개발 서명 앱에서 실제 두 회차는 20.208초와 8.349초였고 각 회차에서 영상 누락 수는 0이었다. 첫 회차의 마이크 권한은 서명 조건 불일치로 다시 요청됐다. 화면 접근은 이미 허용된 상태였고 시스템의 추가 확인창과 녹화 시간이 겹쳤다. 이 기록은 새 시작 막대 검증 결과에 포함하지 않는다.
-
-독립 합성 회차에서 status로 받은 ID에 intro, why, intro를 보내고 events로 순서와 시각을 대조했다. 301ms 위치에서 PNG를 생성했다. 새 회차에서 이전 ID로 보낸 이벤트는 거절됐으며 새 로그에는 사건이 없었다. 이 경로는 spka 프로토콜 검증이다. 실제 장표 연결은 남아 있다.
-
-공개 빌드부터 합성 입력은 8ms 간격으로 가속하지 않고 각 샘플의 시각에 맞춰 전달한다. 현재 결과와 재현 명령은 [측정 문서](Measurements.md)에 있다.
-
-## 포인터와 진단
-
-[실사용 검토](Dogfooding.md)에서 영상의 커서, 입력 등록, 실제 이벤트 저장을 구분한다. [용량 측정](Measurements.ko.md)의 전체 화면 녹화 한 건에서 입력 모니터가 등록됐고 텍스트 선택이 보였지만 조작 기록은 비어 있었다. 당시 어느 단계에서 누락됐는지는 확인할 수 없다.
-
-Lean에서 선택 범위 규칙을 증명해 Swift로 생성한다. 화면·영역에서 창 조회를 호출하지 않는지, 앱·창에서 소유가 맞지 않으면 제외하는지는 합성 경계에서 검사한다. 합성 도우미가 보고한 수신 5건, 표본화 제외 3건, 범위 제외 1건에 대해 저장된 포인터 1건을 확인했다. 일반 실행에서는 진단 파일이 없었다. 실제 OS가 이벤트를 전달하는지는 새 빌드로 다시 확인해야 한다.
-
-## 로컬 제어 요청
-
-macOS에서 수신 대기 소켓의 비차단 모드가 연결된 소켓으로 이어질 수 있다. 연결별로 차단 모드와 500ms 읽기·쓰기 제한을 적용한다. 합성 녹화에서 연결 후 60·80·100ms 지연을 주면 기존 빌드는 세 번 모두 EPIPE였다. 변경 후 두 번의 조회와 100ms 뒤 보낸 중지 요청이 성공했고 완료 응답까지 받았다. tests/check.sh는 한 요청을 80ms 간격으로 나눠 보낸다. TLA+의 저장 순서 검증과 별개인 OS 경계다. 물리 키 입력은 이 검사에 포함하지 않는다.
+The local tap check used a private Homebrew prefix, a local Git snapshot in place of the remote HEAD and the available Rust toolchain in place of downloading a second one. It exercised the formula build, CLI symlink, code signature and overview command. A fresh installation from the public remote with automatic Rust dependency resolution is a separate release check.

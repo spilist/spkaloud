@@ -1,87 +1,42 @@
-# 설계와 소유권
+# Architecture
 
-## 현재 실행 경로
+A menu, a terminal and an optional host use the same local command interface. The app bundle contains the menu, the Rust CLI and a macOS media helper. No daemon runs between sessions.
 
-    메뉴 앱 · 터미널 · 호스트 → spka (src/main.rs)
-                                ├─ session → timeline ← Lean
-                                │     └─ archive
-                                ├─ archive
-                                └─ spka-capture → Selection → Crop ← Lean
-                                          └─ ScreenCaptureKit · AVFoundation
+    Menu ───┐
+    Shell ──┼─ spka ─┬─ session ── capture helper ── ScreenCaptureKit / AVFoundation
+    Host ───┘        ├─ archive ── local files
+                     └─ review ─── media helper ──── AVFoundation / AppKit
 
-| 경계 | 유일한 책임 | 넘지 않는 선 |
-|---|---|---|
-| src/main.rs | 명령 해석, 저장 위치와 실행 파일 선택 | 프레임 처리 없음 |
-| src/session.rs | 폴더 잠금, 제어 소켓, 시각 부여, 이벤트 보존, 종료 합의 | 호스트별 사건 해석 없음 |
-| src/archive.rs | 완료 확정, 목록과 완료본 열기 | 녹화 장치 접근 없음 |
-| proofs/Timeline.lean → src/timeline.rs | 시작 기준 경과 밀리초 | 장치의 시계 일치 여부는 별도 관찰 |
-| proofs/Session.lean → native/Session.swift · src/policy.rs | 첫 시작 확인, 필수 트랙, 명령 기록 범위와 완료본 판정 | 실제 권한과 파일 상태는 각 런타임이 관측 |
-| native/Capture.swift | Apple 권한, 화면과 마이크 수집, 인코딩, PNG 추출 | 회차 선택과 완료본 공개 권한 없음 |
-| tests/Fixture.swift | 합성 입력을 실제 Recorder에 공급 | 실기기 스트림 시작 코드 제외 |
+| Owner | Responsibility |
+|---|---|
+| [main.rs](../src/main.rs) | Arguments, storage root, sibling executable discovery and command routing |
+| [session.rs](../src/session.rs) | One writer per directory, session IDs, clock, events, local socket and completion |
+| [archive.rs](../src/archive.rs) | Exclusive naming, publication, validity and lookup |
+| [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |
+| [Menu.swift](../native/Menu.swift) | Localized UI, shortcut, accessibility preferences and clipboard |
+| [Selection.swift](../native/Selection.swift) and [Start.swift](../native/Start.swift) | System picker, region geometry, permission prompts and confirmation |
+| [Capture.swift](../native/Capture.swift) and [Media.swift](../native/Media.swift) | Apple capture, encoding, frame sampling and media export |
 
-녹화 소유자는 저장 폴더마다 하나다. Rust가 Swift에 임시 파일 경로와 마이크 여부를 준다. 영상 첫 샘플과 요청한 마이크 샘플을 쓴 뒤 Swift가 ready와 영상 시작 시각을 보낸다. Rust가 그때 제어 소켓을 연다. 소켓에 도착한 사건은 처리한 시각을 쓴다. 외부 앱에서 일어난 실제 시각과 차이가 날 수 있다.
+## From selection to a saved recording
 
-종료 시 입력 파이프를 닫고 Swift의 done, 길이, 누락 프레임 수와 정상 종료를 모두 확인한다. 미디어를 먼저 확정하고 manifest.json을 마지막에 이름 변경한다. 그 후에만 stop에 응답한다. manifest가 없으면 녹화 중이거나 미완성이다. 부분 파일은 보존하지만 자동 복구나 전원 손실 후 내구성은 보장하지 않는다.
+A window tracks one window ID. Reopening it can create another ID. An application filter can include other windows of that application on the chosen display. A display or region can show other apps and notifications. The recorder never switches to following the foreground app.
 
-## 호스트 계약
+Region selection starts with a drag on one display. Its bounds are checked again after permission prompts. A first interactive region or newly granted microphone can require confirmation. The preparation stream discards its samples. A writer needs a start permit. The ready message follows the first accepted video sample and any required microphone sample.
 
-선택적 어댑터는 호스트가 소유한다. 사용자가 연결할 때 status의 문자열 id를 한 번 보관한다. 장 전환 때 spka event ID slide '{"id":"intro"}'를 인수 배열로 호출한다. 오래된 ID가 거절되면 전송을 끝낸다. 새 회차를 자동으로 따라가지 않는다. 녹화 실패가 발표 진행을 막아서는 안 된다. 공용 PC와 폰으로 발표하는 경로는 독립적이다.
+The CLI locks the recording root, starts the helper and waits for readiness. It derives the folder name from local start time. It then accepts local commands on `.control`. Elapsed time uses an uptime clock relative to the first video sample. Event timestamps include processing delay. The writer syncs host events before acknowledgement and automatic interactions at finish. It syncs the movie, renames it, then publishes the manifest last. An interruption can leave partial files. Never infer completion from a filename alone.
 
-Rust가 저장하면서 조작을 집계한다. inspect는 영상과 이벤트 경로, 집계, 점검 사항을 JSON 한 줄로 돌려준다. events가 수신 순서대로 시작 시각 이상, 끝 시각 미만의 사건을 읽는다. 파일 크기 검사는 같은 길이의 변조를 감지하지 못한다. 메뉴의 검토 요청 복사는 확인한 회차의 ID와 로컬 경로를 사용한다. 외부 전송은 없다.
+The menu observes a specific live ID. A new attempt clears the previous binding. A completed recording can be opened after a restart, but a review request or export requires an observed ID matching a validated completion. The menu rechecks the pinned ID before copying. The last valid archive entry is never a substitute for a failed attempt.
 
- 같은 ms를 허용한다. 응답 유실 시 실제로 기록됐을 수도 있다. 현재 중복 제거는 없으므로 자동 재전송하지 않는다. ID는 상관관계 확인용이며 인증 수단이 아니다. 같은 사용자 계정의 프로세스를 신뢰한다. 이벤트에 민감한 본문 대신 불투명한 식별자를 권한다. 호스트에는 원본 파일이 자동 전송되지 않는다.
+## Optional host contract
 
-## 메뉴 막대 앱
+An adapter belongs to its host. Connect only with consent, bind to the ready ID once and pass arguments separately, for example `spka event "$ID" view '{"id":"settings"}'`. Stop sending on mismatch. Never silently follow another recording. A lost reply can mean an event already reached disk. Send opaque identifiers, avoid automatic retries and keep recording failures out of the host's critical path. The ID guards against stale commands. Processes under the same user account remain trusted.
 
-native/Menu.swift가 번들의 spka를 호출한다. Rust가 녹화 준비 후 첫 JSON 줄에 회차 ID, 마이크 여부와 범위 종류를 쓴다. 선택한 앱 이름과 창 제목은 보관하지 않는다. 앱은 저장 완료가 도착할 때까지 프로세스를 유지한다. 긴 녹화의 출력과 짧은 제어 명령은 독립적으로 읽는다. 메뉴가 열려 있지 않아도 CLI로 시작한 녹화를 제어할 수 있게 저장 폴더의 변경 때 status를 확인한다. 화면의 경과 시간은 표시에만 쓰고 중지에는 현재 회차 ID를 붙인다.
+Automatic activity has a separate boundary. [Activity.swift](../native/Activity.swift) checks consent, secure input, scope and ownership. Displays and regions use geometry. Windows and apps require verified ownership. [activity.rs](../src/activity.rs) reconstructs only permitted shapes. The event log can contain normalized coordinates, commands and typing activity. Host events carry caller-supplied JSON and the video can show sensitive content.
 
-native/Selection.swift가 [시스템 선택기](https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker)와 녹화 스트림을 한 프로세스에서 연결한다. 선택 범위를 바꾸지 않도록 유형을 하나로 제한한다. 영역 지정은 각 디스플레이의 투명 패널에서 선택한 사각형을 [sourceRect](https://developer.apple.com/documentation/screencapturekit/scstreamconfiguration/sourcerect)에 전달한다. 선택 취소 시 미디어가 생기지 않은 빈 회차만 정리한다.
+## Review and export
 
-## 기술 선택
+The manifest stores one-second microphone peaks and summaries of missing samples and sustained high peaks. The menu meter updates at most four times per second. No speech recognition runs. The overview samples at most 48 frames across twelve windows and pairs visual differences with interaction counts and microphone levels. It can miss short changes.
 
-런타임은 Rust와 macOS 기본 프레임워크로 끝난다. 파일과 로컬 소켓으로 충분한 동안 별도 DB, 백그라운드 서비스, 플러그인 런타임을 두지 않는다. 두 번째 실행 환경이 동일한 계산을 필요로 할 때 Wasm 비용을 비교한다. 자막과 분석은 사용자가 고른 외부 도구에 맡긴다.
+A single time parser accepts integer milliseconds or minutes and seconds. Events within the half-open range are rebased for export. The helper decodes the selected audio to PCM for both WAV and video export. Video is re-encoded. The CLI prepares a private sibling directory and renames the result exclusively after success. Inspect both movie and log before sharing. Trimming cannot redact what is visible or audible inside the chosen range.
 
-[Skydive](https://openai.com/index/meet-skydive/)에서 참고한 질문은 사용자가 맥락을 다시 설명하는 수고를 어떻게 줄일지다. [Nonstrict](https://github.com/nonstrict-hq/ScreenCaptureKit-Recording-example/blob/main/Sources/sckrecording/main.swift)의 마지막 프레임 연장과 [Cap](https://github.com/CapSoftware/Cap/blob/main/crates/recording/src/sources/screen_capture/macos.rs)의 제한된 대기열과 손실 관측을 참고했다.
-
-## 녹화 범위가 바뀌는 순간
-
-장표의 미리보기와 청중 화면은 별도 NSWindow로 열릴 수 있다. 처음 고른 창의 자식이라고 가정하지 않는다. [앱 필터](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/init(display:including:exceptingwindows:))는 지정한 디스플레이에서 선택한 앱이 소유한 창을 대상으로 한다.
-
-| 목적 | 권장 선택 | 사용자가 알아야 할 한계 |
-|---|---|---|
-| 편집 과정을 말로 설명하기 | 이 화면의 장표 앱 전체 | 다른 프로젝트와 발표자 노트도 노출될 수 있다. 다른 모니터와 외부 브라우저는 범위 밖이다. |
-| 발표 영상 전달하기 | 이미 열린 청중 창 하나 | 창을 닫았다가 다시 열면 새 대상이다. |
-| 브라우저와 장표 사이를 오가기 | 사용자가 직접 선택한 화면 | 다른 앱과 알림도 담긴다. |
-
-선택을 자동으로 넓히거나 포커스를 따라가지 않는다. 새 창 포함 여부와 다른 공간으로 이동했을 때의 실제 결과는 확인해야 한다.
-
-## 조작 기록의 경계
-
-native/Activity.swift는 녹화 대상과 동의가 확인된 뒤에만 동작한다. 시스템의 입력 모니터링 허용과 앱의 동의는 별개다. 첫 영상 샘플 이후 수집을 시작하고 녹화 종료 시 해제한다. macOS 15.2 이전, 권한 거절, 선택 식별 실패에는 조작 기록 없이 진행한다.
-
-- 전체 화면과 영역은 선택한 사각형만 확인한다. 앱과 창은 포인터 아래 최상단 창이 전면 앱에 속하며 선택한 소유자와 창 조건을 만족해야 한다. Lean에서 생성한 pointerArea가 두 경로 중 하나만 평가한다. 창이나 선택 영역 기준 0~1 좌표만 보존한다. 이동은 80 ms 간격으로 표본화하고 스크롤은 방향 전환 또는 100 ms마다 합산한다.
-- 편집 동작은 선택한 앱 프로세스에 한정한다. 다른 앱 활성화, 보안 입력, 선택 창 구분 실패, 선택 앱의 창이 다른 화면에 걸친 경우 건너뛴다. 단축키는 물리적 키 위치를 기준으로 지원하는 명령으로 분류한다. 실제 앱에서 그 명령이 실행됐다는 증거는 아니다. 일반 입력은 최대 초당 한 건의 typing으로 합친다.
-- src/activity.rs는 캡처 프로세스가 보낸 한 줄에서 허용한 동작과 수치만 JSON으로 재구성한다. 새로운 필드나 임의 문자열을 그대로 전달하지 않는다. 외부 호스트가 명시적으로 제공한 event는 별도 계약이다.
-- src/session.rs가 poll로 도우미 출력과 제어 소켓을 함께 기다리고 읽은 사건에 시각을 붙인다. 입력이 없을 때는 신호 처리 확인용으로 최대 1초만 기다린다. ms는 처리 시각이므로 창 조회, 집계와 대기 비용이 포함된다. 조작은 종료 시, 호스트 이벤트는 응답 전에 동기화한다. input 필드는 시작 당시 사용 가능 범위이며 개별 동작의 수집 성공을 보증하지 않는다.
-
-## 메뉴 막대 상태
-
-native/Mark.swift에서 같은 말풍선과 파형을 그려 메뉴와 앱 아이콘에 쓴다. 대기는 외곽선, 녹화 중은 채워진 모양과 시간으로 구분한다. 메뉴에서 시작하면 녹화기가 받은 마이크 표본의 음량을 초당 최대 네 번 표시한다. 동작 줄이기와 CLI 녹화에서는 정지해 있다. 녹화 전체 최고치가 −50dBFS 미만이면 quietMic, 측정값이 없으면 unmeasuredMic로 구분한다. 사람의 말이 들리는지는 직접 확인한다. tools/Icon.swift는 빌드할 때만 실행한다.
-
-## 설정과 복귀
-
-마이크는 메뉴 앱이 마지막 선택을 기억한다. 조작 기록은 native/InteractionSettings.swift가 기존 캡처 프로세스의 설정을 유지하며 동의 여부, 다음 녹화의 설정, 시스템 권한을 구분한다. 메뉴와 CLI는 같은 프로세스에 상태를 묻는다. 조회는 설정을 쓰거나 권한을 요청하지 않는다. 녹화 중에는 준비 응답으로 확인한 범위를 표시한다.
-
-녹화 준비가 끝나면 첫 영상 시각으로 회차 폴더를 YYYY-MM-DD-HH-mm-ss-SSS 형식으로 바꾼다. AVAssetWriter가 HEVC 영상과 선택한 마이크의 AAC 음성을 recording.partial.mp4에 직접 쓰고, 완료되면 Rust가 recording.mp4로 바꾼다. 메뉴를 열 때와 녹화가 끝날 때 최근 녹화를 다시 확인한다. src/archive.rs에서 녹화 시작 현지 시각이 가장 늦은 완료본 중 manifest의 ID와 실제 영상 크기가 맞는 파일을 고른다. 사용자가 파일을 옮기거나 녹화가 중단되어도 이전 완료본을 찾을 수 있다.
-
-## 선택과 복구
-
-메뉴의 대상과 녹화 중 표시는 Target의 같은 이름을 사용한다. --pick으로 받은 대상의 첫 동작은 proofs/Route.lean이 정하고 native/Route.swift를 생성한다. 앱, 윈도우, 전체 화면은 각각 해당 macOS 선택기를 연다. 선택 영역은 각 화면에 드래그 패널부터 연다. 처음 누른 화면에 사각형을 한정하고 확정한 뒤에만 SCShareableContent를 조회한다. 화면 ID와 경계를 대조하고 권한 대기 후 스트림 설정 직전에도 다시 검사한다. 각 축에 대해 Lean에서 생성한 fits를 사용한다. 영역 녹화의 sourceRect가 없거나 범위를 벗어나면 스트림을 만들지 않는다.
-
-취소는 종료 코드 2에서 Rust가 빈 회차를 정리하고 cancelled를 돌려준다. 화면, 마이크, 디스플레이 변경, 저장 공간 오류는 각각 20부터 23까지 전달한다. 메뉴는 다음 시도까지 문제를 표시하고 권한 문제에는 해당 설정으로 가는 동작을 붙인다. 시작 오류에 별도 모달을 띄우지 않는다. macOS의 권한 창은 시스템이 관리한다.
-
-## 준비와 기록의 경계
-
-사용자가 대상을 고르는 --pick 경로에서 처음 쓰는 영역이나 새 마이크 권한은 시작 확인을 거친다. 선택 영역의 준비용 스트림은 선택한 사각형에 한정한다. 마이크 없이 열고 받은 샘플을 버린 뒤 닫는다. 마이크 허용 대화상자는 미리 나타날 수 있다. 녹화용 Recorder 생성에는 StartPermit이 필요하다. 취소 또는 준비 실패는 허가를 반환하지 않는다. 실제 영상과 요청한 음성 샘플이 모두 기록된 뒤에만 ready와 타이머를 시작하고 다음 영역 녹화에 대한 준비 완료를 기억한다. CLI의 직접 지정은 대화형 확인을 추가하지 않는다.
-
-시스템 추가 안내창의 종료를 추적하는 공개 콜백을 전제하지 않는다. 시작 버튼은 사용자가 준비됐다는 별도 신호다. 운영체제가 나중에 띄우는 모든 안내창을 차단하지는 않는다. 첫 녹화 중 권한이 바뀌면 새로 선택해야 할 수 있다.
+See [verification](Verification.md) for the executable rules and their limits.

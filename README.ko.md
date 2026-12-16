@@ -14,23 +14,32 @@
 
 ## 설치
 
-macOS 15 이상에서 소스를 빌드합니다. [Apple 개발 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2+ SDK), [Rust 1.89 이상](https://rustup.rs/), Git, Make와 첫 빌드용 인터넷 연결이 필요합니다. Apple 개발 도구가 없다면 먼저 `xcode-select --install`을 실행하세요.
+macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
+
+**Homebrew** · 이 [포뮬러](Formula/spkaloud.rb)는 최신 main을 이 Mac에서 빌드합니다. 내용을 검토한 뒤 이 포뮬러에만 신뢰를 부여하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+
+```sh
+brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
+brew trust --formula spilist/spkaloud/spkaloud
+brew install --HEAD spilist/spkaloud/spkaloud
+spka menu
+```
+
+메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
+
+<details>
+<summary>Homebrew 없이 직접 빌드하기</summary>
+
+[Rust 1.89 이상](https://rustup.rs/), Git, Make와 첫 빌드용 인터넷 연결이 필요합니다. 실행에 Lean, Java, FFmpeg는 필요 없습니다.
 
 ```sh
 git clone https://github.com/spilist/spkaloud.git
 cd spkaloud
 make install
-open "$HOME/Applications/spkaloud.app"
+"$HOME/.local/bin/spka" menu
 ```
 
-메뉴 막대의 말풍선을 찾으세요. 앱은 `~/Applications`에 설치되고 CLI는 `~/.local/bin/spka`로 연결됩니다. 로컬 빌드에 관리자 권한, 개발자 계정, Lean, Java, FFmpeg는 필요 없습니다.
-
-<details>
-<summary>업데이트, 서명, 삭제</summary>
-
-앱을 종료하고 리포에서 `git pull --ff-only`와 `make install`을 다시 실행합니다. 임시 서명으로 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 키체인에 개발자 인증서가 있다면 처음부터 같은 인증서로 `make install SIGN_IDENTITY="Apple Development"`를 사용하세요. 앱의 위치를 옮기면 CLI 링크도 바꿔야 합니다.
-
-삭제하려면 앱을 종료하고 CLI 링크를 지운 뒤 앱을 휴지통으로 옮기세요. 녹화 파일은 `~/Movies/spkaloud`에 남습니다.
+앱은 `~/Applications`에 설치됩니다. CLI를 사용하려면 `~/.local/bin`을 PATH에 추가하세요. 업데이트하려면 앱을 종료하고 `git pull --ff-only`와 `make install`을 실행하세요. 삭제할 때는 앱과 CLI 링크만 지우면 됩니다.
 
 </details>
 
@@ -53,26 +62,38 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 중지 후 **검토 요청 복사**를 눌러 같은 Mac의 에이전트에게 붙여 넣으세요. 마이크가 매우 작거나 조작 기록에 이상이 있으면 **최근 녹화 열기** 아래에 표시됩니다. 조작하지 않은 녹화도 포인터 기록이 비어 있을 수 있습니다.
 
+**구간 내보내기…**에서 대표 화면을 보고 시작과 끝을 지정하세요. 영상과 조작 기록을 새 폴더에 저장하거나 음성만 WAV로 꺼낼 수 있습니다. 재시작이나 녹화 실패 뒤에도 이전 완료본은 열 수 있습니다. 복사와 내보내기는 메뉴에서 녹화 중임을 확인한 회차에만 표시됩니다. 오래된 녹화는 CLI에서 ID로 지정하세요.
+
 > 불편을 말한 곳의 직전과 직후를 비교해 줘. 말한 내용, 화면에서 본 사실, 추측을 구분하고 소리를 못 들었다면 알려 줘.
 
 외부에 공유할 때는 영상과 음성을 먼저 확인하세요. [OpenAI 동영상 이해](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding)를 지원하는 클라이언트에 MP4를 첨부할 수 있습니다. 음성 전달은 모델과 클라이언트에 따라 다릅니다. HEVC를 읽지 못하면 H.264 사본을 사용하세요.
 
 ## CLI
 
-**권한 요청 없이 예제부터** · 설치 후 리포 루트에서 실행합니다. 실제 녹화 엔진에 합성 화면과 eSpeak 음성을 넣은 샘플입니다. 1.958초에 미리보기를 닫고 2.121초에 편집기가 1장으로 돌아옵니다. 시간은 앱이 전달한 사건의 수신 기준입니다.
+**권한 요청 없이 예제부터** · 설치 후 이 리포를 내려받아 루트에서 실행합니다. 실제 녹화 엔진에 합성 화면과 eSpeak 음성을 넣은 샘플입니다. 1.958초에 미리보기를 닫고 2.121초에 편집기가 1장으로 돌아옵니다. 시간은 앱이 전달한 사건의 수신 기준입니다.
 
 ```sh
-export PATH="$HOME/.local/bin:$PATH"
 (
   export SPKA_HOME="$PWD/docs/sample"
   spka inspect latest
+  spka overview latest overview.png
   spka events latest 1800 2200
   spka frame latest 1800 before.png
   spka frame latest 2200 after.png
 )
 ```
 
+[이 명령으로 만든 대표 화면 보기](docs/media/overview.png)
+
 **내 녹화 검토** · 사용자가 지정한 회차를 우선하세요. `spka inspect latest`는 가장 최근 완료본의 ID, 영상·이벤트 경로, 음량 최고치, 조작 집계와 점검 사항을 JSON 한 줄로 반환합니다. 이후에는 해당 ID를 고정하세요. `events ID 시작 끝`은 밀리초 단위로 시작을 포함하고 끝을 제외합니다. `frame`은 기존 파일을 덮어쓰지 않습니다. 새 녹화나 외부 전송은 요청이 있을 때만 합니다.
+
+| 같은 회차에서 찾기 | 명령 |
+|---|---|
+| 화면 변화, 조작 수, 음량을 최대 12개 구간으로 요약 | `spka overview "$ID" sheet.png` |
+| 음성만 듣기 | `spka audio "$ID" 0:01 0:04 voice.wav` |
+| 영상과 시작 시각을 0으로 맞춘 조작 기록 | `spka clip "$ID" 0:01 0:04 excerpt` |
+
+시간은 밀리초 또는 `분:초.밀리초`입니다. 화면 표본은 짧은 변화를 놓칠 수 있습니다. 음량은 발화 여부를 판정하지 않습니다. 외부에 공유하기 전에 영상과 조작 기록을 모두 확인하세요.
 
 ### 녹화와 외부 앱 연결
 
@@ -81,7 +102,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | 작업 | 명령 |
 |---|---|
 | 활성 회차 확인 | `spka status` |
-| 장면 기록 | `spka event "$ID" slide '{"id":"intro"}'` |
+| 화면 전환 기록 | `spka event "$ID" view '{"id":"settings"}'` |
 | 해당 회차 종료 | `spka stop "$ID"` |
 
 `spka start`의 기본값은 윈도우 선택과 마이크 켜짐입니다. 음성을 빼려면 `--screen-only`를 추가합니다. 대상은 하나만 지정합니다.
@@ -103,11 +124,11 @@ export PATH="$HOME/.local/bin:$PATH"
 
 | Apple M1 Max에서 측정한 항목 | 결과 |
 |---|---:|
-| 메뉴 앱, CLI, 도우미, 아이콘 합계 | 1.26MB |
-| 대기 중 메뉴의 물리 메모리 부담 | 12.0MiB |
-| 저장 후 파일 크기가 완료 기록과 일치한 짧은 합성 녹화 | 100/100 |
-| CLI 상태 조회 중앙값 | 2.93~3.30ms |
-| 외부 앱 이벤트 저장 중앙값 | 7.01~7.39ms |
+| 메뉴 앱, CLI, 도우미, 아이콘 합계 | 1.36MB |
+| 대기 중 메뉴의 물리 메모리 부담 | 12.2MiB |
+| 30분 합성 영상 요약과 대표 화면 생성 | 1.09~1.48초 |
+| CLI 상태 조회 중앙값 | 2.60~3.35ms |
+| 외부 앱 이벤트 저장 중앙값 | 6.98~7.02ms |
 
 [100회 반복, 녹화 중 CPU와 전력 추정, 15분 분량의 가속 실험](docs/Measurements.ko.md)
 
@@ -123,4 +144,4 @@ Rust가 회차·명령·보관을 담당합니다. Swift는 AppKit, ScreenCaptur
 
 증명 범위는 생성 규칙과 모델에 한정됩니다. OS 권한, 실제 장치 입력, 코드 생성기 자체, 전원 차단 시 내구성은 별도 검증이 필요합니다.
 
-[개발과 측정](docs/Measurements.ko.md) · [핵심 원칙(영문)](docs/Principles.md) · [설계](docs/Architecture.md) · [검증](docs/Verification.md)
+[개발과 측정](docs/Measurements.ko.md) · [핵심 원칙(영문)](docs/Principles.md) · [설계(영문)](docs/Architecture.md) · [검증(영문)](docs/Verification.md)
