@@ -154,6 +154,14 @@ theorem pageProgress (cursor lo hi : Nat) (a : lo ≤ cursor) (b : cursor < hi) 
   simp only [page]
   omega
 
+theorem resumePartition (cursor lo hi t : Nat) (a : lo ≤ cursor) (b : cursor < hi) :
+    let next := (page (· - ·) (· + ·) min max cursor lo hi 60000 2000).2.1
+    (cursor ≤ t ∧ t < hi ↔ (cursor ≤ t ∧ t < next) ∨ (next ≤ t ∧ t < hi)) ∧
+    ¬ ((cursor ≤ t ∧ t < next) ∧ (next ≤ t ∧ t < hi)) := by
+  have h := pageProgress cursor lo hi a b
+  simp only [page] at *
+  omega
+
 def explicitNote {B : Type} (both : B → B → B) (neg : B → B) (host marked : B) :=
   both (neg host) marked
 

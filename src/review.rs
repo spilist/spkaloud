@@ -353,7 +353,16 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
 }
 
 pub fn windows(summary: &Value, from: u64, to: u64, sheet: Option<&Path>) -> Result<Vec<Value>> {
-    let mut bins = preview(summary, from, to)?;
+    render(summary, from, to, sheet, preview(summary, from, to)?)
+}
+
+pub fn render(
+    summary: &Value,
+    from: u64,
+    to: u64,
+    sheet: Option<&Path>,
+    mut bins: Vec<Value>,
+) -> Result<Vec<Value>> {
     let width = window_width(from, to);
     let mut cmd = crate::native()?;
     cmd.arg("overview")

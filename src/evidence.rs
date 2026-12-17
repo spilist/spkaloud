@@ -1,7 +1,8 @@
 use crate::{policy, review};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::Path};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, fs, os::unix::fs::MetadataExt, path::Path};
 
 fn duration(summary: &Value) -> Result<u64> {
     summary["durationMs"]
@@ -448,6 +449,83 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+fn source(s: &Value) -> Result<Value> {
+    let video = Path::new(s["video"].as_str().context("Missing video")?);
+    let m = video.symlink_metadata()?;
+    ensure!(m.is_file(), "Expected a regular movie");
+    let stamp = [
+        m.dev(),
+        m.ino(),
+        m.len(),
+        m.ctime() as u64,
+        m.ctime_nsec() as u64,
+        m.mtime() as u64,
+        m.mtime_nsec() as u64,
+    ];
+    let key = Sha256::digest(stamp.map(u64::to_be_bytes).as_flattened());
+    let mut result = json!({"revision":format!("{key:x}")});
+    if s["id"].as_str().is_some_and(crate::archive::valid_id) {
+        result["id"] = s["id"].clone();
+    }
+    Ok(result)
+}
+
+fn bind(dir: &Path, source: &Value) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    let path = dir.join("source.json");
+    if !path.try_exists()? {
+        ensure!(
+            fs::read_dir(dir)?.next().is_none(),
+            "Choose an empty review directory"
+        );
+        review::stage(&path, |tmp| {
+            let file = tmp.join("source.json");
+            fs::write(&file, serde_json::to_vec_pretty(source)?)?;
+            Ok(file)
+        })?;
+    }
+    ensure!(
+        path.symlink_metadata()?.is_file()
+            && serde_json::from_slice::<Value>(&fs::read(path)?)? == *source,
+        "This folder belongs to another recording or revision. Check source.json and use the original input or a new directory"
+    );
+    Ok(())
+}
+
+fn seal(dir: &Path, page: &Value) -> Result<Value> {
+    let mut hash = Sha256::new();
+    hash.update(serde_json::to_vec(page)?);
+    for name in ["sheet.png", "voice.wav"] {
+        if name == "voice.wav" && page["audio"].is_null() {
+            continue;
+        }
+        let path = dir.join(name);
+        let m = path.symlink_metadata()?;
+        ensure!(m.is_file() && m.len() > 0, "Missing review media");
+        hash.update(m.len().to_be_bytes());
+        std::io::copy(&mut fs::File::open(path)?, &mut hash)?;
+    }
+    Ok(json!(format!("{:x}", hash.finalize())))
+}
+
+fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
+    let path = dest.join("page.json");
+    ensure!(
+        dest.symlink_metadata()?.is_dir() && path.symlink_metadata()?.is_file(),
+        "Invalid page"
+    );
+    let saved: Value = serde_json::from_slice(&fs::read(path)?)?;
+    let windows = saved["windows"].as_array().context("Missing windows")?;
+    ensure!(bins.len() == windows.len(), "Incomplete page");
+    for (bin, window) in bins.iter_mut().zip(windows) {
+        bin["frame"] = window["frame"].clone();
+    }
+    page["windows"] = bins.into();
+    page["sha256"] = seal(dest, page)?;
+    ensure!(saved == *page, "Page damaged or inputs changed");
+    Ok(())
+}
+
 pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     let (args, output) = match args {
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
@@ -476,25 +554,37 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     ];
     let mut page = json!({"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
     if let Some(dir) = output {
-        std::fs::create_dir_all(dir)?;
-        let dest = dir.join(format!("{cursor}-{next}"));
-        ensure!(
-            !dest.try_exists()?,
-            "Page already exists at {}. Read its page.json for nextAtMs or choose a new directory",
-            dest.display()
-        );
-        review::stage(&dest, |tmp| {
-            page["windows"] = with_voice(&s, tmp, from, to, || {
-                review::windows(&s, from, to, Some(&tmp.join("sheet.png")))
-            })?
-            .into();
-            page["sheet"] = "sheet.png".into();
-            if s["microphone"] == true {
-                page["audio"] = "voice.wav".into();
-            }
-            std::fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;
-            Ok(tmp.to_owned())
-        })?;
+        page["source"] = source(&s)?;
+        bind(dir, &page["source"])?;
+        page["sheet"] = "sheet.png".into();
+        if s["microphone"] == true {
+            page["audio"] = "voice.wav".into();
+        }
+        let bins = review::preview(&s, from, to)?;
+        let plan = Sha256::digest(serde_json::to_vec(&(&page, &bins))?);
+        let key = format!("{plan:x}");
+        let dest = dir.join(format!("{cursor}-{next}-{}", &key[..16]));
+        let reused = dest.try_exists()?;
+        if reused {
+            restore(&dest, &mut page, bins)
+                .context("Cannot reuse this page. Preserve it and choose a new directory")?;
+            ensure!(source(&s)? == page["source"], "Movie changed during review");
+        } else {
+            review::stage(&dest, |tmp| {
+                page["windows"] = with_voice(&s, tmp, from, to, || {
+                    review::render(&s, from, to, Some(&tmp.join("sheet.png")), bins)
+                })?
+                .into();
+                ensure!(
+                    source(&s)? == page["source"],
+                    "Movie changed during extraction"
+                );
+                page["sha256"] = seal(tmp, &page)?;
+                fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;
+                Ok(tmp.to_owned())
+            })?;
+        }
+        page["reused"] = reused.into();
         for key in ["sheet", "audio"] {
             if let Some(file) = page[key].as_str() {
                 page[key] = json!(dest.join(file));

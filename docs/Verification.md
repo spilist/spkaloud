@@ -42,7 +42,9 @@ Use disposable documents and synthetic text. Only record a real person with expl
 - In a long session, compare a spoken cue near each end against the picture and event timestamps. Record time to find both cues, missing evidence and resource usage.
 - Exercise an interruption and a full disk. A previous valid recording should remain accessible without being handed off as the new result.
 
-A reviewer can lose the next command when a terminal closes after extraction. Repeating the complete command risks a duplicate export or accidentally switching to a newer recording. A synthetic 133-second input bounded to 1.5–130 seconds resumed twice using only the original input, original bounds and nextAtMs from each page.json. The resulting intervals matched the next argument arrays. The offline check verifies that the sample receipt omits its source path. The AppKit fixture verifies that copying an audio-only request never suggests opening the WAV as a video.
+The Lean theorem `resumePartition` partitions the remaining half-open interval into one owned page and the rest. It says nothing about the local filesystem, recorded media or what a person has reviewed.
+
+A 133-second loop of the public synthetic sample was restricted to 1.5–130 seconds. A newer session became latest after page one. The original folder rejected that input and resumed twice using the saved library ID, bounds and next offset. Changing event timing in the first page produced a new first page, preserved the old one and reused the second. Seven paired runs on this Mac for the middle 60 seconds gave median wall times of 1,384 ms for a fresh folder and 42 ms for a verified retry. The comparison includes CLI startup and covers one synthetic movie with a warm filesystem cache. The offline check rejects damaged audio and cross-input reuse. The AppKit fixture verifies that copying an audio-only request never suggests opening the WAV as a video.
 
 ## Release review
 

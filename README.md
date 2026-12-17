@@ -130,7 +130,9 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 **Review a long recording.** Run `spka review "$ID" --out pages` for a timestamped sheet and matching audio when available. An orange square below a thumbnail counts notes in that interval. Follow the `annotations` argument arrays to inspect each marked time. Follow `next` until null. Each page covers one minute plus up to two seconds of context on each side. Pass START END before `--out` to restrict every page. Omit `--out` to preview the plan without writing files. `moments` keeps every explicit note in the interval, samples up to 24 other candidates and reports gaps in `outsideDefaultWindowsMs`.
 
-**Resume after an interruption.** Each folder contains a `page.json` with the time range and next offset. For example, if `nextAtMs` is 60000, run `spka review "$ID" --at 60000 --out pages`. Keep the same input and any original START END before `--at`. A null offset ends extraction. Report only the material you actually heard and saw.
+**Resume after an interruption.** Read `rangeMs` and `nextAtMs` in the last `page.json`. Use the original input and bounds, for example `spka review "$ID" --at 60000 --out pages`. A null offset ends extraction. Report only what you actually saw and heard.
+
+**Source build after 0.2.0.** Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). Changed page plans get a separate folder. A different movie or damaged page requires a fresh destination.
 
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 

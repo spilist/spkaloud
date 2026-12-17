@@ -18,9 +18,14 @@ cli=target/build/spkaloud.app/Contents/MacOS/spka
 offline "$cli" compare latest latest --event closePreview | grep -q '"alignment":"closePreview"'
 offline "$cli" event --help | grep -q 'change.applied'
 offline "$cli" review latest 1200 2500 --out "$out/pages" | grep -q '"contextMs":\[1200,2500\].*"next":null'
-test -s "$out/pages/1200-2500/sheet.png" && test -s "$out/pages/1200-2500/voice.wav"
-grep -q '"nextAtMs": null' "$out/pages/1200-2500/page.json"
-if grep -F "$SPKA_HOME" "$out/pages/1200-2500/page.json"; then exit 1; fi
+page=$(echo "$out"/pages/1200-2500-*)
+test -s "$page/sheet.png" && test -s "$page/voice.wav"
+grep -q '"nextAtMs": null' "$page/page.json"
+if grep -F "$SPKA_HOME" "$page/page.json"; then exit 1; fi
+offline "$cli" review latest 1200 2500 --out "$out/pages" | grep -q '"reused":true'
+if offline "$cli" review "$SPKA_HOME"/*/recording.mp4 100 500 --out "$out/pages"; then exit 1; fi
+printf X >> "$page/voice.wav"
+if offline "$cli" review latest 1200 2500 --out "$out/pages"; then exit 1; fi
 offline "$cli" overview latest "$out/contact.png" > /dev/null
 offline "$cli" moments latest | grep -q '"host"'
 offline "$cli" around latest 1958 --out "$out/incident" | grep -q 'closePreview'
