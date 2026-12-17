@@ -43,6 +43,10 @@ Describe one way a user could fail even if every command succeeds. Follow the en
 
 ## Local builds
 
-`make run` builds the menu and its sibling commands in `target/local` using ad hoc signatures. Use `make run DEBUG=1` for aggregate diagnostics. A developer with an existing signing identity may set `SIGN_IDENTITY` to keep a consistent identity across builds. The default requires no certificate. The installed, development and Homebrew copies may have different permissions.
+`make run` builds the menu and its sibling commands in `target/local` using ad hoc signatures. The development menu has one launch path (`target/local/spkaloud.app`) and a distinct bundle ID (`com.spilist.spkaloud.dev`). `make run` checks the live executable path. The version and development flags appear under Quit. Use `make run DEBUG=1` for aggregate diagnostics. The development bundle carries the flag across a Launch Services restart. Quit and run `make run` to clear it. A release bundle never receives that setting from Make.
+
+When changing launch or permissions, quit the idle development menu, then run `open -b com.spilist.spkaloud.dev`. Verify the same executable path with `ps -p "$(pgrep -x spkaloud)" -o comm=` and check the flags in the menu again. Keep benchmark binaries outside launchable app bundles. A temporary interactive app must have its own bundle ID. Remove it after measurement.
+
+A developer with an existing signing identity may set `SIGN_IDENTITY` to keep a consistent identity across builds. The default requires no certificate. The installed, development and Homebrew copies may have different permissions.
 
 The local tap check used a private Homebrew prefix, a local Git snapshot in place of the release tag and the available Rust toolchain in place of downloading a second one. It exercised the tagged formula build, CLI symlink, version, help, code signature and overview command. A fresh installation from the public remote with automatic Rust dependency resolution is a separate release check.

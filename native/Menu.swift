@@ -38,6 +38,12 @@ struct Response: Decodable {
     private var home: URL?
     private var recentEntry: NSMenuItem?
     private var warning: NSMenuItem?
+    private var signal: NSMenuItem?
+    private let build = [
+        Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String,
+        Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true ? "Dev" : nil,
+        ProcessInfo.processInfo.environment["SPKA_DEBUG"] == "1" ? "Debug" : nil
+    ].compactMap { $0 }.joined(separator:" · ")
     private var quietSince = 0.0
     private var checkedStorage = -60.0
     private var lowSpace = false
@@ -379,6 +385,10 @@ struct Response: Decodable {
             let bytes = try? home.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity
             lowSpace = bytes.map { $0 < 256*1024*1024 } ?? false
         }
+        if let signal {
+            let status = level.map { $0 > 1 ? label("마이크 입력 감지","Mic signal detected") : label("마이크 입력이 작음","Low mic signal") } ?? label("마이크 입력 확인 중…","Checking mic signal…")
+            if signal.title != status { signal.title = status }
+        }
         let quiet = owned && active?.microphone == true && (level ?? 0) <= 1 && now-quietSince > 30
         let message = lowSpace ? label("저장 공간 256MB 미만","Under 256 MB free") :
             quiet ? label("30초간 마이크 입력이 매우 작음","Very little mic signal for 30s") : nil
@@ -395,6 +405,7 @@ struct Response: Decodable {
 
     private func render() {
         menu.removeAllItems()
+        signal = nil
         micEntry = nil
         actionEntry = nil
         copyEntry = nil
@@ -430,10 +441,12 @@ struct Response: Decodable {
             let summary = [name,mic,input].joined(separator:" · ")
             menu.addItem(.sectionHeader(title:summary))
             item.button?.toolTip = summary
+            if owned && active.microphone == true { signal = add("") }
             warning = add("")
             tick()
             annotation(label("화면에 표시…","Annotate Frame…"))
             let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
+            stop.toolTip = build
             if stopKey == nil && !NSWorkspace.shared.isVoiceOverEnabled {
                 stop.subtitle = label("⌃⌥S 사용 불가 · 여기서 중지하세요","⌃⌥S unavailable · Stop here")
             }
@@ -472,7 +485,7 @@ struct Response: Decodable {
             describeLast()
         }
         _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
-        if !owned && !busy { _ = add(label("spkaloud 종료","Quit spkaloud"),#selector(quit)) }
+        if !owned && !busy { add(label("spkaloud 종료","Quit spkaloud"),#selector(quit)).subtitle = build }
     }
 
     private func describeLast() {

@@ -6,9 +6,12 @@ COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/T
 MENU := native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
-CONTENTS := $(APP)/Contents
+CONTENTS = $(APP)/Contents
 SIGN_IDENTITY ?= -
-DEV_APP := target/$(if $(filter -,$(SIGN_IDENTITY)),local/,)spkaloud.app
+DEV_APP := target/local/spkaloud.app
+app: APP := $(DEV_APP)
+app: ID := com.spilist.spkaloud.dev
+bundle: ID := com.spilist.spkaloud
 
 .PHONY: app bundle run install
 INSTALL_HOME ?= $(HOME)
@@ -25,24 +28,32 @@ install: bundle
 	test -L "$$cli" || ln -s "$$bin" "$$cli"; \
 	printf 'Installed %s\nCLI %s\n' "$$app" "$$cli"
 
-app: bundle
-	@if pgrep -fx "$(CURDIR)/$(DEV_APP)/Contents/MacOS/spkaloud" >/dev/null; then echo "Quit spkaloud before updating." >&2; exit 1; fi
-	ditto $(APP) $(DEV_APP)
-	codesign --verify --deep --strict $(DEV_APP)
-
 run: app
-	open $(if $(filter 1,$(DEBUG)),--env SPKA_DEBUG=1) $(DEV_APP)
+	@set -eu; app="$(CURDIR)/$(DEV_APP)"; bin="$$app/Contents/MacOS/spkaloud"; \
+	open -n "$$app"; \
+	for i in {1..50}; do \
+		pid=$$(pgrep -x spkaloud || true); \
+		if test -n "$$pid" && test "$$(ps -p "$$pid" -o comm=)" = "$$bin"; then \
+			echo "$$bin · $$("$$app/Contents/MacOS/spka" --version) · PID $$pid · DEBUG=$(if $(filter 1,$(DEBUG)),1,0)"; exit 0; \
+		fi; sleep .1; \
+	done; echo "Could not verify $$bin. Check running copies of spkaloud." >&2; exit 1
 
-bundle: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
+.PHONY: binaries
+binaries: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cargo build --release --locked
+	cp target/spkaloud.icns target/release/
+
+app bundle: binaries
+	@if test "$@" = app && { pgrep -x spkaloud >/dev/null || pgrep -x spka-capture >/dev/null; }; then echo "Finish recording and quit spkaloud before updating." >&2; exit 1; fi
 	mkdir -p $(CONTENTS)/MacOS $(CONTENTS)/Resources
 	cp target/spkaloud.icns $(CONTENTS)/Resources/
-	cp target/spkaloud.icns target/release/
 	cp target/release/spka target/release/spka-capture target/release/spkaloud $(CONTENTS)/MacOS
 	cp native/App.plist $(CONTENTS)/Info.plist
+	plutil -replace CFBundleIdentifier -string "$(ID)" $(CONTENTS)/Info.plist
+	@if test "$@" = app && test "$(DEBUG)" = 1; then plutil -insert LSEnvironment -json '{"SPKA_DEBUG":"1"}' $(CONTENTS)/Info.plist; fi
 	plutil -insert CFBundleShortVersionString -string "$$(target/release/spka --version | cut -d' ' -f2)" $(CONTENTS)/Info.plist
-	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i com.spilist.spkaloud.cli $(CONTENTS)/MacOS/spka
-	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i com.spilist.spkaloud.capture $(CONTENTS)/MacOS/spka-capture
+	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i $(ID).cli $(CONTENTS)/MacOS/spka
+	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i $(ID).capture $(CONTENTS)/MacOS/spka-capture
 	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" $(APP)
 	codesign --verify --deep --strict $(APP)
 
