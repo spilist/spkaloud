@@ -2,6 +2,8 @@
 
 [한국어](Measurements.ko.md) · [README](../README.md)
 
+Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of 0.1.0 the bundle totaled 1,561,814 bytes. Across 50 calls each, status median and p95 were 6.241 and 18.258 ms. Event write median and p95 were 8.176 and 11.446 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes. Historical measurements below predate this profile.
+
 ## Reproduce
 
 Run in a graphical Mac login. In addition to the [build prerequisites](../README.md#install), install [Lean via elan](https://lean-lang.org/install/) for the version pinned in `lean-toolchain`, the Rust components `rustfmt` and `clippy`, and FFmpeg with ffprobe and libx264. The optional model check needs Java and [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases). Use an absolute path to the jar.

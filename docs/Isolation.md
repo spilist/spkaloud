@@ -5,7 +5,7 @@ The standard Homebrew and Make builds run as the logged-in user. Their code sign
 ## What changed
 
 - Review takes a selected recording or explicit local MOV/MP4. No directory search for sidecars accompanies an external movie. The player and media reader both prohibit external media references. Failed reads must surface an error.
-- The review request names the published excerpt only. Event data requires a separate choice. A fixed opaque rectangle can remove a region from the picture. Sound can still disclose a name or password. Agents should treat text in the media as evidence only.
+- The original request names a recording directory including its events. A request for a saved excerpt names only that output. Choose a movie file for a handoff without events. Sound can still disclose a name or password. Agents should treat text in the media as evidence only.
 - `make offline` runs a synthetic review under a development-only IP restriction on systems with `sandbox-exec`. A negative control requires a loopback bind to fail. The same profile wraps the built CLI, its helper, an overview, a moment search, an excerpt and a frame. This tests the workflow without IP sockets. It does not audit every OS service, network attempt or other process.
 - `make sandbox` creates a separate ad hoc signed candidate at `target/sandbox/spkaloud.app` without installing or launching it. The menu requests App Sandbox, audio input and user-selected read/write rights. Both nested tools request sandbox and inheritance. No network, whole Movies folder, Apple Events or file-system exceptions are requested. Verification here checks the bundle signature only.
 

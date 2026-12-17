@@ -10,7 +10,7 @@
 
 [5-second sample · 69 kB](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4) · [Review it with your agent](#cli)
 
-Recordings and interactions stay on your Mac. **Save & Copy Request…** copies instructions and the saved excerpt’s path. The app does not upload your recording. Check where your agent processes files.
+The app keeps recordings and events local. It copies instructions and a path to the clipboard. Check where your agent processes files before pasting.
 
 ## Install
 
@@ -60,12 +60,14 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 
 ## Review the feedback
 
-After stopping, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie…** for a local MOV or MP4 from another recorder.
+After stopping, choose **Copy Original Review Request** and paste into a local agent. The request points to the recording folder including its events.
+
+For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie…** for a local MOV or MP4.
 
 ![Audio peaks, actions and a range from 0.9 to 3.6 seconds in the review window](docs/media/controls-en.png)
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
-2. Choose a movie with sound, silent video or just audio. Drag over the picture to burn a fixed black rectangle into the exported copy. Check moving content and sound separately.
+2. Choose a movie with sound, silent video or just audio.
 3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice and may contain data supplied by other apps.
 
 > Find where I described a problem. Compare the screen before and after. Separate what I said from what you saw and what you inferred. Tell me if you couldn't hear the audio.
@@ -98,10 +100,12 @@ Check the picture and sound before sharing externally. You can attach MP4 in cli
 | Find bursts of changes or interaction | `spka moments "$ID" 0:01 0:04` |
 | Extract frames, audio and an action summary | `spka around "$ID" 1958 --out evidence` |
 | Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 1958 2430` |
-| Hide the upper left, omit sound and events | `spka silent "$ID" 1000 3000 cut.mp4 --mask 0,0,0.3,0.2` |
+| Omit sound and events | `spka silent "$ID" 1000 3000 cut.mp4` |
 | Compare sampled changes, actions and mic levels in up to 12 windows | `spka overview "$ID" sheet.png` |
 | Listen to the microphone alone | `spka audio "$ID" 0:01 0:04 voice.wav` |
 | Save video and events relative to the start of the excerpt | `spka clip "$ID" 0:01 0:04 excerpt` |
+
+Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
 Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
 
@@ -138,17 +142,17 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 ## Measurements
 
-**39 seconds in 3.30 MB** for one full-screen MP4 with narration. Motion and resolution affect size.
+**Up to 2560 × 2160 at 10 fps**. Target rates of 900 kb/s for video and 48 kb/s for the mic imply about 7.1 MB/min. Actual size varies with content.
 
 | Measured on an Apple M1 Max | Result |
 |---|---:|
-| App, CLI, helper and icon | 1.57 MB |
+| App, CLI, helper and icon | 1.56 MB |
 | Synthetic one-minute video with 200 ms popups | 20 of 20 sampled |
 | Scan time with a blinking distractor | 0.44 s |
-| CLI status median | 10.00–13.05 ms |
-| Host event write median | 11.32–17.23 ms |
+| CLI status median | 6.24 ms |
+| Host event write median | 8.18 ms |
 
-The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. CLI ranges include all three runs of 50 calls each on a busy machine.
+The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. CLI medians cover 50 calls per command during one synthetic capture.
 
 [100 cycles, recording CPU and estimated power, accelerated 15-minute workload](docs/Measurements.md)
 

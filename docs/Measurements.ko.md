@@ -2,6 +2,8 @@
 
 [English](Measurements.md) · [README](../README.ko.md)
 
+현재 설정은 HEVC 900kbps, AAC 48kbps입니다. 0.1.0 합성 측정에서 앱은 1,561,814바이트였습니다. 명령별 50회 실행 결과 중앙값과 p95는 상태 조회 6.241ms와 18.258ms, 이벤트 저장 8.176ms와 11.446ms였습니다. 5초 합성 MP4는 294,603바이트이고 보고된 영상 누락은 0프레임입니다. 실제 데스크톱 용량을 추정하기에는 부족합니다. 아래는 이전 설정에서 얻은 값입니다.
+
 ## 재현하기
 
 [빌드 도구](../README.ko.md#설치)에 더해 [elan](https://lean-lang.org/install/)으로 관리하는 Lean, Rust의 rustfmt와 clippy, libx264와 ffprobe를 포함한 FFmpeg가 필요합니다. 모델 검사는 Java와 [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases)를 사용합니다. GUI에 로그인한 Mac에서 실행하세요.
