@@ -6,7 +6,10 @@ import AppKit
         app.setActivationPolicy(.accessory)
         let delegate = Menu()
         app.delegate = delegate
-        DispatchQueue.global().asyncAfter(deadline:.now()+20) { exit(3) }
+        let watchdog = DispatchSource.makeTimerSource(queue:.global())
+        watchdog.setEventHandler { exit(3) }
+        watchdog.schedule(deadline:.now()+20)
+        watchdog.activate()
         Task {
             @MainActor func find(_ prefix:String, state:NSControl.StateValue? = nil) async -> (NSMenu,Int) {
                 while true {
@@ -18,6 +21,7 @@ import AppKit
             }
             @MainActor func click(_ label:String) async {
                 let (menu,index) = await find(label)
+                watchdog.schedule(deadline:.now()+20)
                 print("Menu",label)
                 fflush(stdout)
                 menu.performActionForItem(at:index)
