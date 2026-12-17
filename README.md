@@ -168,7 +168,7 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 | Attach a view change | `spka event "$ID" view '{"id":"settings"}'` |
 | End that session | `spka stop "$ID"` |
 
-`spka start` defaults to picking a window with the mic on. Add `--screen-only` to omit audio. Choose at most one target.
+`spka start` defaults to picking a window with the mic on. Add `--screen-only` to omit audio. Choose at most one target. Hosts can add `--stop-on-stdin-eof` to [stop recording when the host exits](docs/HostEvents.md#bind-a-recording-to-the-host-lifetime).
 
 | Option | Scope |
 |---|---|

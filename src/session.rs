@@ -48,7 +48,41 @@ pub fn request(value: Value) -> Result<()> {
     Ok(())
 }
 
-pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> {
+fn report(value: &Value) {
+    let _ = writeln!(std::io::stdout().lock(), "{value}");
+}
+
+fn poll_while_connected(fds: &mut [libc::pollfd], timeout: i32) -> Result<bool> {
+    loop {
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, timeout) } >= 0 {
+            break;
+        }
+        let error = std::io::Error::last_os_error();
+        if error.kind() != ErrorKind::Interrupted {
+            return Err(error.into());
+        }
+    }
+    if fds[0].fd == libc::STDIN_FILENO && fds[0].revents != 0 {
+        return Ok(matches!(std::io::stdin().read(&mut [0; 512]), Ok(1..)));
+    }
+    Ok(true)
+}
+
+pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: bool) -> Result<()> {
+    let readable = |fd| libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let mut fds = [
+        readable(if stop_on_eof { libc::STDIN_FILENO } else { -1 }),
+        readable(-1),
+        readable(-1),
+    ];
+    if stop_on_eof && !poll_while_connected(&mut fds[..1], 0)? {
+        report(&json!({"cancelled":true}));
+        return Ok(());
+    }
     let lock = File::open(".")?;
     lock.try_lock()
         .context("A recording already owns this directory")?;
@@ -75,6 +109,17 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         .stdout(Stdio::piped())
         .spawn()?;
     let mut output = BufReader::new(child.stdout.take().unwrap());
+    fds[1].fd = output.get_ref().as_raw_fd();
+    let mut disconnected = false;
+    while stop_on_eof && fds[1].revents == 0 {
+        if !poll_while_connected(&mut fds[..2], 1000)? {
+            if fds[1].revents == 0 {
+                disconnected = true;
+                let _ = child.kill();
+            }
+            break;
+        }
+    }
     let Some(ready) = (&mut output).lines().next() else {
         let status = child.wait()?;
         if !partial.exists() {
@@ -82,8 +127,8 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             fs::remove_file(dir.join("events.jsonl"))?;
             fs::remove_dir(&dir)?;
         }
-        if status.code() == Some(2) {
-            println!("{}", json!({"cancelled":true}));
+        if status.code() == Some(2) || disconnected {
+            report(&json!({"cancelled":true}));
             return Ok(());
         }
         forward_issue(status);
@@ -111,7 +156,9 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     let unavailable = flags.contains(&"unavailable");
     let mut diagnostics = if std::env::var("SPKA_DEBUG").as_deref() == Ok("1") {
         File::create_new(dir.join("diagnostics.jsonl"))
-            .map_err(|e| eprintln!("Diagnostics unavailable: {e}"))
+            .map_err(|e| {
+                let _ = writeln!(std::io::stderr(), "Diagnostics unavailable: {e}");
+            })
             .ok()
     } else {
         None
@@ -137,7 +184,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             .and_then(|v| v.parse::<u8>().ok())
             .filter(|n| *n <= 8)
         {
-            println!("{}", json!({"level":level}));
+            report(&json!({"level":level}));
         } else if debug && let Some(values) = line.strip_prefix("pointerStats ") {
             stats = values
                 .split_ascii_whitespace()
@@ -173,7 +220,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             log.sync_data()?;
         }
         if !durable && event["kind"] == "annotation" {
-            println!("{}", json!({"id":dir,"savedAnnotationMs":event["ms"]}));
+            report(&json!({"id":dir,"savedAnnotationMs":event["ms"]}));
         }
         counts.record(&event);
         Ok(event)
@@ -188,33 +235,21 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     }
     let server = UnixListener::bind(SOCKET)?;
     server.set_nonblocking(true)?;
-    eprintln!(
+    let _ = writeln!(
+        std::io::stderr(),
         "Recording ({mode}) — {} — Ctrl+C to finish",
         dir.canonicalize()?.display()
     );
     let state = json!({"elapsedMs":timeline::elapsed(start,now()?), "id":dir,"input":input,"inputUnavailable":unavailable,"microphone":mode=="mic","scope":target,"badge":flags.contains(&"badge")});
-    println!("{state}");
-    std::io::stdout().flush()?;
+    report(&state);
     let mut waiting = None;
-    let readable = |fd| libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let mut fds = [
-        readable(output.get_ref().as_raw_fd()),
-        readable(server.as_raw_fd()),
-    ];
+    fds[2].fd = server.as_raw_fd();
     while !STOP.load(Ordering::Relaxed) {
         let buffered = !output.buffer().is_empty();
-        if unsafe { libc::poll(fds.as_mut_ptr(), 2, if buffered { 0 } else { 1000 }) } < 0 {
-            let error = std::io::Error::last_os_error();
-            if error.kind() == ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(error.into());
+        if !poll_while_connected(&mut fds, if buffered { 0 } else { 1000 })? {
+            break;
         }
-        if buffered || fds[0].revents != 0 {
+        if buffered || fds[1].revents != 0 {
             let Some(line) = (&mut output).lines().next() else {
                 break;
             };
@@ -222,7 +257,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
                 append(event, false)?;
             }
         }
-        if fds[1].revents == 0 {
+        if fds[2].revents == 0 {
             continue;
         }
         let mut peer = match server.accept() {
@@ -329,7 +364,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     if let Some(mut peer) = waiting {
         let _ = write!(peer, "{summary}");
     }
-    println!("{summary}");
+    report(&summary);
     Ok(())
 }
 

@@ -60,6 +60,23 @@ A comparison publishes one directory after both evidence folders are complete. T
 
 The Lean theorem `noteContext` bounds the wider interval from a note's selected frame through completion by the caller's limits. The fixture queries 207 ms late and verifies the exact and wider commands, a restricted interval, and rejection of an out-of-bounds crop. Synthetic reverse dragging checks the rectangle returned by the picker. Pixel conversion, window movement and permission to view the selected recording remain outside the proof.
 
+## Host lifetime
+
+An observed stdin EOF with `--stop-on-stdin-eof` uses the existing Abort
+transition during startup and Stop after readiness. The model covers the
+ordering after observation. It cannot prove pipe delivery or process lifetime.
+The synthetic CLI check closes both output readers, syncs a host event and
+drops the only stdin writer. It requires a successful exit, a readable
+recording for that exact ID and removal of the control socket. A closed
+input at launch must leave no session. Independent starts retain their
+normal stop behavior with stdin redirected from the null device.
+
+A Swift Process host killed after readiness closed its Pipe. The fixture
+published the same ID and FFmpeg decoded the complete five-second synthetic
+movie. A delayed helper killed through host loss before readiness published
+nothing. Disabling the live stdin poll in an isolated build left the session
+active after EOF. These checks used no device streams.
+
 ## Release review
 
 Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.

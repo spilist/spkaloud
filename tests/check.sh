@@ -132,8 +132,32 @@ PYTHON
     target/release/spka compare latest "$movie" 1000 0:01 | grep '"alignment":"explicit times"'
 )
 ffmpeg -nostdin -y -loglevel error -f lavfi -i testsrc2=size=640x360:rate=10 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 5 -c:v libx264 -c:a pcm_s16le "$FIXTURE"
+python3 - "$cli" <<'PYTHON'
+import json, os, pathlib, subprocess, sys, tempfile
+cli = sys.argv[1]
+args = [cli, "start", "--window", "123", "--stop-on-stdin-eof"]
+with tempfile.TemporaryDirectory(dir="target") as folder:
+    root = pathlib.Path(folder).resolve()
+    os.environ["SPKA_HOME"] = str(root)
+    assert json.loads(subprocess.check_output(args, stdin=subprocess.DEVNULL, timeout=5)) == {"cancelled": True}
+    assert not list(root.iterdir())
+    with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as owner:
+        try:
+            session = json.loads(owner.stdout.readline())["id"]
+            owner.stdout.close()
+            owner.stderr.close()
+            assert json.loads(subprocess.check_output([cli, "event", session, "slide", "{}"]))["session"] == session
+            owner.stdin.close()
+            assert owner.wait(timeout=15) == 0
+            result = json.loads(subprocess.check_output([cli, "inspect", session]))
+            assert result["id"] == session and result["durationMs"] > 0 and result["events"]["host"] == 1
+            assert not (root / ".control").exists()
+        finally:
+            if owner.poll() is None:
+                owner.kill()
+PYTHON
 start() {
-    "$cli" start --display main &
+    "$cli" start --display main </dev/null &
     owner=$!
     for i in {1..100}; do
         kill -0 "$owner" 2>/dev/null || exit 1

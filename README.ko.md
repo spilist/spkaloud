@@ -170,7 +170,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 | 화면 전환 기록 | `spka event "$ID" view '{"id":"settings"}'` |
 | 해당 회차 종료 | `spka stop "$ID"` |
 
-`spka start`의 기본값은 윈도우 선택과 마이크 켜짐입니다. 음성을 빼려면 `--screen-only`를 추가합니다. 대상은 하나만 지정합니다.
+`spka start`의 기본값은 윈도우 선택과 마이크 켜짐입니다. 음성을 빼려면 `--screen-only`를 추가합니다. 대상은 하나만 지정합니다. 호스트 앱이 종료될 때 녹화도 마치려면 [표준 입력 파이프](docs/HostEvents.md#bind-a-recording-to-the-host-lifetime)와 `--stop-on-stdin-eof`를 사용합니다.
 
 | 옵션 | 범위 |
 |---|---|

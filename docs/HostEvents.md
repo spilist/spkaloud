@@ -28,6 +28,26 @@ Confirm that a stale ID fails and the host stays usable without spka.
 For spka compare, use one unique shared kind and JSON data pair across
 authorized test runs, or pass explicit times. Never send content for matching.
 
+## Bind a recording to the host lifetime
+
+When the host starts capture, check that `spka --help` lists
+`--stop-on-stdin-eof`. Require this capability if host exit must stop capture.
+Do not retry without it. Spawn `spka start --window ID --stop-on-stdin-eof`
+with a dedicated pipe for stdin. Keep its only writer in the host, write
+nothing and prevent inheritance by other processes. Drain stdout and stderr
+asynchronously. A closed stdout alone does not request a stop.
+
+Keep the writer open during normal `spka stop SESSION_ID` until the receipt
+arrives. Do not terminate the process group. EOF before readiness cancels
+startup. Once ready, EOF requests the same finalization as stop, even when
+the host can no longer receive the receipt. On restart use `spka inspect SESSION_ID`
+to confirm publication. A retained writer delays EOF. A frozen host can
+still hold it. Independent recording ignores stdin.
+
+`spka annotate SESSION_ID` acknowledges forwarding only. Watch the start
+process for `savedAnnotationMs` on the same ID after storage sync. Zero is
+valid. A missing acknowledgment cannot distinguish cancellation from failure.
+
 ## Check outcomes
 
 Read `hostReport` on the last line of `spka review ID --all` when request facts are present. For just that report use `spka events ID --requests` or `spka events ID START END --requests`. The projection uses only the selected interval in log order. Send one `request.sent` per unique request. Follow it with `reply.received` or `proposal.ready` when applicable. Send `change.applied` only after commit. Send `change.confirmed` only for explicit confirmation of that revision. `change.failed` clears the previous application.

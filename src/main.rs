@@ -19,9 +19,14 @@ fn native() -> Result<Command> {
 fn start(root: PathBuf, args: &[&str]) -> Result<()> {
     let mut scope = None;
     let mut mic = true;
+    let mut stop_on_eof = false;
     let mut rest = args;
     while !rest.is_empty() {
         match rest {
+            ["--stop-on-stdin-eof", tail @ ..] if !stop_on_eof => {
+                stop_on_eof = true;
+                rest = tail;
+            }
             ["--screen-only", tail @ ..] if mic => {
                 mic = false;
                 rest = tail;
@@ -47,6 +52,7 @@ fn start(root: PathBuf, args: &[&str]) -> Result<()> {
         native()?,
         if mic { "mic" } else { "silent" },
         scope.unwrap_or(["--pick", "window"]),
+        stop_on_eof,
     )
 }
 
@@ -223,7 +229,8 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
 
 Record
   spka menu
-  spka start [--screen-only] [--pick app|window|display|region]
+  spka start [--screen-only] [--stop-on-stdin-eof] [--pick app|window|display|region]
+  With --stop-on-stdin-eof, keep a private stdin pipe open until the host exits.
   spka status | annotate ID | event ID KIND JSON | stop ID
   spka event --help    Connect a host, choose fields and verify delivery
   Default: pick a window with the microphone on. For a known target replace --pick with
