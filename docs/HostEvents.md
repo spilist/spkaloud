@@ -30,7 +30,7 @@ authorized test runs, or pass explicit times. Never send content for matching.
 
 ## Check outcomes
 
-Run `spka events ID --requests` or `spka events ID START END --requests`. The projection uses only the selected interval in log order. Send one `request.sent` per unique request. Follow it with `reply.received` or `proposal.ready` when applicable. Send `change.applied` only after commit. Send `change.confirmed` only for explicit confirmation of that revision. `change.failed` clears the previous application.
+Read `hostReport` on the last line of `spka review ID --all` when request facts are present. For just that report use `spka events ID --requests` or `spka events ID START END --requests`. The projection uses only the selected interval in log order. Send one `request.sent` per unique request. Follow it with `reply.received` or `proposal.ready` when applicable. Send `change.applied` only after commit. Send `change.confirmed` only for explicit confirmation of that revision. `change.failed` clears the previous application.
 
 Include `data.request` on each fact and `data.revision` on application and confirmation. Use 1–64 ASCII letters, digits, dots, underscores or hyphens. Assign separate request IDs to independent changes. The command reports unlinked facts separately.
 
@@ -55,7 +55,9 @@ SPKA_HOME="$PWD/docs/sample" spka compare latest latest --event closePreview
 Both sides should identify 1958 ms. For a real comparison, pass the two
 specific recording IDs. Use a shared synthetic scenario key for repeatable
 fixtures. Real session-local IDs may differ. If the key differs or repeats,
-supply two observed times instead. Check the frames after the event.
+inspect the candidate times and pass two observed times instead. Add
+`--out pair` to extract both sides together. Open `pair/comparison.json`
+and check the frames after the event. Matching identifies a time only.
 
 A host can invoke the same executable directly from Rust. Run this on the
 host's bounded worker after the user has agreed to the connection. Build the
@@ -64,7 +66,7 @@ payload from allowlisted values with a JSON encoder for variable data.
 ```rust
 fn applied(cli: &std::path::Path, session: &str) -> std::io::Result<std::process::Output> {
     std::process::Command::new(cli)
-        .args(["event", session, "change.applied", r#"{"request":"r7","item":"i3"}"#])
+        .args(["event", session, "change.applied", r#"{"request":"r7","item":"i3","revision":"v2"}"#])
         .output()
 }
 ```

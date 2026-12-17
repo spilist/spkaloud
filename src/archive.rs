@@ -170,10 +170,10 @@ pub fn strongest_change(s: &Value) -> Option<u64> {
         .iter()
         .filter_map(|row| {
             let ms = row[0].as_u64()?;
-            (ms < duration).then_some((row[1].as_u64()?, ms))
+            (ms < duration).then_some((row[1].as_u64()?, std::cmp::Reverse(ms)))
         })
         .max()
-        .map(|(_, ms)| ms)
+        .map(|(_, ms)| ms.0)
 }
 
 pub fn recent(root: &Path) -> Result<()> {

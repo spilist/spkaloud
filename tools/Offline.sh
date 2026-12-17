@@ -17,7 +17,7 @@ PY
 cli=target/build/spkaloud.app/Contents/MacOS/spka
 offline "$cli" compare latest latest --event closePreview | grep -q '"alignment":"closePreview"'
 offline "$cli" event --help | grep -q 'change.applied'
-offline "$cli" review latest 1200 2500 --out "$out/pages" | grep -q '"contextMs":\[1200,2500\].*"next":null'
+offline "$cli" review latest 1200 2500 --flac --out "$out/pages" | grep -q '"contextMs":\[1200,2500\].*"next":null'
 page=$(echo "$out"/pages/1200-2500-*)
 test -s "$page/sheet.png" && test -s "$page/voice.wav"
 grep -q '"nextAtMs": null' "$page/page.json"

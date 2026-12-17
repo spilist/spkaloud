@@ -10,6 +10,60 @@ With the five-second sample as SPKA_HOME input, run `spka around latest 1958 --o
 
 An hour of synthetic index entries at one equal-score candidate per second previously returned 24 timestamps between 0 and 23 seconds. The new selection reached all twelve five-minute windows. This measures index selection only.
 
+### Lossless review audio
+
+Run `spka review INPUT --all --out pages`, then repeat with `--all --flac --out pages`. Use the returned paths. The same local 65-second test movie was reviewed in both formats for each row. The video was black at 2 fps. Each audio track looped the synthetic sample, encoded as mono AAC. Figures sum both output pages including overlap.
+
+| Input | WAV bytes | FLAC bytes | Reduction |
+|---|---:|---:|---:|
+| Speech, 44.1 kHz | 2,216,192 | 1,155,153 | 48% |
+| Speech at 0.002 gain, 48 kHz | 2,216,192 | 317,793 | 86% |
+| Muted from 12 to 46 seconds, 16 kHz | 2,216,192 | 607,588 | 73% |
+
+Decoding to 16-bit PCM yielded identical samples per pair. This comparison starts after conversion to the review rate. The original MP4 remained unchanged. Compression depends on the signal. Smaller files do not establish lower model costs. In one local client, FLAC audio was omitted while WAV was audible. Check the receiving tool before selecting FLAC.
+
+### One pass through the event log
+
+On the 65-second fixture in `tests/check.sh`, two notes straddle a minute boundary and a host confirms an earlier change on page two. Three alternating pairs compared the local build immediately before batching with the one-pass reader. Request history, statuses and the selected note fields matched. Load and caches varied.
+
+| Same review task | Separate lookups | One pass |
+|---|---:|---:|
+| Commands | 4 | 1 |
+| JSON bytes | 5,193 | 3,000 |
+| Combined image and WAV bytes | 2,003,685 | 2,003,685 |
+| Median elapsed time | 4.96 s | 3.47 s |
+
+The separate path ran batch review, one request query and two incident queries. The single command returned the notes and outcomes directly. Use `around` for additional frames and original-rate audio. Byte counts depend on path length.
+
+For a separate planning experiment, run `review INPUT --all` without media export. The synthetic hour had 60,000 drag samples at 60 ms intervals, one note per minute and 59 request sequences crossing minute boundaries. All 60 pages matched the previous window counts and times. Median seconds over three alternating pairs follow.
+
+| Log layout | Previous | One pass |
+|---|---:|---:|
+| Time order, indexed | 0.170 | 0.133 |
+| Time order, no index | 4.65 | 0.49 |
+| Notes appended late, indexed | 1.08 | 0.054 |
+| Notes appended late, no index | 2.07 | 0.148 |
+
+Late notes spanning an hour in the last block deliberately stress the index. These times include process startup. They exclude image extraction, audio conversion and human or model review.
+
+In a separate run of the time-ordered indexed case, maximum resident size reported by `/usr/bin/time -l` grew from 2,736,128 to 3,457,024 bytes. The batch holds window counts for populated pages until output, plus notes and recognized request history.
+
+### Reviewing a reported issue
+
+A local 68-second synthetic 10 fps recording combined a 200 ms error, two spoken requests over a still screen, a note about Return with interaction tracking off, a reply without an application and a second request confirmed across a page boundary. The change index came from the media scanner. The audio meter came from one-second PCM peaks. The reviewer saw the scenario template but checked the randomized details against an answer file only after reading the sheet, hearing the voice and checking the events.
+
+Three CLI calls covered the batch review, marked moment and host outcomes. Across three fresh exports per version, stdout totaled 7,715–7,728 bytes on v0.3.0 and 4,119 on the revised build. Sheets grew from 60,072 to 62,840 bytes. WAV files totaled 2,312,192 bytes on both. Median elapsed times were 1.36 and 1.42 seconds under uncontrolled load. These are transport measurements, not model cost or independent agent scores.
+
+The old sheet sampled 12,280 ms, after the error disappeared. The new one showed the code at 12,001 ms. Including adjacent windows with a single second of signal kept both requests in the listening hint. This is a cue, with no guarantee of sentence boundaries. In `bash tools/Incidents.sh`, each flash scene had 12 planned sheet samples inside 12 of 20 flashes. The blinking distractor had previously left all 12 samples outside the flashes. Use `moments` for more candidates.
+
+### Batch review and audio repeatability
+
+On one Mac, five alternating pairs of `spka review INPUT --all --out NEW_DIR` compared v0.3.0 with the revised review path. Each run used a fresh, equal-length path. The synthetic input was 65 seconds of black H.264 at 320 × 180 and 2 fps, a 440 Hz tone encoded as 44.1 kHz AAC, an empty event log, input off, an empty change index and a synthetic meter of −18 dBFS each second.
+
+Two lines of JSON totaled 6,137 bytes on the installed release and 2,563 bytes on the new build. This measures stdout only. Image and audio sizes and model token usage are separate. Median elapsed times were 1.13 s and 1.00 s with other work running. The decoded sheet pixels matched in the first pair. The five pairs of WAV files had five distinct hash pairs on v0.3.0 and one on the new build.
+
+Review now places samples on the native clock before converting to at most 16 kHz. In a separate spot check, two extractions each at 8, 16, 44.1 and 48 kHz input rates produced matching PCM and expected frame counts for 0–12,000, 361–12,347 and 999–1,000 ms. This checks repeatability on one decoder and workload. It does not measure speech intelligibility or verify live capture.
+
 ### Parallel extraction
 
 On a synthetic 60-second 640 × 360 H.264 testsrc2 movie at 8 fps with a 48 kHz AAC tone and a synthetic change every 500 ms, six alternating pairs produced identical file hashes. Median wall time for a sheet and WAV went from 0.876 s to 0.679 s. A three-second incident at 33.333 s with frames, JSON and WAV went from 0.660 s to 0.474 s. Both runs included CLI startup. Other local jobs and caches were uncontrolled.

@@ -7,16 +7,27 @@ cli=target/test/spka
     export SPKA_HOME="$PWD/docs/sample"
     target/release/spka inspect latest | grep '"host":3' | grep '"notes":\[\]'
     mkdir "$out/review"
-    ffmpeg -nostdin -v error -f lavfi -i color=black:s=320x180:d=65:r=2 -itsoffset 2 -f lavfi -i anullsrc=r=48000:cl=mono:d=2 -c:v libx264 -c:a aac "$out/review/recording.mp4"
-    cat > "$out/review/events.jsonl" <<'EOF'
-{"kind":"request.sent","ms":10,"data":{"request":"a"}}
-{"kind":"reply.received","ms":20,"data":{"request":"a"}}
-{"kind":"request.sent","ms":30,"data":{"request":"b"}}
-{"kind":"change.applied","ms":40,"data":{"request":"b","revision":"v2"}}
-{"kind":"change.confirmed","ms":50,"data":{"request":"b","revision":"v1"}}
-{"kind":"change.confirmed","ms":60,"data":{"request":"b","revision":"v2"}}
-EOF
-    echo '{"kind":"annotation","ms":32793,"markedMs":32900,"untilMs":57445,"text":"Shortcut","rect":[0,0,1,1]}' >> "$out/review/events.jsonl"
+    ffmpeg -nostdin -v error -f lavfi -i color=black:s=320x180:d=65:r=2 -itsoffset 2 -f lavfi -i sine=sample_rate=44100:duration=16 -c:v libx264 -c:a aac "$out/review/recording.mp4"
+    python3 - "$out/review/events.jsonl" <<'PYTHON'
+import json,pathlib,re,sys
+doc=pathlib.Path("docs/HostEvents.md").read_text()
+command=json.loads(next(x for x in doc.splitlines() if x.strip().startswith('["event",')))
+kind,payload=re.search(r'\.args\(\["event", session, "([^"]+)", r#"(.*?)"#',doc).groups()
+assert command[2:]==[kind,payload]
+data=json.loads(payload)
+with open(sys.argv[1],"w") as log:
+ def emit(ms,kind,**fields):
+  print(json.dumps(dict(kind=kind,ms=ms,data=fields)),file=log)
+ emit(10,"request.sent",request="a")
+ emit(20,"reply.received",request="a")
+ emit(30,"request.sent",request=data["request"])
+ emit(40,kind,**data)
+ emit(50,"change.confirmed",request=data["request"],revision="v1")
+ emit(60000,"change.confirmed",**data)
+ emit(60100,"annotation",request="irrelevant",text="hidden payload")
+ print(json.dumps(dict(kind="annotation",ms=60000,markedMs=60001,untilMs=64000,text="Boundary")),file=log)
+ print(json.dumps(dict(kind="annotation",ms=32793,markedMs=32900,untilMs=57445,text="Shortcut",rect=[0,0,1,1])),file=log)
+PYTHON
     target/release/spka around "$out/review" --crop 0,0,5000,5000 33000 > "$out/near"
     python3 - "$out" <<'PYTHON'
 import json,pathlib,subprocess,sys
@@ -24,6 +35,7 @@ out=pathlib.Path(sys.argv[1])
 near=json.loads((out/'near').read_text())
 def run(args):
  return json.loads(subprocess.check_output(['target/release/spka',*args]))
+assert near["actionCount"] is None
 assert near['ms']==33000 and near['toMs']==34500
 assert near['actions'][0]['source']=='userNote' and near['actions'][0]['untilMs']==57445
 link,=near['annotations']
@@ -35,21 +47,47 @@ bound=run(['around',str(out/'review'),'33000','32000','35000'])
 assert bound['annotations'][0]['context'][2:4]==['32000','35000'] and bound['actions'][0]['truncated']
 PYTHON
     target/release/spka events "$out/review" 0 60 --requests | grep '"status":"unverified"' | grep '"status":"applied"'
-    target/release/spka events "$out/review" --requests | grep '"status":"confirmed"'
+    target/release/spka events "$out/review" --requests > "$out/report"
     target/release/spka review "$out/review" --all --out "$out/pages" > "$out/results"
-    python3 - "$out/results" <<'PYTHON'
-import json,sys,wave
+    target/release/spka review "$out/review" --flac --out "$out/pages" > "$out/single"
+    python3 - "$out/results" "$out/single" "$out/report" <<'PYTHON'
+import json,subprocess,sys,wave
 a,b=map(json.loads,open(sys.argv[1]))
 assert a["pageMs"]==[0,60000] and b["pageMs"]==[60000,65000]
 assert a["paddedMs"][0][0]==0 and 1900<a["paddedMs"][0][1]<=2000
 assert b["audio"] is None and b["paddedMs"]==[b["contextMs"]]
-assert wave.open(a["audio"]).getframerate()==16000
-assert {w["frame"]["cell"] for w in b["windows"]}=={0}
+compact=json.load(open(sys.argv[2]))
+assert compact["audio"].endswith("/voice.flac") and compact["next"][-3]=="--flac"
+assert compact["paddedMs"]==a["paddedMs"]
+with wave.open(a["audio"]) as wav:
+ assert wav.getframerate()==16000 and wav.getnframes()==62*16000
+ pcm=wav.readframes(wav.getnframes())
+ assert any(pcm) and pcm==subprocess.check_output(["ffmpeg","-v","error","-i",compact["audio"],"-f","s16le","-"])
+assert len(set(b["timeline"]["cell"])) < len(b["timeline"]["cell"])
+assert "hostReport" not in a and b["hostReport"]==json.load(open(sys.argv[3]))
+assert [r["status"] for r in b["hostReport"]["requests"]]==["unverified","confirmed"]
+assert [n["text"] for page in (a,b) for n in page["userNotes"]]==["Shortcut","Boundary"]
+assert "hidden payload" not in json.dumps([a,b])
+assert "userNotes" not in compact
+assert "--all" in a["next"]
+for page in (a,b):
+ saved=json.load(open(page["manifest"]))
+ assert "userNotes" not in saved and "hostReport" not in saved
+ windows=saved["windows"]
+ for key,values in page["timeline"].items():
+  assert values==[w.get(key,w["frame"].get(key)) for w in windows]
 PYTHON
     target/release/spka events latest 1800 2200 | grep closePreview
     target/release/spka moments latest 1900 2100 | grep '"next":\["around".*"1958","1900","2100"'
     target/release/spka around latest 1958 1900 2100 --out "$out/narrow" | grep '"frames":\["1900.png","1958.png","2000.png","2099.png"'
     target/release/spka compare latest latest 1958 1958 | grep 'before-voice.wav' | grep 'after-voice.wav'
+    target/release/spka compare latest latest --event closePreview --out "$out/pair"
+    cmp "$out/pair/before/1958.png" "$out/pair/after/1958.png"
+    cmp "$out/pair/before/voice.wav" "$out/pair/after/voice.wav"
+    if target/release/spka compare latest latest 1958 9999 --out "$out/broken"; then exit 1; fi
+    test ! -e "$out/broken"
+    if target/release/spka compare latest latest --out "$out/ambiguous"; then exit 1; fi
+    test ! -e "$out/ambiguous"
     target/release/spka overview "$SPKA_HOME"/*/recording.mp4 | grep '"actions":null'
     target/release/spka frame latest 1800 "$out/before.png"
     target/release/spka frame latest 2200 "$out/after.png"

@@ -75,6 +75,14 @@ theorem onlyLiveCanStop (busy active : Bool) :
       busy = false ∧ active = true := by
   cases busy <;> cases active <;> decide
 
+def nearPeak {N B : Type} (ge : N → N → B) (sub : N → N → N) (fifth : N → N)
+    (score peak : N) := ge score (sub peak (fifth peak))
+
+theorem nearPeakRatio (score peak : Nat) :
+    nearPeak (· ≥ ·) (· - ·) (· / 5) score peak ↔ 5 * score ≥ 4 * peak := by
+  simp only [nearPeak]
+  omega
+
 def validWindow {N : Type} {B : Sort _} (both : B → B → B) (le lt : N → N → B)
     (lo hi duration : N) := both (lt lo hi) (le hi duration)
 
@@ -151,32 +159,103 @@ def admitSample {B : Type} (either : B → B → B) (negate : B → B) (screen f
 theorem heldFrame (screen : Bool) :
     admitSample (· || ·) (!·) screen false = !screen := by simp [admitSample]
 
+def pageSize : Nat := 60000
+def pagePad : Nat := 2000
+
 def page {N : Type} (sub add min max : N → N → N) (cursor lo hi size pad : N) :=
   let next := min hi (add cursor size)
   (max lo (sub cursor pad), next, min hi (add next pad))
 
 theorem pageProgress (cursor lo hi : Nat) (a : lo ≤ cursor) (b : cursor < hi) :
-    let (start, next, stop) := page (· - ·) (· + ·) min max cursor lo hi 60000 2000
+    let (start, next, stop) := page (· - ·) (· + ·) min max cursor lo hi pageSize pagePad
     lo ≤ start ∧ start ≤ cursor ∧ cursor < next ∧ next ≤ stop ∧ stop ≤ hi ∧
-      (next = hi ∨ next = cursor + 60000) := by
-  simp only [page]
+      (next = hi ∨ next = cursor + pageSize) := by
+  simp only [page, pageSize, pagePad]
   omega
 
 theorem resumePartition (cursor lo hi t : Nat) (a : lo ≤ cursor) (b : cursor < hi) :
-    let next := (page (· - ·) (· + ·) min max cursor lo hi 60000 2000).2.1
+    let next := (page (· - ·) (· + ·) min max cursor lo hi pageSize pagePad).2.1
     (cursor ≤ t ∧ t < hi ↔ (cursor ≤ t ∧ t < next) ∨ (next ≤ t ∧ t < hi)) ∧
     ¬ ((cursor ≤ t ∧ t < next) ∧ (next ≤ t ∧ t < hi)) := by
   have h := pageProgress cursor lo hi a b
-  simp only [page] at *
+  simp only [page, pageSize, pagePad] at *
   omega
 
-def outcome {B : Type} (choose : B → String → String → String) (single applied confirmed : B) :=
-  choose single (choose applied (choose confirmed "confirmed" "applied") "unverified") "ambiguous"
+def contexts {N : Type} (sub add min slot : N → N → N) (start hi ms pad one : N) :=
+  (slot start (sub ms pad), slot start (min (sub hi one) (add ms pad)))
 
-theorem confirmationRequiresApplication (single applied confirmed : Bool) :
-    outcome (fun c y n => if c then y else n) single applied confirmed = "confirmed" ↔
-      single = true ∧ applied = true ∧ confirmed = true := by
-  cases single <;> cases applied <;> cases confirmed <;> decide
+def slotAt {N : Type} (add sub div mul : N → N → N) (size start t : N) :=
+  add start (mul (div (sub t start) size) size)
+
+theorem pageMembership (lo start hi ms n : Nat) (a : lo ≤ start)
+    (b : start < hi) (c : max lo (start - pagePad) ≤ ms) (d : ms < hi) :
+    let cursor := start + n * pageSize
+    let (left, _, right) := page (· - ·) (· + ·) min max cursor lo hi pageSize pagePad
+    let (first, last) := contexts (· - ·) (· + ·) min (slotAt (· + ·) (· - ·) (· / ·) (· * ·) pageSize) start hi ms pagePad 1
+    (cursor < hi ∧ left ≤ ms ∧ ms < right) ↔ cursor = first ∨ cursor = last := by
+  simp only [contexts, slotAt, page, pageSize, pagePad] at *
+  omega
+
+inductive Progress where
+  | Missing | Pending | Applied | Confirmed | Duplicate
+  deriving DecidableEq
+
+inductive Fact where
+  | Sent | Apply | Match | Clear | Other
+  deriving DecidableEq
+
+open Progress Fact
+
+def advance : Progress → Fact → Progress
+  | Missing, Sent => Pending
+  | _, Sent => Duplicate
+  | Missing, _ => Missing
+  | Duplicate, _ => Duplicate
+  | _, Clear => Pending
+  | _, Apply => Applied
+  | Applied, Match => Confirmed
+  | state, _ => state
+
+theorem confirmationOrigin (s : Progress) (e : Fact) :
+    advance s e = Confirmed ↔
+      (s = Applied ∧ e = Match) ∨ (s = Confirmed ∧ (e = Match ∨ e = Other)) := by
+  cases s <;> cases e <;> decide
+
+theorem uniqueStart (log : List Fact) (s : Progress) :
+    let starts := match s with
+      | Missing => 0
+      | Duplicate => 2
+      | _ => 1
+    let result := log.foldl advance s
+    (result ≠ Missing ∧ result ≠ Duplicate) ↔ starts + log.count Sent = 1 := by
+  induction log generalizing s with
+  | nil => cases s <;> decide
+  | cons e es ih =>
+    simp only [List.foldl_cons, ih, List.count_cons]
+    cases s <;> cases e <;> simp [advance] <;> omega
+
+def phaseName : Progress → String
+  | Missing => "Missing"
+  | Pending => "Pending"
+  | Applied => "Applied"
+  | Confirmed => "Confirmed"
+  | Duplicate => "Duplicate"
+
+def emitProgress : IO Unit := do
+  let states := [Missing, Pending, Applied, Confirmed, Duplicate]
+  let facts := [(Sent, "Sent"), (Apply, "Apply"), (Match, "Match"), (Clear, "Clear"), (Other, "Other")]
+  for (name, fields) in [("Progress", states.map phaseName), ("Fact", facts.map Prod.snd)] do
+    IO.println ("#[derive(Clone, Copy)]\npub enum " ++ name ++ " {")
+    for field in fields do IO.println ("    " ++ field ++ ",")
+    IO.println "}\n"
+  IO.println "pub fn advance(state: Progress, fact: Fact) -> Progress {"
+  IO.println "    use Fact::*;\n    use Progress::*;\n    match (state, fact) {"
+  for (fact, name) in facts do
+    for target in states do
+      let sources := states.filter fun s => decide (advance s fact = target ∧ s ≠ target)
+      unless sources.isEmpty do
+        IO.println ("        (" ++ String.intercalate " | " (sources.map phaseName) ++ ", " ++ name ++ ") => " ++ phaseName target ++ ",")
+  IO.println "        _ => state,\n    }\n}\n"
 
 def foldSample {B : Type} (both : B → B → B) (neg : B → B) (same marked acted : B) :=
   both same (both (neg marked) (neg acted))
@@ -268,13 +347,7 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
-    let choice := fun (c y n : String) =>
-      "if " ++ c ++ " {\n        " ++ y ++ "\n    } else {\n        " ++ n ++ "\n    }"
-    let branch := fun (c y n : String) =>
-      if y.startsWith "if " then choice c (y.replace "\n" "\n    ") (reprStr n)
-      else "if " ++ c ++ " { " ++ reprStr y ++ " } else { " ++ reprStr n ++ " }"
-    IO.println "pub fn outcome(single: bool, applied: bool, confirmed: bool) -> &'static str {"
-    IO.println ("    " ++ outcome branch "single" "applied" "confirmed" ++ "\n}\n")
+    emitProgress
     let stamp := projectTime (fun a b : String => s!"{a}.saturating_sub({b})")
       (fun a b => s!"{a}.min({b})") "ms" "origin" "stop"
     IO.println "pub fn project_time(ms: u64, origin: u64, stop: u64) -> u64 {"
@@ -286,9 +359,21 @@ def main (args : List String) : IO Unit := do
     IO.println "pub fn rewind_note(ms: u64) -> u64 {"
     IO.println ("    " ++ back ++ "\n}\n")
     let p := page (fun a b : String => s!"{a}.saturating_sub({b})") (fun a b => s!"{a}.saturating_add({b})")
-      (fun a b => s!"{a}.min({b})") (fun a b => s!"{a}.max({b})") "cursor" "lo" "hi" "60000" "2000"
+      (fun a b => s!"{a}.min({b})") (fun a b => s!"{a}.max({b})") "cursor" "lo" "hi" (toString pageSize) (toString pagePad)
     IO.println "pub fn page(cursor: u64, lo: u64, hi: u64) -> (u64, u64, u64) {"
     IO.println ("    (\n        " ++ p.1 ++ ",\n        " ++ p.2.1 ++ ",\n        " ++ p.2.2 ++ ",\n    )\n}\n")
+    let limits := contexts (fun a b : String => s!"{a}.saturating_sub({b})") (fun a b => s!"{a}.saturating_add({b})")
+      (fun a b => s!"{b}.min({a})") (fun _ b => s!"slot({b})")
+      "start" "hi" "ms" (toString pagePad) "1"
+    IO.println "pub fn contexts(start: u64, hi: u64, ms: u64) -> (u64, u64) {"
+    let slot := slotAt (fun a b : String => s!"{a} + {b}") (fun a b => s!"{a}.saturating_sub({b})")
+      (fun a b => s!"{a} / {b}") (fun a b => s!"{a} * {b}") (toString pageSize) "start" "t"
+    IO.println s!"    let slot = |t: u64| {slot};"
+    IO.println ("    (\n        " ++ limits.1 ++ ",\n        " ++ limits.2 ++ ",\n    )\n}\n")
+    let near := nearPeak (fun a b : String => a ++ " >= " ++ b) (fun a b => a ++ " - " ++ b)
+      (fun a => a ++ " / 5") "score" "peak"
+    IO.println "pub fn near_peak(score: u64, peak: u64) -> bool {"
+    IO.println ("    " ++ near ++ "\n}\n")
     let window := validWindow both (fun a b => a ++ " <= " ++ b) (fun a b => a ++ " < " ++ b) "from" "to" "duration"
     IO.println "pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {"
     IO.println ("    " ++ window ++ "\n}\n")

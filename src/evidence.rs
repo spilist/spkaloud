@@ -166,7 +166,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         let &(_, strongest, peak) = burst.iter().max_by_key(|cue| cue.2).unwrap();
         let ms = burst
             .iter()
-            .find(|cue| cue.1 == strongest && cue.2 * 5 >= peak * 4)
+            .find(|cue| cue.1 == strongest && policy::near_peak(cue.2, peak))
             .unwrap()
             .0;
         let rank: u64 = reasons.values().sum();
@@ -243,6 +243,17 @@ fn with_voice<T>(
     })
 }
 
+fn user_note(row: &Value, ms: u64, stop: u64) -> Value {
+    let mut item = json!({"ms":ms,"kind":"annotation","source":"userNote"});
+    for key in ["text", "rect", "markedMs", "untilMs", "truncated"] {
+        if let Some(field) = row.get(key) {
+            item[key] = field.clone();
+        }
+    }
+    review::project_note(&mut item, 0, stop);
+    item
+}
+
 fn context(
     s: &Value,
     at: u64,
@@ -275,42 +286,28 @@ fn context(
     let mut automatic = 0;
     actions(s, lo, hi, |row, ms| {
         count += 1;
-        let mut item = json!({"ms":ms,"kind":row["kind"]});
-        if review::is_host(row) {
-            item["host"] = true.into();
+        let item = if review::is_host(row) {
+            json!({"ms":ms,"kind":row["kind"],"host":true})
+        } else if note(row) {
+            let until = row["untilMs"].as_u64().unwrap_or(ms).max(ms).min(stop);
+            notes
+                .entry(ms)
+                .and_modify(|last| *last = (*last).max(until))
+                .or_insert(until);
+            user_note(row, ms, stop)
         } else {
-            if !note(row) {
-                automatic += 1;
-                if automatic > 32 {
-                    return;
-                }
+            automatic += 1;
+            if automatic > 32 {
+                return;
             }
-            for key in [
-                "action",
-                "x",
-                "y",
-                "text",
-                "rect",
-                "markedMs",
-                "untilMs",
-                "truncated",
-            ] {
+            let mut item = json!({"ms":ms,"kind":row["kind"],"source":"interaction"});
+            for key in ["action", "x", "y"] {
                 if let Some(field) = row.get(key) {
-                    item[key] = field.clone()
+                    item[key] = field.clone();
                 }
             }
-            if note(row) {
-                let until = row["untilMs"].as_u64().unwrap_or(ms).max(ms).min(stop);
-                notes
-                    .entry(ms)
-                    .and_modify(|last| *last = (*last).max(until))
-                    .or_insert(until);
-                item["source"] = "userNote".into();
-            } else {
-                item["source"] = "interaction".into();
-            }
-            review::project_note(&mut item, 0, stop);
-        }
+            item
+        };
         ticks.push(item)
     })?;
     ticks.sort_by_key(|v| v["ms"].as_u64());
@@ -334,7 +331,7 @@ fn context(
     }
     times.dedup();
     let available = s["eventLog"].is_string();
-    let observed = available && s["input"] != "off" && s["inputUnavailable"] != true;
+    let observed = review::interactions_measured(s) || automatic > 0;
     let mut evidence = json!({"omittedActions":count-ticks.len(),"ms":at,"fromMs":lo,"toMs":hi,
         "actions":available.then_some(ticks),"eventCount":available.then_some(count),"actionCount":observed.then_some(automatic),
         "coverage":review::coverage(s),"changes":changes});
@@ -457,18 +454,32 @@ pub fn requests(root: &Path, id: &str, range: &[&str]) -> Result<()> {
     let s = review::read(root, id)?;
     let (lo, hi) = bounds(range, duration(&s)?)?;
     ensure!(s["eventLog"].is_string(), "No event log for this input");
-    let mut groups = BTreeMap::<String, Vec<Value>>::new();
-    let mut unlinked = 0;
+    let mut log = Requests::default();
     review::visit(&s, lo, hi, |row, ms| {
-        if !review::is_host(&row) {
-            return Ok(());
+        log.record(&row, ms);
+        Ok(())
+    })?;
+    println!("{}", log.report(lo, hi));
+    Ok(())
+}
+
+#[derive(Default)]
+struct Requests {
+    groups: BTreeMap<String, Vec<Value>>,
+    unlinked: usize,
+}
+
+impl Requests {
+    fn record(&mut self, row: &Value, ms: u64) {
+        if !review::is_host(row) {
+            return;
         }
         let Some(
             kind @ ("request.sent" | "reply.received" | "proposal.ready" | "change.applied"
             | "change.confirmed" | "change.failed"),
         ) = row["kind"].as_str()
         else {
-            return Ok(());
+            return;
         };
         let token = |key: &str| {
             row["data"][key].as_str().filter(|v| {
@@ -479,50 +490,58 @@ pub fn requests(root: &Path, id: &str, range: &[&str]) -> Result<()> {
             })
         };
         let Some(request) = token("request") else {
-            unlinked += 1;
-            return Ok(());
+            self.unlinked += 1;
+            return;
         };
         let mut fact = json!({"kind":kind,"ms":ms});
         if kind == "change.applied" || kind == "change.confirmed" {
-            let Some(revision) = token("revision") else {
-                unlinked += 1;
-                groups.entry(request.to_owned()).or_default().push(fact);
-                return Ok(());
-            };
-            fact["revision"] = revision.into();
-        }
-        groups.entry(request.to_owned()).or_default().push(fact);
-        Ok(())
-    })?;
-    let mut requests = Vec::new();
-    for (request, events) in groups {
-        let mut sent = 0;
-        let mut applied = None;
-        let mut confirmed = false;
-        for event in &events {
-            match event["kind"].as_str() {
-                Some("request.sent") => sent += 1,
-                Some("change.applied") if sent == 1 => {
-                    applied = event.get("revision");
-                    confirmed = false;
-                }
-                Some("change.confirmed") if applied == Some(&event["revision"]) => confirmed = true,
-                Some("change.failed") => {
-                    applied = None;
-                    confirmed = false;
-                }
-                _ => (),
+            if let Some(revision) = token("revision") {
+                fact["revision"] = revision.into();
+            } else {
+                self.unlinked += 1;
             }
         }
-        let status = policy::outcome(sent == 1, applied.is_some(), confirmed);
-        requests.push(json!({"request":request,"status":status,"events":events}));
+        self.groups
+            .entry(request.to_owned())
+            .or_default()
+            .push(fact);
     }
-    requests.sort_by_key(|r| r["events"][0]["ms"].as_u64());
-    println!(
-        "{}",
+
+    fn report(self, lo: u64, hi: u64) -> Value {
+        let Self { groups, unlinked } = self;
+        let mut requests = Vec::new();
+        for (request, events) in groups {
+            use policy::{Fact, Progress};
+            let mut state = Progress::Missing;
+            let mut revision = None;
+            for event in &events {
+                let fact = match event["kind"].as_str() {
+                    Some("request.sent") => Fact::Sent,
+                    Some("change.applied") => {
+                        revision = event.get("revision");
+                        if revision.is_some() {
+                            Fact::Apply
+                        } else {
+                            Fact::Clear
+                        }
+                    }
+                    Some("change.confirmed") if revision == Some(&event["revision"]) => Fact::Match,
+                    Some("change.failed") => Fact::Clear,
+                    _ => Fact::Other,
+                };
+                state = policy::advance(state, fact);
+            }
+            let status = match state {
+                Progress::Missing | Progress::Duplicate => "ambiguous",
+                Progress::Pending => "unverified",
+                Progress::Applied => "applied",
+                Progress::Confirmed => "confirmed",
+            };
+            requests.push(json!({"request":request,"status":status,"events":events}));
+        }
+        requests.sort_by_key(|r| r["events"][0]["ms"].as_u64());
         json!({"rangeMs":[lo,hi],"unlinked":unlinked,"requests":requests})
-    );
-    Ok(())
+    }
 }
 
 fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, String), Vec<u64>>> {
@@ -542,6 +561,14 @@ fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, Strin
 }
 
 pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
+    let (args, output) = match args {
+        [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
+        _ => (args, None),
+    };
+    ensure!(
+        matches!(args, [] | [_, _]),
+        "Expected --event KIND or TIME_BEFORE TIME_AFTER"
+    );
     let before = review::read(root, a)?;
     let after = review::read(root, b)?;
     let (first, second, alignment) = if let [x, y] = args
@@ -555,25 +582,60 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     } else {
         let requested = args.get(1).copied();
         let other = anchors(&after, requested)?;
-        let matches = anchors(&before, requested)?
-            .into_iter()
+        let original = anchors(&before, requested)?;
+        let candidates = |map: &BTreeMap<_, Vec<u64>>| {
+            let mut times = map.values().flatten().copied().collect::<Vec<_>>();
+            times.sort_unstable();
+            times.truncate(8);
+            times
+        };
+        let matches = original
+            .iter()
             .filter_map(|(kind, times)| {
-                let ([x], [y]) = (times.as_slice(), other.get(&kind)?.as_slice()) else {
+                let ([x], [y]) = (times.as_slice(), other.get(kind)?.as_slice()) else {
                     return None;
                 };
-                Some((*x, *y, kind.0))
+                Some((*x, *y, &kind.0))
             })
+            .take(2)
             .collect::<Vec<_>>();
         ensure!(
             matches.len() == 1,
-            "Need one unique shared event with matching kind and data. Pass --event KIND or TIME_BEFORE TIME_AFTER"
+            "Need one shared unique event and payload. First candidate times (ms) before {:?}, after {:?}. Inspect and pass TIME_BEFORE TIME_AFTER or narrow with --event KIND",
+            candidates(&original),
+            candidates(&other)
         );
-        matches.into_iter().next().unwrap()
+        let (x, y, kind) = matches[0];
+        (x, y, kind.clone())
     };
-    println!(
-        "{}",
-        json!({"alignment":alignment,"before":context(&before,first,&[],policy::BEFORE,None)?,"after":context(&after,second,&[],policy::AFTER,None)?})
-    );
+    if let Some(dest) = output {
+        let report = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
+            "before":"before/evidence.json","after":"after/evidence.json"});
+        review::stage(dest, |tmp| {
+            context(
+                &before,
+                first,
+                &[],
+                policy::BEFORE,
+                Some(&tmp.join("before")),
+            )?;
+            context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
+            fs::write(
+                tmp.join("comparison.json"),
+                serde_json::to_vec_pretty(&report)?,
+            )?;
+            Ok(tmp.to_owned())
+        })?;
+        println!(
+            "{}",
+            json!({"alignment":alignment,"beforeMs":first,"afterMs":second,"manifest":dest.join("comparison.json")})
+        );
+    } else {
+        println!(
+            "{}",
+            json!({"alignment":alignment,"before":context(&before,first,&[],policy::BEFORE,None)?,"after":context(&after,second,&[],policy::AFTER,None)?})
+        );
+    }
     Ok(())
 }
 
@@ -623,10 +685,7 @@ fn bind(dir: &Path, source: &Value) -> Result<()> {
 fn seal(dir: &Path, page: &Value) -> Result<Value> {
     let mut hash = Sha256::new();
     hash.update(serde_json::to_vec(page)?);
-    for name in ["sheet.png", "voice.wav"] {
-        if name == "voice.wav" && page["audio"].is_null() {
-            continue;
-        }
+    for name in std::iter::once("sheet.png").chain(page["audio"].as_str()) {
         let path = dir.join(name);
         let m = path.symlink_metadata()?;
         ensure!(m.is_file() && m.len() > 0, "Missing review media");
@@ -665,10 +724,117 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
     Ok(())
 }
 
+fn guide(page: &mut Value, compact: bool, batch: bool) {
+    let windows = page["windows"].as_array().unwrap();
+    let mut listen = Vec::<[u64; 2]>::new();
+    for window in windows {
+        if window["audioWithoutIndexedChange"] == true {
+            let start = window["fromMs"].as_u64().unwrap();
+            let end = window["toMs"].as_u64().unwrap();
+            match listen.last_mut() {
+                Some(prev) if prev[1] == start => prev[1] = end,
+                _ => listen.push([start, end]),
+            }
+        }
+    }
+    let host = windows
+        .iter()
+        .any(|w| w["hostEvents"].as_u64().is_some_and(|n| n > 0));
+    if compact {
+        let mut timeline = json!({});
+        for key in [
+            "fromMs",
+            "actions",
+            "dragSamples",
+            "hostEvents",
+            "signalSeconds",
+            "peakDbFS",
+            "cell",
+            "ms",
+            "change",
+        ] {
+            let column: Vec<_> = windows
+                .iter()
+                .map(|w| w.get(key).unwrap_or(&w["frame"][key]).clone())
+                .collect();
+            if column.iter().any(Value::is_number) {
+                timeline[key] = column.into();
+            }
+        }
+        page.as_object_mut().unwrap().remove("windows");
+        page["timeline"] = timeline;
+    }
+    if !listen.is_empty() {
+        page["audioWithoutIndexedChangeMs"] = json!(listen);
+    }
+    if host && !batch {
+        page["requests"] = json!([
+            "events",
+            page["id"],
+            page["rangeMs"][0].to_string(),
+            page["rangeMs"][1].to_string(),
+            "--requests"
+        ]);
+    }
+}
+
+#[derive(Default)]
+struct Plan {
+    bins: BTreeMap<u64, Vec<Value>>,
+    notes: BTreeMap<u64, Vec<Value>>,
+    requests: Requests,
+}
+
+impl Plan {
+    fn read(s: &Value, start: u64, lo: u64, hi: u64, all: bool) -> Result<Self> {
+        let mut plan = Self::default();
+        if !s["eventLog"].is_string() {
+            return Ok(plan);
+        }
+        let (from, _, to) = policy::page(start, lo, hi);
+        let range = if all { (lo, hi) } else { (from, to) };
+        review::visit(s, range.0, range.1, |row, ms| {
+            if all {
+                plan.requests.record(&row, ms);
+            }
+            if ms < from
+                || (!review::is_host(&row)
+                    && matches!(row["kind"].as_str(), Some("move" | "release")))
+            {
+                return Ok(());
+            }
+            let (first, last) = policy::contexts(start, hi, ms);
+            for cursor in [first, last]
+                .into_iter()
+                .take(if first == last || !all { 1 } else { 2 })
+            {
+                let (left, next, right) = policy::page(cursor, lo, hi);
+                let bins = match plan.bins.entry(cursor) {
+                    std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                    std::collections::btree_map::Entry::Vacant(e) => {
+                        e.insert(review::windows(s, left, right)?)
+                    }
+                };
+                review::add_event(bins, &row, ms);
+                if all && note(&row) && policy::in_interval(ms, cursor, next) {
+                    plan.notes
+                        .entry(cursor)
+                        .or_default()
+                        .push(user_note(&row, ms, hi));
+                }
+            }
+            Ok(())
+        })?;
+        Ok(plan)
+    }
+}
+
 pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<()> {
-    let (args, output) = match args {
-        [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
-        _ => (args, None),
+    let (args, output, flac) = match args {
+        [rest @ .., "--flac", "--out", dir] => (rest, Some(Path::new(dir)), true),
+        [rest @ .., "--out", dir] => (rest, Some(Path::new(dir)), false),
+        [.., "--flac"] => anyhow::bail!("Use --flac immediately before --out DIR"),
+        _ => (args, None, false),
     };
     let (args, all) = match args {
         [rest @ .., "--all"] => (rest, true),
@@ -687,6 +853,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         "Page outside selected interval"
     );
     review::select(&mut s, cursor, crop)?;
+    let mut plan = Plan::read(&s, cursor, lo, hi, all)?;
     let mut renderer = review::Renderer::default();
     let pinned = source(&s)?;
     if let Some(dir) = output {
@@ -700,6 +867,9 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             json!("--at"),
             json!(next.to_string()),
         ];
+        if all {
+            command.push(json!("--all"));
+        }
         let mut page = json!({"crop":s["reviewCrop"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
         if let Some(gaps) = s["gapsMs"].as_array() {
             let missing: Vec<_> = gaps
@@ -717,16 +887,25 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         {
             page["recordingGapLocationUnknown"] = true.into();
         }
+        let bins = match plan.bins.remove(&cursor) {
+            Some(bins) => bins,
+            None => review::windows(&s, from, to)?,
+        };
         if let Some(dir) = output {
             page["source"] = pinned.clone();
-            page["format"] = "review-16k-3".into();
+            page["format"] = "review-16k-4".into();
             page["sheet"] = "sheet.png".into();
             if s["microphone"] == true {
-                page["audio"] = "voice.wav".into();
+                const MIN_FLAC_MS_AT_1_KHZ: u64 = 4608;
+                page["audio"] = if flac && to - from >= MIN_FLAC_MS_AT_1_KHZ {
+                    "voice.flac"
+                } else {
+                    "voice.wav"
+                }
+                .into();
             }
-            let bins = review::preview(&s, from, to)?;
-            let plan = Sha256::digest(serde_json::to_vec(&(&page, &bins))?);
-            let key = format!("{plan:x}");
+            let digest = Sha256::digest(serde_json::to_vec(&(&page, &bins))?);
+            let key = format!("{digest:x}");
             let dest = dir.join(format!("{cursor}-{next}-{}", &key[..16]));
             let reused = dest.try_exists()?;
             if reused {
@@ -736,7 +915,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             } else {
                 review::stage(&dest, |tmp| {
                     let mut bins = bins;
-                    let voice = (s["microphone"] == true).then(|| tmp.join("voice.wav"));
+                    let voice = page["audio"].as_str().map(|name| tmp.join(name));
                     let padded = renderer.render(
                         &s,
                         &mut bins,
@@ -744,10 +923,10 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
                         voice.as_deref(),
                     )?;
                     mark_padding(&mut page, padded);
-                    if let Some(wav) = voice
+                    if let Some(file) = voice
                         && page["audio"].is_null()
                     {
-                        fs::remove_file(wav)?;
+                        fs::remove_file(file)?;
                     }
                     page["windows"] = bins.into();
                     ensure!(
@@ -766,9 +945,12 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
                 }
             }
             page["manifest"] = json!(dest.join("page.json"));
+            if flac {
+                command.push(json!("--flac"));
+            }
             command.extend([json!("--out"), json!(dir)]);
         } else {
-            page["windows"] = json!(review::preview(&s, from, to)?);
+            page["windows"] = bins.into();
             page["export"] = review::visual(
                 &s,
                 "review",
@@ -808,6 +990,13 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         page["id"] = s["id"].clone();
         page["next"] =
             json!((next < hi).then(|| review::visual(&s, "review", Value::Array(command))));
+        guide(&mut page, all && output.is_some(), all);
+        if let Some(notes) = plan.notes.remove(&cursor) {
+            page["userNotes"] = notes.into();
+        }
+        if all && next == hi && (!plan.requests.groups.is_empty() || plan.requests.unlinked > 0) {
+            page["hostReport"] = std::mem::take(&mut plan.requests).report(lo, hi);
+        }
         use std::io::Write;
         writeln!(std::io::stdout().lock(), "{page}")?;
         if !all || next == hi {

@@ -46,6 +46,12 @@ impl Counts {
     }
 }
 
+pub fn interactions_measured(s: &Value) -> bool {
+    s["eventLog"].is_string()
+        && matches!(s["input"].as_str(), Some("pointer" | "commands"))
+        && s["inputUnavailable"] != true
+}
+
 pub fn coverage(s: &Value) -> Value {
     let available = s["eventLog"].is_string();
     let input = if s["inputUnavailable"] == true {
@@ -192,7 +198,7 @@ fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
         notes.push("checkEventLog");
     } else {
         summary["eventLog"] = json!(events);
-        if summary["input"] != "off" && summary["events"]["pointer"] == 0 {
+        if interactions_measured(&summary) && summary["events"]["pointer"] == 0 {
             notes.push("noPointerEvents");
         }
     }
@@ -329,7 +335,13 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>, crop: Option<&str>) 
     let mut summary = read(root, id)?;
     select(&mut summary, 0, crop)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
-    let mut bins = preview(&summary, 0, duration)?;
+    let mut bins = windows(&summary, 0, duration)?;
+    if summary["eventLog"].is_string() {
+        visit(&summary, 0, duration, |row, ms| {
+            add_event(&mut bins, &row, ms);
+            Ok(())
+        })?;
+    }
     Renderer::default().render(&summary, &mut bins, sheet.map(Path::new), None)?;
     println!(
         "{}",
@@ -342,12 +354,23 @@ fn window_width(from: u64, to: u64) -> u64 {
     (to - from).div_ceil(12).max(1000)
 }
 
-pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
+fn peak_time(changes: &[Value], start: u64, end: u64) -> Option<u64> {
+    let first = changes.partition_point(|p| p[0].as_u64().unwrap_or(0) < start);
+    let mut candidates = changes[first..]
+        .iter()
+        .map_while(|p| Some((p[0].as_u64()?, p[1].as_u64()?)))
+        .take_while(|&(ms, _)| ms < end);
+    let peak = candidates.clone().map(|(_, score)| score).max()?;
+    candidates
+        .find(|&(_, score)| policy::near_peak(score, peak))
+        .map(|(ms, _)| ms)
+}
+
+pub fn windows(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
     let width = window_width(from, to);
     let log = summary["eventLog"].is_string();
-    let initial =
-        (log && summary["input"] != "off" && summary["inputUnavailable"] != true).then_some(0);
-    let mut bins: Vec<_> = (from..to)
+    let initial = interactions_measured(summary).then_some(0);
+    let bins: Vec<_> = (from..to)
         .step_by(width.try_into()?)
         .map(|start| {
             let end = start.saturating_add(width).min(to);
@@ -367,40 +390,38 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
                     );
                 }
             }
-            if let Some(changes)=summary["changes"].as_array() {
-                let first=changes.partition_point(|p| p[0].as_u64().unwrap_or(0)<start);
-                let best=changes[first..].iter().take_while(|p|p[0].as_u64().is_some_and(|ms|ms<end))
-                    .max_by_key(|p|p[1].as_u64());
-                if best.is_none() && row["signalSeconds"].as_u64().is_some_and(|n|n>=2) {
-                    row["audioWithoutIndexedChange"]=true.into();
+            if let Some(changes) = summary["changes"].as_array() {
+                let best = peak_time(changes, start, end);
+                if best.is_none() && row["signalSeconds"].as_u64().is_some_and(|n| n > 0) {
+                    row["audioWithoutIndexedChange"] = true.into();
                 }
-                row["sampleMs"]=best.map_or(start+(end-start)/2,|p| (p[0].as_u64().unwrap()+80).min(end-1)).into();
+                row["sampleMs"] = best.map_or(start + (end-start)/2, |ms| (ms+1).min(end-1)).into();
             }
             row
         })
         .collect();
-    if summary["eventLog"].is_string() {
-        visit(summary, from, to, |row, ms| {
-            let bin = &mut bins[((ms - from) / width) as usize];
-            if policy::explicit_note(is_host(&row), row["kind"] == "annotation") {
-                bin["sampleMs"] = ms.into();
-                bin["annotationMs"].as_array_mut().unwrap().push(ms.into());
-            }
-            let key = match row["kind"].as_str() {
-                _ if is_host(&row) => "hostEvents",
-                Some("annotation") => return Ok(()),
-                Some("move" | "release") => return Ok(()),
-                Some("drag") => "dragSamples",
-                _ => "actions",
-            };
-            bin[key] = json!(bin[key].as_u64().unwrap_or(0) + 1);
-            if bin["firstEventMs"].as_u64().is_none_or(|first| ms < first) {
-                bin["firstEventMs"] = ms.into();
-            }
-            Ok(())
-        })?;
-    }
     Ok(bins)
+}
+
+pub fn add_event(bins: &mut [Value], row: &Value, ms: u64) {
+    let key = match row["kind"].as_str() {
+        _ if is_host(row) => "hostEvents",
+        Some("annotation") => "annotationMs",
+        Some("move" | "release") => return,
+        Some("drag") => "dragSamples",
+        _ => "actions",
+    };
+    let index = bins.partition_point(|bin| bin["toMs"].as_u64().unwrap() <= ms);
+    let bin = &mut bins[index];
+    if policy::explicit_note(is_host(row), row["kind"] == "annotation") {
+        bin["sampleMs"] = ms.into();
+        bin[key].as_array_mut().unwrap().push(ms.into());
+    } else {
+        bin[key] = json!(bin[key].as_u64().unwrap_or(0) + 1);
+        if bin["firstEventMs"].as_u64().is_none_or(|first| ms < first) {
+            bin["firstEventMs"] = ms.into();
+        }
+    }
 }
 
 #[derive(Default)]

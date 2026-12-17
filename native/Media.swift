@@ -109,38 +109,82 @@ struct Media {
         FileHandle.standardOutput.write(try JSONEncoder().encode(meter.levels))
     }
 
-    private func audioReader(review:Bool = false) async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat) {
+    private func audioReader() async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat) {
         guard let track = try await asset.loadTracks(withMediaType:.audio).first else { throw Failure("No microphone track") }
         let reader = try AVAssetReader(asset:asset)
         guard let desc = try await track.load(.formatDescriptions).first,
               let rate = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mSampleRate,
               rate >= 1000, rate <= 384000, rate.rounded() == rate,
-              let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:review ? min(16000,rate) : rate,channels:1,interleaved:true) else { throw Failure("Unsupported audio format") }
+              let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported audio format") }
         let source = AVAssetReaderTrackOutput(track:track,outputSettings:format.settings)
         reader.add(source)
         return (reader,source,format)
     }
 
     private func audio(_ range:CMTimeRange, _ file:URL, review:Bool = false) async throws -> [[Int64]] {
-        let (reader,source,format) = try await audioReader(review:review)
+        let (reader,source,format) = try await audioReader()
         var gaps = [[Int64]]()
         let scale = CMTimeScale(format.sampleRate)
         let start = range.start.convertScale(scale,method:.roundTowardPositiveInfinity)
         let end = range.end.convertScale(scale,method:.roundTowardPositiveInfinity)
         reader.timeRange = CMTimeRange(start:start,end:end)
-        let output = try AVAudioFile(forWriting:file,settings:format.settings,commonFormat:.pcmFormatInt16,interleaved:true)
+        let rate = review ? min(16000,format.sampleRate) : format.sampleRate
+        guard let target = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported output rate") }
+        let flac = file.pathExtension == "flac"
+        let settings = flac
+            ? [AVFormatIDKey:kAudioFormatFLAC, AVSampleRateKey:rate, AVNumberOfChannelsKey:1, AVEncoderBitDepthHintKey:16] as [String:Any]
+            : target.settings
+        let output = try AVAudioFile(forWriting:file,settings:settings,commonFormat:.pcmFormatInt16,interleaved:true)
+        let converter = rate == format.sampleRate ? nil : AVAudioConverter(from:format,to:target)
+        try check(rate == format.sampleRate || converter != nil,"Cannot convert microphone audio")
+        var encodedFrames:Int64 = 0
+        func append(_ pcm:AVAudioPCMBuffer) throws {
+            try output.write(from:pcm)
+            encodedFrames += Int64(pcm.frameLength)
+        }
+        var position:Int64 = 0
+        let converted = converter.flatMap { _ in AVAudioPCMBuffer(pcmFormat:target,frameCapacity:8192) }
+        func write(_ input:AVAudioPCMBuffer?) throws {
+            position += Int64(input?.frameLength ?? 0)
+            guard let converter else {
+                if let input { try append(input) }
+                return
+            }
+            guard let converted else { throw Failure("Cannot allocate audio buffer") }
+            var pending = input
+            while true {
+                var error:NSError?
+                let status = converter.convert(to:converted,error:&error) { _,state in
+                    if let next = pending {
+                        pending = nil
+                        state.pointee = .haveData
+                        return next
+                    }
+                    state.pointee = input == nil ? .endOfStream : .noDataNow
+                    return nil
+                }
+                if let error { throw error }
+                try check(status != .error,"Cannot convert microphone audio")
+                if converted.frameLength > 0 { try append(converted) }
+                if status != .haveData {
+                    try check(pending == nil,"Unconsumed microphone audio")
+                    return
+                }
+                try check(converted.frameLength > 0,"Audio conversion stalled")
+            }
+        }
         try check(reader.startReading(),"Cannot read microphone track")
         let limit = end.value-start.value
         let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:8192)!
         let samples = buffer.int16ChannelData![0]
         func pad(to end:Int64) throws {
-            if review && output.framePosition < end {
-                gaps.append([(start.value+output.framePosition)*1000/Int64(scale),((start.value+end)*1000+Int64(scale)-1)/Int64(scale)])
+            if review && position < end {
+                gaps.append([(start.value+position)*1000/Int64(scale),((start.value+end)*1000+Int64(scale)-1)/Int64(scale)])
             }
-            while output.framePosition < end {
-                buffer.frameLength = AVAudioFrameCount(min(8192,end-output.framePosition))
+            while position < end {
+                buffer.frameLength = AVAudioFrameCount(min(8192,end-position))
                 memset(samples,0,Int(buffer.frameLength)*2)
-                try output.write(from:buffer)
+                try write(buffer)
             }
         }
         var written = false
@@ -149,17 +193,23 @@ struct Media {
             let offset = sample.presentationTimeStamp.convertScale(scale,method:.roundHalfAwayFromZero).value-start.value
             try pad(to:min(limit,offset))
             let end = min(limit,offset+Int64(sample.numSamples))
-            while output.framePosition < end {
-                let count = Int(min(8192,end-output.framePosition))
-                let index = Int(output.framePosition-offset)
+            while position < end {
+                let count = Int(min(8192,end-position))
+                let index = Int(position-offset)
                 try check(CMBlockBufferCopyDataBytes(bytes,atOffset:index*2,dataLength:count*2,destination:samples)==0,"Cannot read audio data")
                 buffer.frameLength = AVAudioFrameCount(count)
-                try output.write(from:buffer)
+                try write(buffer)
                 written = true
             }
         }
         try check(reader.status == .completed && (written || review),"No readable audio in this interval")
         try pad(to:limit)
+        try write(nil)
+        output.close()
+        if flac {
+            let decoded = try AVAudioFile(forReading:file)
+            try check(encodedFrames > 0 && decoded.length == encodedFrames && decoded.fileFormat.sampleRate == rate,"Incomplete FLAC. Retry without --flac.")
+        }
         guard review, let track = try await asset.loadTracks(withMediaType:.audio).first else { return gaps }
         let lo = range.start.convertScale(1000,method:.roundTowardZero).value
         let hi = range.end.convertScale(1000,method:.roundTowardZero).value
