@@ -42,6 +42,8 @@ Use disposable documents and synthetic text. Only record a real person with expl
 - In a long session, compare a spoken cue near each end against the picture and event timestamps. Record time to find both cues, missing evidence and resource usage.
 - Exercise an interruption and a full disk. A previous valid recording should remain accessible without being handed off as the new result.
 
+A reviewer can lose the next command when a terminal closes after extraction. Repeating the complete command risks a duplicate export or accidentally switching to a newer recording. A synthetic 133-second input bounded to 1.5–130 seconds resumed twice using only the original input, original bounds and nextAtMs from each page.json. The resulting intervals matched the next argument arrays. The offline check verifies that the sample receipt omits its source path. The AppKit fixture verifies that copying an audio-only request never suggests opening the WAV as a video.
+
 ## Release review
 
 Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.

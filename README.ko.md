@@ -16,17 +16,17 @@
 
 macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
 
-**Homebrew** · 이 [포뮬러](Formula/spkaloud.rb)는 태그가 붙은 안정판을 이 Mac에서 빌드합니다. 새 타임라인과 `spka open`, 구간 제한 기능은 아래의 소스 빌드로 사용하세요. 내용을 검토한 뒤 이 포뮬러에만 신뢰를 부여하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+**Homebrew** · 이 가이드의 메모와 구간별 검토 기능은 `main`에 있습니다. 아래 명령은 최신 소스를 빌드합니다. `--HEAD`를 빼면 이전 안정판인 0.1.0이 설치됩니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 해당 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
 brew trust --formula spilist/spkaloud/spkaloud
-brew install spilist/spkaloud/spkaloud
+brew install --HEAD spilist/spkaloud/spkaloud
 spka --version
 spka menu
 ```
 
-메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
+메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
 
 <details>
 <summary>Homebrew 없이 직접 빌드하기</summary>
@@ -97,6 +97,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
   spka inspect latest
   spka moments latest
   spka around latest 1958
+  spka review latest --out pages
   spka overview latest overview.png
   spka events latest 1800 2200
   spka frame latest 1800 before.png
@@ -128,6 +129,8 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 `spka events ./excerpt`로 발췌 시작 시각에 맞춘 조작 기록을 읽습니다. 영상 경로만 지정하면 같은 폴더의 다른 파일은 읽지 않습니다. [명령 설계](docs/CommandDesign.md)
 
 **긴 녹화 검토** · `spka review "$ID" --out pages`로 시간 표시가 있는 화면판과 같은 구간의 음성(있는 경우)을 받습니다. 주황색 네모 옆 숫자는 해당 구간의 메모 수입니다. `annotations` 배열에 담긴 명령으로 각 시점을 확인하고 `next`가 null일 때까지 따라가세요. 한 번에 1분씩, 앞뒤 최대 2초를 함께 제공합니다. `--out` 앞에 시작과 끝을 지정하면 모든 페이지가 그 안에 머뭅니다. `--out`을 생략하면 파일을 쓰지 않습니다. `moments`는 해당 구간의 메모 전부와 자동 후보 최대 24개를 보여 주고, 기본 탐색 범위에서 빠진 구간은 `outsideDefaultWindowsMs`로 알려 줍니다.
+
+**이어서 검토하기** · 각 폴더의 `page.json`에 구간과 다음 시작 시각이 남습니다. 예를 들어 `nextAtMs`가 60000이면 `spka review "$ID" --at 60000 --out pages`로 이어가세요. 처음 지정한 범위가 있다면 `--at` 앞에 그대로 넣으세요. null이면 파일 생성이 끝났다는 뜻입니다. 실제로 듣고 본 구간은 따로 확인하세요.
 
 `next` 배열을 그대로 spka 인자로 사용할 수 있습니다. `coverage`에서 로그의 유무와 손상을 확인하세요. 조작 수가 null이면 기록을 읽지 못했다는 뜻입니다. `open`은 전체 자료를 열고 창을 닫을 때까지 기다립니다. 일부만 전달하려면 발췌본을 사용하세요.
 

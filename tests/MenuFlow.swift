@@ -139,6 +139,10 @@ import AppKit
             precondition(saved?.path == destination && FileManager.default.fileExists(atPath:destination))
             let request = delegate.pasteboard.string(forType:.string)!
             precondition(request.hasSuffix("\n"+destination) && !request.contains(selection.id))
+            let wav = destination+".wav"
+            let sound = try! await delegate.save(selection.id,(["audio",selection.id,"100","500",wav],wav,true))
+            let audioRequest = delegate.pasteboard.string(forType:.string)!
+            precondition(sound?.path == wav && audioRequest.hasSuffix("\n"+wav) && !audioRequest.contains("spka review"))
             delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")

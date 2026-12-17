@@ -21,7 +21,7 @@ install: bundle
 	@set -eu; app="$(INSTALLED)"; cli="$(CLI)"; bin="$$app/Contents/MacOS/spka"; \
 	if test -L "$$app" || { test -e "$$app" && ! test -x "$$app/Contents/MacOS/spkaloud"; }; then echo "Existing path at $$app. Move it first." >&2; exit 1; fi; \
 	if { test -L "$$cli" || test -e "$$cli"; } && test "$$(readlink "$$cli" || true)" != "$$bin"; then echo "Existing command at $$cli. Move it first." >&2; exit 1; fi; \
-	if pgrep -x spkaloud >/dev/null || pgrep -x spka-capture >/dev/null; then echo "Finish recording and quit spkaloud first." >&2; exit 1; fi; \
+	if ps -ax -o comm= | grep -Fxq -e "$$app/Contents/MacOS/spkaloud" -e "$$app/Contents/MacOS/spka-capture" -e "$$bin"; then echo "Finish recording and quit spkaloud first." >&2; exit 1; fi; \
 	if test -d "$$app" && test "$(SIGN_IDENTITY)" = "-" && ! codesign -dv "$$app" 2>&1 | grep -q 'Signature=adhoc'; then echo "Use the original SIGN_IDENTITY to update this installation." >&2; exit 1; fi; \
 	mkdir -p "$$(dirname "$$app")" "$$(dirname "$$cli")"; \
 	ditto "$(APP)" "$$app"; codesign --verify --deep --strict "$$app"; \

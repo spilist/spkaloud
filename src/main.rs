@@ -162,7 +162,9 @@ fn main() -> Result<()> {
                 "spka review INPUT [START END] [--at TIME] [--out DIR]
 Preview one minute. Add --out for a timestamped sheet and matching audio when available.
 Each annotations entry opens one marked time via spka around. Follow next until null. pageMs covers new time, contextMs includes
-up to two seconds of overlap on each side within START END. Audio begins at contextMs[0]."
+up to two seconds of overlap on each side within START END. Audio begins at contextMs[0].
+After interruption use the same input and range with --at nextAtMs from the last page.json.
+A null nextAtMs ends extraction. Only claim coverage for pages you actually checked."
             );
             Ok(())
         }

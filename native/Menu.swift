@@ -636,13 +636,21 @@ struct Response: Decodable {
         }
     }
 
-    private func copyRequest(_ output:String) {
-        let request = label(
-            "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. 전체 검토는 spka review로 구간마다 확인해 줘. spka로 확인할 수 있으면 각 문제를 다시 열 명령도 알려 줘. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
-            "Review only this local recording or excerpt without uploading it. Use spka review for sequential coverage. Check the voice and surrounding frames. Cite times and missing evidence. Include spka open commands for supported inputs. After a fix, reproduce the interaction and compare.")
+    private func copyRequest(_ output:String, kind:String = "clip") {
+        let request:String
+        if kind == "audio" {
+            request = label(
+                "이 Mac에서 아래 음성만 직접 듣고 피드백을 시각과 함께 정리해 줘. 외부로 전송하지 마. 화면과 조작은 확인할 수 없으니 구분해 줘.",
+                "Listen to this local audio file only. Keep it offline. Summarize feedback with timestamps and distinguish what cannot be verified without the screen or events.")
+        } else {
+            let task = kind == "silent" ? label("무음 영상의 화면 변화","visible changes in this silent video") : label("실제로 들리는 말과 전후 화면","audible feedback and surrounding frames")
+            let review = label(
+                "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. spka review로 구간마다 \(task)를 확인하고 문제별 시각과 spka open 명령을 알려 줘. 건너뛴 구간과 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
+                "Review only this local input offline. Use spka review to check \(task) on each page. Cite times, spka open commands and any gaps. After a fix, reproduce the interaction and compare.")
+            request = review+"\n"+label("로컬 CLI 경로","Local CLI path")+" · "+cli.path
+        }
         pasteboard.clearContents()
-        let tool = label("로컬 CLI 경로","Local CLI path") + " · " + cli.path
-        if !pasteboard.setString(request+"\n"+tool+"\n"+output,forType:.string) {
+        if !pasteboard.setString(request+"\n"+output,forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
         }
     }
@@ -651,7 +659,7 @@ struct Response: Decodable {
         guard let result = try await run(choice.args),
               canReview(idle:phase == .idle,observed:id,saved:result.id),
               let output = result.output, output == choice.path else { return nil }
-        if choice.copy { copyRequest(output) }
+        if choice.copy { copyRequest(output,kind:choice.args[0]) }
         return URL(fileURLWithPath:output)
     }
 

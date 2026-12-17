@@ -16,17 +16,17 @@ The app keeps recordings and events local. It copies instructions and a path to 
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds the tagged release on your Mac. For the newer timeline, `spka open` and bounded review commands in this checkout, use the source build below. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds the current `main` branch with the annotation and review commands in this guide. Omit `--HEAD` to install the older 0.1.0 release. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
 brew trust --formula spilist/spkaloud/spkaloud
-brew install spilist/spkaloud/spkaloud
+brew install --HEAD spilist/spkaloud/spkaloud
 spka --version
 spka menu
 ```
 
-Look for the speech bubble in the menu bar. Quit before running `brew upgrade spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
+Look for the speech bubble in the menu bar. Quit before running `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
 
 <details>
 <summary>Build without Homebrew</summary>
@@ -97,6 +97,7 @@ Check the picture and sound before sharing externally. You can attach MP4 in cli
   spka inspect latest
   spka moments latest
   spka around latest 1958
+  spka review latest --out pages
   spka overview latest overview.png
   spka events latest 1800 2200
   spka frame latest 1800 before.png
@@ -128,6 +129,8 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
 **Review a long recording.** Run `spka review "$ID" --out pages` for a timestamped sheet and matching audio when available. An orange square below a thumbnail counts notes in that interval. Follow the `annotations` argument arrays to inspect each marked time. Follow `next` until null. Each page covers one minute plus up to two seconds of context on each side. Pass START END before `--out` to restrict every page. Omit `--out` to preview the plan without writing files. `moments` keeps every explicit note in the interval, samples up to 24 other candidates and reports gaps in `outsideDefaultWindowsMs`.
+
+**Resume after an interruption.** Each folder contains a `page.json` with the time range and next offset. For example, if `nextAtMs` is 60000, run `spka review "$ID" --at 60000 --out pages`. Keep the same input and any original START END before `--at`. A null offset ends extraction. Report only the material you actually heard and saw.
 
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 

@@ -474,21 +474,33 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         json!("--at"),
         json!(next.to_string()),
     ];
-    let mut page = json!({"id":s["id"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next});
+    let mut page = json!({"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
     if let Some(dir) = output {
         std::fs::create_dir_all(dir)?;
         let dest = dir.join(format!("{cursor}-{next}"));
+        ensure!(
+            !dest.try_exists()?,
+            "Page already exists at {}. Read its page.json for nextAtMs or choose a new directory",
+            dest.display()
+        );
         review::stage(&dest, |tmp| {
             page["windows"] = with_voice(&s, tmp, from, to, || {
                 review::windows(&s, from, to, Some(&tmp.join("sheet.png")))
             })?
             .into();
-            page["sheet"] = json!(dest.join("sheet.png"));
+            page["sheet"] = "sheet.png".into();
             if s["microphone"] == true {
-                page["audio"] = json!(dest.join("voice.wav"));
+                page["audio"] = "voice.wav".into();
             }
+            std::fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;
             Ok(tmp.to_owned())
         })?;
+        for key in ["sheet", "audio"] {
+            if let Some(file) = page[key].as_str() {
+                page[key] = json!(dest.join(file));
+            }
+        }
+        page["manifest"] = json!(dest.join("page.json"));
         command.extend([json!("--out"), json!(dir)]);
     } else {
         page["windows"] = json!(review::preview(&s, from, to)?);
@@ -528,6 +540,7 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
             ]))
             .collect::<Vec<_>>()
     );
+    page["id"] = s["id"].clone();
     page["next"] = json!((next < hi).then_some(command));
     println!("{page}");
     Ok(())
