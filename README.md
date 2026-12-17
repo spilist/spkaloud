@@ -54,9 +54,9 @@ For local development, quit any running copy and use `make run DEBUG=1`. Look fo
 
 ### Point to the problem
 
-While recording, press **⌃⌥A** or choose **Annotate Frame…**. Drag a rectangle on the frozen frame and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
+The menu bar shows the timer and **Note ⌃⌥A** when the shortcut is available. While recording, press **⌃⌥A** or choose **Annotate Frame…**. Drag a rectangle on the frozen frame and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
 
-Click an orange square in review to see the rectangle and note. Choose **Movie + Events** to include them in an excerpt. Explicit notes are saved separately from the movie even with Interactions off.
+A checkmark briefly replaces the recording icon after the note reaches disk. Click an orange square in review to see the rectangle and note. Choose **Movie + Events** to include them in an excerpt. Explicit notes are saved separately from the movie even with Interactions off.
 
 ### First-run permissions
 
@@ -124,11 +124,13 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
+**Review a long recording.** Run `spka review "$ID" --out pages` for a timestamped sheet and matching audio when available. Follow `next` until null. Each page covers one minute plus up to two seconds of context on each side. Pass START END before `--out` to restrict every page. Omit `--out` to preview the plan without writing files. `moments` samples up to 24 candidates and reports gaps in `outsideDefaultWindowsMs`.
+
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 
 Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
 
-Media commands accept local MOV/MP4 paths in place of IDs. `around` uses up to 1.5 seconds on either side. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Inspect the resulting frames to verify a fix.
+Media commands accept local MOV/MP4 paths in place of IDs. `around` normally uses up to 1.5 seconds on either side. At an annotation, it includes up to five seconds before the mark and continues through the note and 1.5 seconds beyond it. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Inspect the resulting frames to verify a fix.
 
 To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud) into a skill directory your agent reads. The app does not install it.
 
@@ -142,6 +144,7 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 
 | Action | Command |
 |---|---|
+| Build a host adapter | `spka event --help` · [Host contract](docs/HostEvents.md) |
 | Mark the current frame | `spka annotate "$ID"` |
 | Check the active session | `spka status` |
 | Attach a view change | `spka event "$ID" view '{"id":"settings"}'` |

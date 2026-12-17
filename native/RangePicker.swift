@@ -6,6 +6,7 @@ struct Tick: Decodable {
     let ms:Int
     let kind:String
     let rect:[Double]?
+    let untilMs:Int?
     let text:String?
 }
 
@@ -340,7 +341,7 @@ private func clockLabel(_ ms:Int) -> String {
         guard !notes.isEmpty else { return }
         outline.isHidden = true
         caption.isHidden = true
-        guard let note = notes.last(where:{ $0.ms <= track.cursor }), track.cursor-note.ms < 1000,
+        guard let note = notes.last(where:{ $0.ms <= track.cursor }), track.cursor-note.ms < 1000 || track.cursor < (note.untilMs ?? note.ms),
               let r = note.rect, r.count == 4, r.allSatisfy({ (0...1).contains($0) }),
               let video = (picture.layer as? AVPlayerLayer)?.videoRect, !video.isEmpty else { return }
         let y = picture.isFlipped ? r[1] : 1-r[1]-r[3]

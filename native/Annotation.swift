@@ -2,6 +2,7 @@ import AppKit
 
 struct Annotation: Encodable {
     let ms:Int
+    let untilMs:Int
     let rect:[Int]
     let text:String
 
@@ -22,6 +23,7 @@ struct Annotation: Encodable {
     override var acceptsFirstResponder:Bool { true }
     private let image:NSImage
     private let ms:Int
+    private let opened = ProcessInfo.processInfo.systemUptime
     private var previous:NSRunningApplication?
     private var panel:RegionPanel?
     private var start:CGPoint?
@@ -63,6 +65,9 @@ struct Annotation: Encodable {
         field.delegate = self
         field.isHidden = true
         field.usesSingleLineMode = true
+        field.bezelStyle = .roundedBezel
+        field.font = .systemFont(ofSize:14)
+        field.focusRingType = .none
         addSubview(field)
     }
 
@@ -82,13 +87,15 @@ struct Annotation: Encodable {
     override func resetCursorRects() { addCursorRect(bounds,cursor:.crosshair) }
     override func draw(_ rect:NSRect) {
         image.draw(in:bounds,from:.zero,operation:.copy,fraction:1,respectFlipped:true,hints:nil)
+        let dim = NSBezierPath(rect:bounds)
+        dim.windingRule = .evenOdd
+        if !box.isEmpty { dim.append(NSBezierPath(rect:box)) }
+        NSColor.black.withAlphaComponent(box.isEmpty ? 0.22 : 0.43).setFill()
+        dim.fill()
         guard !box.isEmpty else { return }
         let path = NSBezierPath(rect:box)
-        NSColor.black.setStroke()
-        path.lineWidth = 5
-        path.stroke()
-        NSColor.systemYellow.setStroke()
-        path.lineWidth = 3
+        NSColor.white.setStroke()
+        path.lineWidth = 2
         path.stroke()
     }
 
@@ -142,7 +149,8 @@ struct Annotation: Encodable {
             let x = unit(box.minX,bounds.width), y = unit(box.minY,bounds.height)
             let w = unit(box.maxX,bounds.width)-x, h = unit(box.maxY,bounds.height)-y
             guard w > 0, h > 0 else { return false }
-            close(Annotation(ms:ms,rect:[x,y,w,h],text:text))
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime-opened)*1000)
+            close(Annotation(ms:ms,untilMs:ms+elapsed,rect:[x,y,w,h],text:text))
         default: return false
         }
         return true

@@ -70,6 +70,7 @@ pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     }
     result["coverage"] = coverage(&result);
     result["next"] = json!(["moments", result["id"]]);
+    result["sequential"] = json!(["review", result["id"]]);
     Ok(result)
 }
 
@@ -245,17 +246,30 @@ pub fn visit(
 pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
     let summary = read(root, id)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
-    let width = duration.div_ceil(12).max(1000);
+    let bins = windows(&summary, 0, duration, sheet.map(Path::new))?;
+    println!(
+        "{}",
+        json!({"id":summary["id"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
+    );
+    Ok(())
+}
+
+fn window_width(from: u64, to: u64) -> u64 {
+    (to - from).div_ceil(12).max(1000)
+}
+
+pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
+    let width = window_width(from, to);
     let initial = summary["eventLog"].is_string().then_some(0);
-    let mut bins: Vec<_> = (0..duration)
+    let mut bins: Vec<_> = (from..to)
         .step_by(width.try_into()?)
         .map(|start| {
-            let end = (start + width).min(duration);
+            let end = start.saturating_add(width).min(to);
             let mut row =
                 json!({"fromMs":start,"toMs":end,"actions":initial,"dragSamples":initial,"peakDbFS":null});
             if let Some(levels) = summary["levels"].as_array() {
                 let range = start.div_ceil(1000) as usize
-                    ..end.div_ceil(1000).min(levels.len() as u64) as usize;
+                    ..end.div_ceil(1000).min(to / 1000).min(levels.len() as u64) as usize;
                 if let Some(samples) = levels.get(range) {
                     row["peakDbFS"] = json!(samples.iter().filter_map(Value::as_i64).max());
                     row["signalSeconds"] = json!(
@@ -267,12 +281,17 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
                     );
                 }
             }
+            if row["signalSeconds"].as_u64().is_some_and(|n|n>=2)
+                && let Some(changes)=summary["changes"].as_array()
+                && !changes.iter().any(|p|p[0].as_u64().is_some_and(|ms|policy::in_interval(ms,start,end))) {
+                row["audioWithoutIndexedChange"]=true.into();
+            }
             row
         })
         .collect();
     if summary["eventLog"].is_string() {
-        visit(&summary, 0, duration, |row, ms| {
-            let bin = &mut bins[(ms / width) as usize];
+        visit(summary, from, to, |row, ms| {
+            let bin = &mut bins[((ms - from) / width) as usize];
             let key = match row["kind"].as_str() {
                 _ if is_host(&row) => "actions",
                 Some("move" | "release") => return Ok(()),
@@ -280,17 +299,24 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
                 _ => "actions",
             };
             bin[key] = json!(bin[key].as_u64().unwrap() + 1);
-            if bin["firstActionMs"].is_null() {
+            if bin["firstActionMs"].as_u64().is_none_or(|first| ms < first) {
                 bin["firstActionMs"] = ms.into();
             }
             Ok(())
         })?;
     }
+    Ok(bins)
+}
+
+pub fn windows(summary: &Value, from: u64, to: u64, sheet: Option<&Path>) -> Result<Vec<Value>> {
+    let mut bins = preview(summary, from, to)?;
+    let width = window_width(from, to);
     let mut cmd = crate::native()?;
     cmd.arg("overview")
         .arg(summary["video"].as_str().unwrap())
         .arg(width.to_string())
-        .arg(duration.to_string());
+        .arg(from.to_string())
+        .arg(to.to_string());
     if let Some(path) = sheet {
         cmd.arg(path);
     }
@@ -301,11 +327,7 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
     for (bin, frame) in bins.iter_mut().zip(frames) {
         bin["frame"] = frame;
     }
-    println!(
-        "{}",
-        json!({"id":summary["id"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
-    );
-    Ok(())
+    Ok(bins)
 }
 
 pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {
@@ -344,6 +366,12 @@ pub fn export(
         if kind == "clip" && (summary["eventLog"].is_string() || summary["external"] != true) {
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
+                if !is_host(&row)
+                    && row["kind"] == "annotation"
+                    && let Some(until) = row["untilMs"].as_u64()
+                {
+                    row["untilMs"] = policy::offset(until.min(to), from).into();
+                }
                 row["ms"] = policy::offset(ms, from).into();
                 row.as_object_mut()
                     .unwrap()

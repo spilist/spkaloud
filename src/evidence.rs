@@ -180,9 +180,22 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     }
     let best = rows.iter().max_by_key(|r| r.0).map(|r| r.1);
     rows.sort_by_key(|r| r.1);
+    let mut gaps = Vec::new();
+    let mut cursor = lo;
+    for row in &rows {
+        let (from, to) = policy::neighborhood(row.1, 1500, end, lo, hi);
+        if from > cursor {
+            gaps.push([cursor, from]);
+        }
+        cursor = cursor.max(to);
+    }
+    if cursor < hi {
+        gaps.push([cursor, hi]);
+    }
     println!(
         "{}",
-        json!({"id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
+        json!({"sampled":true, "outsideDefaultWindowsMs":gaps,"sequential":["review",s["id"],lo.to_string(),hi.to_string()],
+        "id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
         "moments":rows.into_iter().map(|r|r.3).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
         "coverage":review::coverage(&s),
         "next":best.map(|ms|json!(["around",s["id"],ms.to_string(),lo.to_string(),hi.to_string()]))})
@@ -203,7 +216,16 @@ fn context(
         policy::in_interval(at, start, stop),
         "Time outside selected interval"
     );
-    let (lo, hi) = policy::neighborhood(at, 1500, end, start, stop);
+    let (mut lo, mut hi) = policy::neighborhood(at, 1500, end, start, stop);
+    if s["eventLog"].is_string() && s["events"]["annotations"].as_u64() != Some(0) {
+        actions(s, at, at + 1, |row, _| {
+            if row["kind"] == "annotation" && !review::is_host(row) {
+                lo = at.saturating_sub(5000).max(start);
+                let until = row["untilMs"].as_u64().unwrap_or(at).max(at);
+                hi = until.saturating_add(1500).min(stop);
+            }
+        })?;
+    }
     let changes = changes(s, lo, hi)?;
     let mut ticks = Vec::new();
     let mut count = 0;
@@ -214,7 +236,7 @@ fn context(
             if review::is_host(row) {
                 item["host"] = true.into();
             }
-            for key in ["action", "x", "y", "text", "rect"] {
+            for key in ["action", "x", "y", "text", "rect", "untilMs"] {
                 if let Some(field) = row.get(key) {
                     item[key] = field.clone()
                 }
@@ -348,5 +370,66 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         "{}",
         json!({"alignment":alignment,"before":context(&before,first,&[],policy::BEFORE,None)?,"after":context(&after,second,&[],policy::AFTER,None)?})
     );
+    Ok(())
+}
+
+pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
+    let (args, output) = match args {
+        [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
+        _ => (args, None),
+    };
+    let (range, at) = match args {
+        [rest @ .., "--at", ms] => (rest, Some(review::time(ms)?)),
+        _ => (args, None),
+    };
+    let s = review::read(root, id)?;
+    let end = duration(&s)?;
+    let (lo, hi) = bounds(range, end)?;
+    let cursor = at.unwrap_or(lo);
+    ensure!(
+        policy::in_interval(cursor, lo, hi),
+        "Page outside selected interval"
+    );
+    let (from, next, to) = policy::page(cursor, lo, hi);
+    let mut command = vec![
+        json!("review"),
+        s["id"].clone(),
+        json!(lo.to_string()),
+        json!(hi.to_string()),
+        json!("--at"),
+        json!(next.to_string()),
+    ];
+    let mut page = json!({"id":s["id"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next});
+    if let Some(dir) = output {
+        std::fs::create_dir_all(dir)?;
+        let dest = dir.join(format!("{cursor}-{next}"));
+        review::stage(&dest, |tmp| {
+            page["windows"] = json!(review::windows(&s, from, to, Some(&tmp.join("sheet.png")))?);
+            page["sheet"] = json!(dest.join("sheet.png"));
+            if s["microphone"] == true {
+                review::write_media(&s, "audio", from, to, &tmp.join("voice.wav"))?;
+                page["audio"] = json!(dest.join("voice.wav"));
+            }
+            Ok(tmp.to_owned())
+        })?;
+        command.extend([json!("--out"), json!(dir)]);
+    } else {
+        page["windows"] = json!(review::preview(&s, from, to)?);
+        page["export"] = json!([
+            "review",
+            s["id"],
+            lo.to_string(),
+            hi.to_string(),
+            "--at",
+            cursor.to_string(),
+            "--out",
+            "NEW_DIR"
+        ]);
+    }
+    if s["eventLog"].is_string() {
+        page["events"] = json!(["events", s["id"], from.to_string(), to.to_string()]);
+    }
+    page["next"] = json!((next < hi).then_some(command));
+    println!("{page}");
     Ok(())
 }

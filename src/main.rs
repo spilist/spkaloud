@@ -101,6 +101,19 @@ fn main() -> Result<()> {
         ["start", options @ ..] => start(root, options),
         ["annotate", id] => send(json!({"session":id,"annotate":true})),
         ["stop", id] => send(json!({"session":id,"stop":true})),
+        ["event"] => {
+            println!(
+                "spka event ID KIND JSON\nUse the active recording ID and opaque references only. See spka event --help for the adapter contract."
+            );
+            Ok(())
+        }
+        ["event", "--help"] => {
+            println!(
+                "spka event ID KIND JSON\n{}",
+                include_str!("../docs/HostEvents.md")
+            );
+            Ok(())
+        }
         ["event", id, kind, data] => {
             send(json!({"session":id,"kind":kind,"data":serde_json::from_str::<Value>(data)?}))
         }
@@ -144,6 +157,16 @@ fn main() -> Result<()> {
             ensure!(child.wait()?.success(), "Review failed");
             Ok(())
         }
+        ["review"] | ["review", "--help"] => {
+            println!(
+                "spka review INPUT [START END] [--at TIME] [--out DIR]
+Preview one minute. Add --out for a timestamped sheet and matching audio when available.
+Follow next as arguments to spka until null. pageMs covers new time, contextMs includes
+up to two seconds of overlap on each side within START END. Audio begins at contextMs[0]."
+            );
+            Ok(())
+        }
+        ["review", id, rest @ ..] => evidence::page(&root, id, rest),
         ["around", id, at, rest @ ..] => evidence::around(&root, id, review::time(at)?, rest),
         ["compare", before, after] | ["compare", before, after, _, _] => {
             evidence::compare(&root, before, after, &args[3..])
@@ -179,12 +202,14 @@ Record
   spka menu
   spka start [--screen-only] [--pick app|window|display|region]
   spka status | annotate ID | event ID KIND JSON | stop ID
+  spka event --help    Connect a host, choose fields and verify delivery
   Default: pick a window with the microphone on. For a known target replace --pick with
   --app NAME | --window ID | --display ID|main | --region x,y,w,h
 
 Find the moment
   spka inspect INPUT | open INPUT [TIME]
-  spka moments INPUT [START END] | overview INPUT [SHEET.png]
+  spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
+  spka review INPUT [START END] [--at TIME] [--out DIR]    One minute at a time
   spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END]
   spka compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
 

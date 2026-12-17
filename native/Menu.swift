@@ -21,6 +21,7 @@ struct Response: Decodable {
     let eventLog: String?
     let notes: [String]?
     let level: Int?
+    let savedAnnotationMs:Int?
     let id: String?
     let microphone: Bool?
     let scope: String?
@@ -86,6 +87,7 @@ struct Response: Decodable {
     }
     private var latest: Response?
     private var level: Int?
+    private var savedUntil = 0.0
     #if FIXTURE
     let pasteboard = NSPasteboard.withUniqueName()
     #else
@@ -294,6 +296,14 @@ struct Response: Decodable {
                         let line = pending[..<end]
                         pending.removeSubrange(...end)
                         guard let state = try? JSONDecoder().decode(Response.self,from:line) else { continue }
+                        if state.savedAnnotationMs != nil {
+                            DispatchQueue.main.async {
+                                guard self.owned, let id = state.id, self.active?.id == id else { return }
+                                self.savedUntil = ProcessInfo.processInfo.systemUptime + 1.5
+                                self.tick()
+                            }
+                            continue
+                        }
                         if let level = state.level {
                             DispatchQueue.main.async {
                                 guard self.owned && self.active != nil else { return }
@@ -332,6 +342,7 @@ struct Response: Decodable {
                 problem = nil
             }
             level = nil
+            savedUntil = 0
             quietSince = ProcessInfo.processInfo.systemUptime
             checkedStorage = -60
             began = ProcessInfo.processInfo.systemUptime - Double(response?.elapsedMs ?? 0)/1000
@@ -377,7 +388,8 @@ struct Response: Decodable {
         }
         let now = ProcessInfo.processInfo.systemUptime
         let t = max(0,Int(now - began))
-        let title = String(format:" %02d:%02d",t/60,t%60)
+        let hint = noteKey == nil ? "" : label("  메모 ⌃⌥A","  Note ⌃⌥A")
+        let title = String(format:" %02d:%02d",t/60,t%60) + hint
         if button.title != title { button.title = title }
         if now-checkedStorage >= 10, let home {
             checkedStorage = now
@@ -396,8 +408,12 @@ struct Response: Decodable {
         if let message {
             button.toolTip = message
             button.image = NSImage(systemSymbolName:"exclamationmark.triangle.fill",accessibilityDescription:message)
+        } else if now < savedUntil {
+            let saved = label("메모 저장됨","Note saved")
+            button.toolTip = saved
+            button.image = NSImage(systemSymbolName:"checkmark.circle.fill",accessibilityDescription:saved)
         } else {
-            button.toolTip = active?.scope
+            button.toolTip = noteKey == nil ? active?.scope : label("⌃⌥A로 이 장면에 메모","⌃⌥A to annotate this frame")
             button.image = Mark.recording[NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 8 : level ?? 8]
         }
     }
@@ -596,10 +612,11 @@ struct Response: Decodable {
 
     private func copyRequest(_ output:String) {
         let request = label(
-            "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. spka로 확인할 수 있으면 각 문제를 다시 열 명령도 알려 줘. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
-            "Review only this local recording or excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. Include spka open commands for supported inputs. After a fix, reproduce the interaction and compare.")
+            "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. 전체 검토는 spka review로 구간마다 확인해 줘. spka로 확인할 수 있으면 각 문제를 다시 열 명령도 알려 줘. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
+            "Review only this local recording or excerpt without uploading it. Use spka review for sequential coverage. Check the voice and surrounding frames. Cite times and missing evidence. Include spka open commands for supported inputs. After a fix, reproduce the interaction and compare.")
         pasteboard.clearContents()
-        if !pasteboard.setString(request+"\n"+output,forType:.string) {
+        let tool = label("로컬 CLI 경로","Local CLI path") + " · " + cli.path
+        if !pasteboard.setString(request+"\n"+tool+"\n"+output,forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
         }
     }

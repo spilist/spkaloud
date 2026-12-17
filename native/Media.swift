@@ -98,8 +98,8 @@ struct Media {
         try pad(to:limit)
     }
 
-    @MainActor func overview(_ width:Int64, _ duration:Int64, _ sheet:String?) async throws {
-        try check(width > 0 && duration > 0 && (duration-1)/width < 12,"Invalid overview")
+    @MainActor func overview(_ width:Int64, _ from:Int64, _ end:Int64, _ sheet:String?) async throws {
+        try check(width > 0 && from >= 0 && end > from && (end-from-1)/width < 12,"Invalid overview")
         let source = AVAssetImageGenerator(asset:asset)
         source.appliesPreferredTrackTransform = true
         source.maximumSize = CGSize(width:320,height:180)
@@ -107,8 +107,8 @@ struct Media {
         source.requestedTimeToleranceAfter = .zero
         var frames = [(Int64,CGImage,Int)]()
         var previous = [UInt8]()
-        for start in stride(from:Int64(0),to:duration,by:Int(width)) {
-            let span = min(width,duration-start)
+        for start in stride(from:from,to:end,by:Int(width)) {
+            let span = min(width,end-start)
             var best:(Int64,CGImage,Int)?
             for index in 0..<(span > 500 ? 4 : 1) {
                 let ms = start + span * Int64(index)/4

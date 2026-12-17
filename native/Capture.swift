@@ -148,9 +148,9 @@ struct Capture {
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
                 try await Media(args[1]).scan(start,end)
             case "frame" where args.count >= 4: try await frames(args)
-            case "overview" where (4...5).contains(args.count):
-                guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
-                try await Media(args[1]).overview(width,duration,args.count == 5 ? args[4] : nil)
+            case "overview" where (5...6).contains(args.count):
+                guard let width = Int64(args[2]), let start = Int64(args[3]), let end = Int64(args[4]) else { throw Failure("Invalid preview") }
+                try await Media(args[1]).overview(width,start,end,args.count == 6 ? args[5] : nil)
             case "clip", "audio", "video", "silent":
                 guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
                 try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]))

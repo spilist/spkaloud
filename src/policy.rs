@@ -1,3 +1,11 @@
+pub fn page(cursor: u64, lo: u64, hi: u64) -> (u64, u64, u64) {
+    (
+        lo.max(cursor.saturating_sub(2000)),
+        hi.min(cursor.saturating_add(60000)),
+        hi.min(hi.min(cursor.saturating_add(60000)).saturating_add(2000)),
+    )
+}
+
 pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {
     from < to && to <= duration
 }

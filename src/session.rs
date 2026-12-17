@@ -158,6 +158,9 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         if durable || event["kind"] == "annotation" {
             log.sync_data()?;
         }
+        if !durable && event["kind"] == "annotation" {
+            println!("{}", json!({"id":dir,"savedAnnotationMs":event["ms"]}));
+        }
         counts.record(&event);
         Ok(event)
     };

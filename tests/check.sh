@@ -76,7 +76,8 @@ id=$(ls "$SPKA_HOME" | head -1)
 "$cli" inspect latest | grep "$id" | grep '"peakDbFS":-18' | grep '"host":1'
 "$cli" events "$id" 0 5000 | grep s2
 test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
-"$cli" moments "$id" | grep annotation
+"$cli" moments "$id" | grep annotation | grep '"sampled":true'
+"$cli" around "$id" 1250 | grep '"untilMs"' | grep '"fromMs":0'
 "$cli" clip "$id" 1000 2000 "$SPKA_HOME/cut"
 "$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"ms":250,"rect":\[0.25,0.2,0.5,0.6\],"text":"여기"'
 test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region.png")" = 320,216

@@ -143,6 +143,17 @@ def admitSample {B : Type} (either : B → B → B) (negate : B → B) (screen f
 theorem heldFrame (screen : Bool) :
     admitSample (· || ·) (!·) screen false = !screen := by simp [admitSample]
 
+def page {N : Type} (sub add min max : N → N → N) (cursor lo hi size pad : N) :=
+  let next := min hi (add cursor size)
+  (max lo (sub cursor pad), next, min hi (add next pad))
+
+theorem pageProgress (cursor lo hi : Nat) (a : lo ≤ cursor) (b : cursor < hi) :
+    let (start, next, stop) := page (· - ·) (· + ·) min max cursor lo hi 60000 2000
+    lo ≤ start ∧ start ≤ cursor ∧ cursor < next ∧ next ≤ stop ∧ stop ≤ hi ∧
+      (next = hi ∨ next = cursor + 60000) := by
+  simp only [page]
+  omega
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -168,6 +179,10 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
+    let p := page (fun a b : String => s!"{a}.saturating_sub({b})") (fun a b => s!"{a}.saturating_add({b})")
+      (fun a b => s!"{a}.min({b})") (fun a b => s!"{a}.max({b})") "cursor" "lo" "hi" "60000" "2000"
+    IO.println "pub fn page(cursor: u64, lo: u64, hi: u64) -> (u64, u64, u64) {"
+    IO.println ("    (\n        " ++ p.1 ++ ",\n        " ++ p.2.1 ++ ",\n        " ++ p.2.2 ++ ",\n    )\n}\n")
     let window := validWindow both (fun a b => a ++ " <= " ++ b) (fun a b => a ++ " < " ++ b) "from" "to" "duration"
     IO.println "pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {"
     IO.println ("    " ++ window ++ "\n}\n")
