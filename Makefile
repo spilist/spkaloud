@@ -6,7 +6,6 @@ COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/T
 MENU := native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
-CONTENTS = $(APP)/Contents
 DEV_IDENTITY = $(shell /usr/bin/security find-identity -v -p codesigning | awk '/"Apple Development:/ { id=$$2; n++ } END { print (n==1 ? id : "-") }')
 SIGN_IDENTITY ?= $(if $(filter app,$@),$(DEV_IDENTITY),-)
 DEV_APP := target/local/spkaloud.app
@@ -45,23 +44,8 @@ binaries: target/release/spkaloud target/release/spka-capture target/spkaloud.ic
 	cp target/spkaloud.icns target/release/
 
 app bundle: binaries
-	@if test "$@" = app && { pgrep -x spkaloud >/dev/null || pgrep -x spka-capture >/dev/null; }; then echo "Finish recording and quit spkaloud before updating." >&2; exit 1; fi
-	mkdir -p $(CONTENTS)/MacOS $(CONTENTS)/Resources
-	cp target/spkaloud.icns $(CONTENTS)/Resources/
-	cp target/release/spka target/release/spka-capture target/release/spkaloud $(CONTENTS)/MacOS
-	cp native/App.plist $(CONTENTS)/Info.plist
-	plutil -replace CFBundleIdentifier -string "$(ID)" $(CONTENTS)/Info.plist
-	@if test "$@" = app && test "$(DEBUG)" = 1; then plutil -insert LSEnvironment -json '{"SPKA_DEBUG":"1"}' $(CONTENTS)/Info.plist; fi
-	plutil -insert CFBundleShortVersionString -string "$$(target/release/spka --version | cut -d' ' -f2)" $(CONTENTS)/Info.plist
-	@set -eu; identity="$(SIGN_IDENTITY)"; \
-	if test "$@" = app; then \
-		if test "$$identity" = -; then echo "Ad hoc signing. macOS may ask for permissions again after rebuilding."; \
-		else echo "Signing development build with a certificate."; fi; \
-	fi; \
-	codesign --force --timestamp=none --sign "$$identity" -i $(ID).cli $(CONTENTS)/MacOS/spka; \
-	codesign --force --timestamp=none --sign "$$identity" -i $(ID).capture $(CONTENTS)/MacOS/spka-capture; \
-	codesign --force --timestamp=none --sign "$$identity" $(APP)
-	codesign --verify --deep --strict $(APP)
+	@if test "$@" = app && { pgrep -x spkaloud >/dev/null || ps -ax -o comm= | grep -Fxq "$(CURDIR)/$(APP)/Contents/MacOS/spka-capture"; }; then echo "Finish recording and quit spkaloud before updating." >&2; exit 1; fi
+	@bash tools/Bundle.sh "$(APP)" "$(ID)" "$(SIGN_IDENTITY)" "$(if $(filter app,$@),$(DEBUG),0)"
 
 target/spkaloud.icns: native/Mark.swift tools/Icon.swift
 	mkdir -p target/spkaloud.iconset
