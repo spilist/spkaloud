@@ -217,10 +217,27 @@ pub fn time(text: &str) -> Result<u64> {
         .context("Time overflow")
 }
 
+pub fn project_note(row: &mut Value, origin: u64, stop: u64) {
+    if !policy::explicit_note(is_host(row), row["kind"] == "annotation") {
+        return;
+    }
+    for key in ["markedMs", "untilMs"] {
+        if let Some(ms) = row[key].as_u64() {
+            if ms > stop {
+                row["truncated"] = true.into();
+            }
+            row[key] = policy::project_time(ms, origin, stop).into();
+        }
+    }
+}
+
 pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
     let summary = read(root, id)?;
     let mut out = std::io::stdout().lock();
-    visit(&summary, from, to, |row, _| Ok(writeln!(out, "{row}")?))
+    visit(&summary, from, to, |mut row, _| {
+        project_note(&mut row, 0, to);
+        Ok(writeln!(out, "{row}")?)
+    })
 }
 
 pub fn visit(
@@ -285,7 +302,7 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
         .map(|start| {
             let end = start.saturating_add(width).min(to);
             let mut row =
-                json!({"fromMs":start,"toMs":end,"actions":initial,"dragSamples":initial,"peakDbFS":null});
+                json!({"fromMs":start,"toMs":end,"actions":initial,"annotationMs":[],"dragSamples":initial,"peakDbFS":null});
             if let Some(levels) = summary["levels"].as_array() {
                 let range = start.div_ceil(1000) as usize
                     ..end.div_ceil(1000).min(to / 1000).min(levels.len() as u64) as usize;
@@ -317,6 +334,7 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
             let bin = &mut bins[((ms - from) / width) as usize];
             if policy::explicit_note(is_host(&row), row["kind"] == "annotation") {
                 bin["sampleMs"] = ms.into();
+                bin["annotationMs"].as_array_mut().unwrap().push(ms.into());
             }
             let key = match row["kind"].as_str() {
                 _ if is_host(&row) => "actions",
@@ -344,7 +362,12 @@ pub fn windows(summary: &Value, from: u64, to: u64, sheet: Option<&Path>) -> Res
         .arg(from.to_string())
         .arg(to.to_string())
         .arg(serde_json::to_string(
-            &bins.iter().map(|bin| &bin["sampleMs"]).collect::<Vec<_>>(),
+            &bins
+                .iter()
+                .map(|bin| {
+                    json!({"ms":bin["sampleMs"],"marks":bin["annotationMs"].as_array().unwrap().len()})
+                })
+                .collect::<Vec<_>>(),
         )?);
     if let Some(path) = sheet {
         cmd.arg(path);
@@ -395,15 +418,7 @@ pub fn export(
         if kind == "clip" && (summary["eventLog"].is_string() || summary["external"] != true) {
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
-                if !is_host(&row)
-                    && row["kind"] == "annotation"
-                    && let Some(until) = row["untilMs"].as_u64()
-                {
-                    row["untilMs"] = policy::offset(until.min(to), from).into();
-                    if let Some(marked) = row["markedMs"].as_u64() {
-                        row["markedMs"] = policy::offset(marked.min(to), from).into();
-                    }
-                }
+                project_note(&mut row, from, to);
                 row["ms"] = policy::offset(ms, from).into();
                 row.as_object_mut()
                     .unwrap()
@@ -467,14 +482,16 @@ pub fn frame(summary: &Value, ms: u64, dest: &Path) -> Result<()> {
 pub fn frames(
     summary: &Value,
     targets: &[(u64, std::path::PathBuf)],
-    crop: Option<(u64, &Value)>,
+    crop: Option<(u64, &[&Value])>,
 ) -> Result<()> {
     let duration = summary["durationMs"].as_u64().context("Invalid duration")?;
     let mut cmd = crate::native()?;
     cmd.arg("frame")
         .arg(summary["video"].as_str().context("Missing video")?);
     if let Some((ms, rect)) = crop {
-        cmd.arg("--crop").arg(ms.to_string()).arg(rect.to_string());
+        cmd.arg("--crop")
+            .arg(ms.to_string())
+            .arg(serde_json::to_string(rect)?);
     }
     for (ms, file) in targets {
         ensure!(*ms < duration, "Outside recording");

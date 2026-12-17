@@ -197,6 +197,9 @@ private func clockLabel(_ ms:Int) -> String {
         for ms in [start,end] { NSBezierPath(roundedRect:NSRect(x:x(ms)-4,y:0,width:8,height:bounds.height),xRadius:3,yRadius:3).fill() }
         NSColor.systemOrange.setFill()
         for tick in visibleTicks where tick.kind == "annotation" {
+            if let until = tick.untilMs {
+                NSRect(x:x(tick.ms),y:14,width:max(0,x(until)-x(tick.ms)),height:2).fill()
+            }
             NSRect(x:x(tick.ms)-4,y:11,width:8,height:8).fill()
         }
         NSColor.labelColor.setFill()
@@ -249,6 +252,7 @@ private func clockLabel(_ ms:Int) -> String {
     let type = NSPopUpButton()
     let panel:NSPanel
     private let notes:[Tick]
+    private var chosenNote:Tick?
     private let outline = NSView()
     private let caption = NSTextField(labelWithString:"")
     private var ready:NSKeyValueObservation?
@@ -381,15 +385,19 @@ private func clockLabel(_ ms:Int) -> String {
         guard !notes.isEmpty else { return }
         outline.isHidden = true
         caption.isHidden = true
-        guard let note = notes.last(where:{ $0.ms <= track.cursor }), track.cursor == note.ms || ((note.markedMs ?? note.ms) == note.ms && (track.cursor-note.ms < 1000 || track.cursor < (note.untilMs ?? note.ms))),
+        if chosenNote?.ms != track.cursor { chosenNote = nil }
+        guard let note = chosenNote ?? notes.last(where:{ $0.ms <= track.cursor }),
+              track.cursor == note.ms || track.cursor < (note.untilMs ?? note.ms),
               let r = note.rect, r.count == 4, r.allSatisfy({ (0...1).contains($0) }),
               let video = (picture.layer as? AVPlayerLayer)?.videoRect, !video.isEmpty else { return }
         let y = picture.isFlipped ? r[1] : 1-r[1]-r[3]
         outline.frame = CGRect(x:video.minX+r[0]*video.width,y:video.minY+y*video.height,
                                width:r[2]*video.width,height:r[3]*video.height)
-        outline.isHidden = false
-        if let text = note.text, !text.isEmpty {
-            caption.stringValue = text
+        let earlier = track.cursor != note.ms && (note.markedMs ?? note.ms) > note.ms
+        outline.isHidden = earlier
+        let text = note.text ?? ""
+        if !text.isEmpty || earlier {
+            caption.stringValue = earlier ? "↶ " + clockLabel(note.ms) + "   " + text : text
             caption.toolTip = text
             caption.sizeToFit()
             caption.frame = CGRect(x:8,y:outline.frame.midY > picture.bounds.midY ? 8 : picture.bounds.height-32,
@@ -419,6 +427,7 @@ private func clockLabel(_ ms:Int) -> String {
         refresh()
     }
     @objc private func jump(_ sender:NSMenuItem) {
+        chosenNote = notes[sender.tag]
         track.select(notes[sender.tag].ms)
         panel.makeFirstResponder(track)
     }

@@ -187,6 +187,21 @@ theorem badgeExcludesDisplay (foreign : Bool) :
 theorem badgeRequiresForeignApp :
     badgeSafe (· && ·) (· || ·) false true false = false := by rfl
 
+def projectTime {N : Type} (sub cap : N → N → N) (ms origin stop : N) :=
+  sub (cap ms stop) origin
+
+theorem projectOrdered (a b origin stop : Nat) (ordered : a ≤ b) :
+    projectTime (· - ·) min a origin stop ≤ projectTime (· - ·) min b origin stop ∧
+    projectTime (· - ·) min b origin stop ≤ stop - origin := by
+  simp only [projectTime]
+  omega
+
+theorem projectTwice (ms origin stop lo hi : Nat) (contained : origin + hi ≤ stop) :
+    projectTime (· - ·) min (projectTime (· - ·) min ms origin stop) lo hi =
+    projectTime (· - ·) min ms (origin + lo) (origin + hi) := by
+  simp only [projectTime]
+  omega
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -218,6 +233,10 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
+    let stamp := projectTime (fun a b : String => s!"{a}.saturating_sub({b})")
+      (fun a b => s!"{a}.min({b})") "ms" "origin" "stop"
+    IO.println "pub fn project_time(ms: u64, origin: u64, stop: u64) -> u64 {"
+    IO.println ("    " ++ stamp ++ "\n}\n")
     let note := explicitNote both (fun a => "!" ++ a) "host" "marked"
     IO.println "pub fn explicit_note(host: bool, marked: bool) -> bool {"
     IO.println ("    " ++ note ++ "\n}\n")

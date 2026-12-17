@@ -220,6 +220,28 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+fn with_voice<T>(
+    s: &Value,
+    dir: &Path,
+    from: u64,
+    to: u64,
+    picture: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if s["microphone"] != true {
+        return picture();
+    }
+    std::thread::scope(|scope| {
+        let sound = std::thread::Builder::new().spawn_scoped(scope, || {
+            review::write_media(s, "audio", from, to, &dir.join("voice.wav"))
+        })?;
+        let result = picture();
+        sound
+            .join()
+            .map_err(|_| anyhow::anyhow!("Audio worker stopped"))??;
+        result
+    })
+}
+
 fn context(
     s: &Value,
     at: u64,
@@ -240,28 +262,44 @@ fn context(
             if note(row) {
                 lo = policy::rewind_note(at).max(start);
                 let until = row["untilMs"].as_u64().unwrap_or(at).max(at);
-                held = Some(until.min(stop - 1));
-                hi = until.saturating_add(1500).min(stop);
+                held = Some(held.unwrap_or(0).max(until.min(stop - 1)));
+                hi = hi.max(until.saturating_add(1500).min(stop));
             }
         })?;
     }
     let changes = changes(s, lo, hi)?;
     let mut ticks = Vec::new();
     let mut count = 0;
+    let mut automatic = 0;
     actions(s, lo, hi, |row, ms| {
         count += 1;
-        if ticks.len() < 32 || note(row) {
-            let mut item = json!({"ms":ms,"kind":row["kind"]});
-            if review::is_host(row) {
-                item["host"] = true.into();
+        let mut item = json!({"ms":ms,"kind":row["kind"]});
+        if review::is_host(row) {
+            item["host"] = true.into();
+        } else {
+            if !note(row) {
+                if automatic == 32 {
+                    return;
+                }
+                automatic += 1;
             }
-            for key in ["action", "x", "y", "text", "rect", "markedMs", "untilMs"] {
+            for key in [
+                "action",
+                "x",
+                "y",
+                "text",
+                "rect",
+                "markedMs",
+                "untilMs",
+                "truncated",
+            ] {
                 if let Some(field) = row.get(key) {
                     item[key] = field.clone()
                 }
             }
-            ticks.push(item)
+            review::project_note(&mut item, 0, hi);
         }
+        ticks.push(item)
     })?;
     ticks.sort_by_key(|v| v["ms"].as_u64());
     let result = changes
@@ -284,7 +322,7 @@ fn context(
     }
     times.dedup();
     let available = s["eventLog"].is_string();
-    let mut evidence = json!({"ms":at,"fromMs":lo,"toMs":hi,"actions":available.then_some(ticks),"actionCount":available.then_some(count),
+    let mut evidence = json!({"omittedActions":count-ticks.len(),"ms":at,"fromMs":lo,"toMs":hi,"actions":available.then_some(ticks),"actionCount":available.then_some(count),
         "coverage":review::coverage(s),"changes":changes});
     if let Some(dest) = output {
         review::stage(dest, |dir| {
@@ -292,16 +330,23 @@ fn context(
                 .iter()
                 .map(|&ms| (ms, dir.join(format!("{ms}.png"))))
                 .collect::<Vec<_>>();
-            let rect = evidence["actions"]
+            let rects: Vec<_> = evidence["actions"]
                 .as_array()
-                .and_then(|rows| {
-                    rows.iter()
-                        .find(|r| r["ms"] == at && r["kind"] == "annotation" && r["host"] != true)
-                })
-                .and_then(|r| r.get("rect"));
-            review::frames(s, &targets, rect.map(|r| (at, r)))?;
-            if rect.is_some() {
-                evidence["region"] = json!("region.png");
+                .into_iter()
+                .flatten()
+                .filter(|r| r["ms"] == at && r["kind"] == "annotation" && r["host"] != true)
+                .filter_map(|r| r.get("rect"))
+                .collect();
+            let n = rects.len();
+            with_voice(s, dir, lo, hi, || {
+                review::frames(s, &targets, (n > 0).then_some((at, rects.as_slice())))
+            })?;
+            if n > 0 {
+                evidence["regions"] = json!(
+                    (1..=n)
+                        .map(|i| format!("region-{i}.png"))
+                        .collect::<Vec<_>>()
+                );
             }
             evidence["frames"] = json!(
                 times
@@ -310,7 +355,6 @@ fn context(
                     .collect::<Vec<_>>()
             );
             if s["microphone"] == true {
-                review::write_media(s, "audio", lo, hi, &dir.join("voice.wav"))?;
                 evidence["audio"] = json!("voice.wav");
             }
             std::fs::write(
@@ -435,10 +479,12 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         std::fs::create_dir_all(dir)?;
         let dest = dir.join(format!("{cursor}-{next}"));
         review::stage(&dest, |tmp| {
-            page["windows"] = json!(review::windows(&s, from, to, Some(&tmp.join("sheet.png")))?);
+            page["windows"] = with_voice(&s, tmp, from, to, || {
+                review::windows(&s, from, to, Some(&tmp.join("sheet.png")))
+            })?
+            .into();
             page["sheet"] = json!(dest.join("sheet.png"));
             if s["microphone"] == true {
-                review::write_media(&s, "audio", from, to, &tmp.join("voice.wav"))?;
                 page["audio"] = json!(dest.join("voice.wav"));
             }
             Ok(tmp.to_owned())
@@ -460,6 +506,28 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     if s["eventLog"].is_string() {
         page["events"] = json!(["events", s["id"], from.to_string(), to.to_string()]);
     }
+    let mut stamps: Vec<_> = page["windows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|w| w["annotationMs"].as_array().unwrap())
+        .filter_map(Value::as_u64)
+        .filter(|ms| policy::in_interval(*ms, cursor, next))
+        .collect();
+    stamps.sort_unstable();
+    stamps.dedup();
+    page["annotations"] = json!(
+        stamps
+            .into_iter()
+            .map(|ms| json!([
+                "around",
+                s["id"],
+                ms.to_string(),
+                lo.to_string(),
+                hi.to_string()
+            ]))
+            .collect::<Vec<_>>()
+    );
     page["next"] = json!((next < hi).then_some(command));
     println!("{page}");
     Ok(())

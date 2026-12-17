@@ -127,7 +127,7 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
-**Review a long recording.** Run `spka review "$ID" --out pages` for a timestamped sheet and matching audio when available. Follow `next` until null. Each page covers one minute plus up to two seconds of context on each side. Pass START END before `--out` to restrict every page. Omit `--out` to preview the plan without writing files. `moments` keeps every explicit note in the interval, samples up to 24 other candidates and reports gaps in `outsideDefaultWindowsMs`.
+**Review a long recording.** Run `spka review "$ID" --out pages` for a timestamped sheet and matching audio when available. An orange square below a thumbnail counts notes in that interval. Follow the `annotations` argument arrays to inspect each marked time. Follow `next` until null. Each page covers one minute plus up to two seconds of context on each side. Pass START END before `--out` to restrict every page. Omit `--out` to preview the plan without writing files. `moments` keeps every explicit note in the interval, samples up to 24 other candidates and reports gaps in `outsideDefaultWindowsMs`.
 
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 
@@ -166,7 +166,7 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 `spka list` includes incomplete sessions. `spka latest` selects the newest valid recording. `spka actions` reads settings. Use `spka actions on` or `off` to change them.
 
-`moments` prioritizes explicit annotations. The `rect` on an `annotation` event contains x, y, width and height as fractions measured from the top left. At the exact event time, e.g. `spka around "$ID" 1250 --out detail`, the output includes the marked area in `region.png` alongside the original frames.
+`moments` prioritizes explicit annotations. The `rect` on an `annotation` event contains x, y, width and height as fractions measured from the top left. At the exact event time, e.g. `spka around "$ID" 1250 --out detail`, the output includes one crop per mark in log order (`region-1.png`, `region-2.png`, …) alongside the original frames.
 
 ## Measurements
 

@@ -161,7 +161,7 @@ fn main() -> Result<()> {
             println!(
                 "spka review INPUT [START END] [--at TIME] [--out DIR]
 Preview one minute. Add --out for a timestamped sheet and matching audio when available.
-Follow next as arguments to spka until null. pageMs covers new time, contextMs includes
+Each annotations entry opens one marked time via spka around. Follow next until null. pageMs covers new time, contextMs includes
 up to two seconds of overlap on each side within START END. Audio begins at contextMs[0]."
             );
             Ok(())

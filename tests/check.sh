@@ -79,8 +79,10 @@ test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
 "$cli" moments "$id" | grep annotation | grep '"sampled":true'
 "$cli" around "$id" 1250 | grep '"untilMs"' | grep '"markedMs":2000' | grep '"fromMs":0'
 "$cli" clip "$id" 1000 2000 "$SPKA_HOME/cut"
+echo '{"kind":"annotation","ms":250,"markedMs":500,"untilMs":580,"rect":[0,0,0.25,0.25]}' >> "$SPKA_HOME/cut/events.jsonl"
 "$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"markedMs":1000' | grep '"ms":250,"rect":\[0.25,0.2,0.5,0.6\],"text":"여기"'
-test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region.png")" = 320,216
+test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region-1.png")" = 320,216
+test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region-2.png")" = 160,90
 file="$SPKA_HOME/$id/recording.mp4"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
 ffprobe -v error -show_entries format_tags=major_brand -of csv=p=0 "$file" | grep -E '^(mp4[12]|iso[m0-9])'

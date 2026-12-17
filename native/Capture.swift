@@ -158,7 +158,7 @@ struct Capture {
             case "frame" where args.count >= 4: try await frames(args)
             case "overview" where (6...7).contains(args.count):
                 guard let width = Int64(args[2]), let start = Int64(args[3]), let end = Int64(args[4]) else { throw Failure("Invalid preview") }
-                let samples = try JSONDecoder().decode([Int64?].self,from:Data(args[5].utf8))
+                let samples = try JSONDecoder().decode([SheetSample].self,from:Data(args[5].utf8))
                 try await Media(args[1]).overview(width,start,end,samples,args.count == 7 ? args[6] : nil)
             case "clip", "audio", "video", "silent":
                 guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
@@ -182,12 +182,15 @@ struct Capture {
             try autoreleasepool {
                 try writeFrame(image,args[i+1])
                 if crop && args[i] == args[3] {
-                    let r = try JSONDecoder().decode([CGFloat].self,from:Data(args[4].utf8))
-                    guard r.count == 4, r.allSatisfy({ (0...1).contains($0) }) else { throw Failure("Invalid annotation") }
-                    let w = CGFloat(image.width), h = CGFloat(image.height)
-                    let rect = CGRect(x:r[0]*w,y:r[1]*h,width:r[2]*w,height:r[3]*h)
-                    guard !rect.isEmpty, let box = image.cropping(to:rect.integral) else { throw Failure("Empty annotation") }
-                    try writeFrame(box,URL(fileURLWithPath:args[i+1]).deletingLastPathComponent().appendingPathComponent("region.png").path)
+                    let rects = try JSONDecoder().decode([[CGFloat]].self,from:Data(args[4].utf8))
+                    let dir = URL(fileURLWithPath:args[i+1]).deletingLastPathComponent()
+                    for (index,r) in rects.enumerated() {
+                        guard r.count == 4, r.allSatisfy({ (0...1).contains($0) }) else { throw Failure("Invalid annotation") }
+                        let w = CGFloat(image.width), h = CGFloat(image.height)
+                        let rect = CGRect(x:r[0]*w,y:r[1]*h,width:r[2]*w,height:r[3]*h)
+                        guard !rect.isEmpty, let box = image.cropping(to:rect.integral) else { throw Failure("Empty annotation") }
+                        try writeFrame(box,dir.appendingPathComponent("region-\(index+1).png").path)
+                    }
                 }
             }
         }

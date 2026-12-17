@@ -10,6 +10,12 @@ With the five-second sample as SPKA_HOME input, run `spka around latest 1958 --o
 
 An hour of synthetic index entries at one equal-score candidate per second previously returned 24 timestamps between 0 and 23 seconds. The new selection reached all twelve five-minute windows. This measures index selection only.
 
+### Parallel extraction
+
+On a synthetic 60-second 640 × 360 H.264 testsrc2 movie at 8 fps with a 48 kHz AAC tone and a synthetic change every 500 ms, six alternating pairs produced identical file hashes. Median wall time for a sheet and WAV went from 0.876 s to 0.679 s. A three-second incident at 33.333 s with frames, JSON and WAV went from 0.660 s to 0.474 s. Both runs included CLI startup. Other local jobs and caches were uncontrolled.
+
+With separate 44.1 and 48 kHz fixtures, twelve extractions per input of 31.833–34.833 s yielded one PCM hash per rate. Joining the two parts split at 33.008 s yielded the same samples as the full interval. These are examples at two sample rates, not a guarantee about arbitrary codecs.
+
 ### Indexed review
 
 On one Mac, a 60-second 640 × 360 H.264 testsrc2 movie at 8 fps took a median of 1.68 s for a 12-frame sheet without an index and 0.56 s with a synthetic change every 500 ms. Five alternating pairs included CLI startup and PNG writing. Both paths stayed within each window. The frames differ, so this only measures cost.
