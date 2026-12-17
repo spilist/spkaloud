@@ -24,6 +24,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     var first: CMTime?
     var last: CMSampleBuffer?
     var visual = Visual()
+    let history = FrameHistory()
     var meter = Meter()
     var sound = 0
     var dropped = 0
@@ -93,7 +94,14 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             error = writer.error ?? Failure("Could not write sample")
             return
         }
-        if screen { last = sample; visual.sample(sample,since:first!) } else { sound += 1; meter.add(sample,since:first!) }
+        if screen {
+            let count = visual.changes.count
+            visual.sample(sample,since:first!)
+            if visual.changes.count > count, let last {
+                history.remember(last,before:visual.changes[count][0],since:first!)
+            }
+            last = sample
+        } else { sound += 1; meter.add(sample,since:first!) }
     }
 
     func finish(_ end: CMTime) async throws {
@@ -195,8 +203,13 @@ struct Capture {
         }
         let scopeName = kind == "--pick" ? value : String(kind.dropFirst(2))
         var activity: Activity?
-        if #available(macOS 15.2,*), let scope = target.activityScope(scopeName), InteractionSettings.prepare() {
-            activity = Activity(scope)
+        var foreign = false
+        if #available(macOS 15.2,*), let scope = target.activityScope(scopeName) {
+            if scopeName == "app", let pid = scope.app,
+               let menu = ProcessInfo.processInfo.environment["SPKA_MENU_PID"].flatMap(Int32.init) {
+                foreign = pid > 0 && menu > 0 && pid != menu
+            }
+            if InteractionSettings.prepare() { activity = Activity(scope) }
         }
         let options = SCStreamConfiguration()
         let size = target.size
@@ -238,7 +251,8 @@ struct Capture {
         if newArea { UserDefaults.standard.set(true,forKey:areaKey) }
         let input = activity?.start() ?? "off"
         defer { activity?.stop() }
-        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input)
+        let outside = badgeSafe(window:scopeName == "window",app:scopeName == "app",foreign:foreign)
+        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input,outside ? "badge" : "none")
         fflush(stdout)
         let stop = DispatchSemaphore(value: 0)
         let mark = DispatchSemaphore(value:0)
@@ -256,6 +270,7 @@ struct Capture {
         while !stopped() && !sink.queue.sync(execute: {sink.userStopped}) {
             try await Task.sleep(for: .milliseconds(80))
             if requested(), overlay == nil, let screen = AnnotationView.display {
+                let opened = ProcessInfo.processInfo.systemUptime
                 let (sample,ms) = sink.queue.sync {
                     sink.resumeScreen = .positiveInfinity
                     return (sink.last!,Int((host()-sink.first!).seconds*1000))
@@ -263,7 +278,7 @@ struct Capture {
                 if let buffer = sample.imageBuffer,
                    let image = CIContext().createCGImage(CIImage(cvPixelBuffer:buffer),from:CIImage(cvPixelBuffer:buffer).extent) {
                     activity?.suspended = true
-                    let view = AnnotationView(image,on:screen,ms:ms,status:voice ? label("마이크 켜짐","Mic on") : label("마이크 꺼짐","Mic off"))
+                    let view = AnnotationView(image,on:screen,ms:ms,opened:opened,history:sink.history.recent(ms),status:voice ? label("마이크 켜짐","Mic on") : label("마이크 꺼짐","Mic off"))
                     overlay = view
                     view.show { note in
                         note?.emit()

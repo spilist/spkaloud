@@ -107,7 +107,8 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         Some("pointer") => "pointer",
         _ => "off",
     };
-    let unavailable = parts.next() == Some("unavailable");
+    let flags: Vec<_> = parts.collect();
+    let unavailable = flags.contains(&"unavailable");
     let mut diagnostics = if std::env::var("SPKA_DEBUG").as_deref() == Ok("1") {
         File::create_new(dir.join("diagnostics.jsonl"))
             .map_err(|e| eprintln!("Diagnostics unavailable: {e}"))
@@ -191,7 +192,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         "Recording ({mode}) — {} — Ctrl+C to finish",
         dir.canonicalize()?.display()
     );
-    let state = json!({"elapsedMs":timeline::elapsed(start,now()?), "id":dir,"input":input,"microphone":mode=="mic","scope":target});
+    let state = json!({"elapsedMs":timeline::elapsed(start,now()?), "id":dir,"input":input,"microphone":mode=="mic","scope":target,"badge":flags.contains(&"badge")});
     println!("{state}");
     std::io::stdout().flush()?;
     let mut waiting = None;

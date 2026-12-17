@@ -400,6 +400,9 @@ pub fn export(
                     && let Some(until) = row["untilMs"].as_u64()
                 {
                     row["untilMs"] = policy::offset(until.min(to), from).into();
+                    if let Some(marked) = row["markedMs"].as_u64() {
+                        row["markedMs"] = policy::offset(marked.min(to), from).into();
+                    }
                 }
                 row["ms"] = policy::offset(ms, from).into();
                 row.as_object_mut()

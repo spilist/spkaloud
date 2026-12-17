@@ -2,6 +2,7 @@ import AppKit
 
 struct Annotation: Encodable {
     let ms:Int
+    let markedMs:Int
     let untilMs:Int
     let rect:[Int]
     let text:String
@@ -17,13 +18,24 @@ struct Annotation: Encodable {
     override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
     override func rightMouseDown(with event:NSEvent) { close(nil) }
     override func keyDown(with event:NSEvent) {
-        if event.keyCode == 53 { close(nil) } else { super.keyDown(with:event) }
+        switch event.keyCode {
+        case 53: close(nil)
+        case 123: step(-1)
+        case 124: step(1)
+        default: super.keyDown(with:event)
+        }
     }
     override var isFlipped:Bool { true }
     override var acceptsFirstResponder:Bool { true }
     private let image:NSImage
+    private let history:[EarlierFrame]
+    private var selected:Int
+    private var earlier:NSImage?
+    private let status:String
+    private let left = NSButton()
+    private let right = NSButton()
     private let ms:Int
-    private let opened = ProcessInfo.processInfo.systemUptime
+    private let opened:Double
     private var previous:NSRunningApplication?
     private var panel:RegionPanel?
     private var start:CGPoint?
@@ -36,7 +48,11 @@ struct Annotation: Encodable {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     }
 
-    init(_ frame:CGImage, on screen:NSScreen, ms:Int, status:String) {
+    init(_ frame:CGImage, on screen:NSScreen, ms:Int, opened:Double = ProcessInfo.processInfo.systemUptime, history:[EarlierFrame] = [], status:String) {
+        self.opened = opened
+        self.history = history
+        self.selected = history.count
+        self.status = status
         self.ms = ms
         let area = screen.frame
         let scale = min(area.width/CGFloat(frame.width),area.height/CGFloat(frame.height))
@@ -52,15 +68,23 @@ struct Annotation: Encodable {
         panel.animationBehavior = .none
         panel.contentView?.addSubview(self)
         setFrameOrigin(CGPoint(x:(area.width-size.width)/2,y:(area.height-size.height)/2))
-        hint.stringValue = label("드래그로 표시 · Esc 취소","Drag to mark · Esc cancels") + "   ·   " + status
         hint.backgroundColor = .black.withAlphaComponent(0.78)
         hint.textColor = .white
         hint.drawsBackground = true
         hint.alignment = .center
-        hint.sizeToFit()
-        let width = min(bounds.width,hint.frame.width+24)
-        hint.frame = CGRect(x:(bounds.width-width)/2,y:max(0,bounds.height-58),width:width,height:32)
         addSubview(hint)
+        if !history.isEmpty {
+            for (button,title,direction) in [(left,"←",-1),(right,"→",1)] {
+                button.title = title
+                button.tag = direction
+                button.bezelStyle = .rounded
+                button.target = self
+                button.action = #selector(moveFrame(_:))
+                button.setAccessibilityLabel(direction < 0 ? label("직전 장면","Earlier scene") : label("다음 장면","Later scene"))
+                addSubview(button)
+            }
+        }
+        updateHint()
         field.placeholderString = label("메모 없이도 ↩ 저장 · Esc 취소","Optional note · ↩ Save · Esc Cancel")
         field.delegate = self
         field.isHidden = true
@@ -84,9 +108,41 @@ struct Annotation: Encodable {
         panel?.makeFirstResponder(self)
     }
 
+    private var stamp:Int { selected == history.count ? ms : history[selected].ms }
+
+    private func updateHint() {
+        let scene = selected == history.count ? label("지금","Now") : String(format:"−%.1fs",Double(ms-stamp)/1000)
+        let prefix = history.isEmpty ? "" : scene + "   ·   "
+        hint.stringValue = prefix + label("드래그로 표시 · Esc 취소","Drag to mark · Esc cancels") + "   ·   " + status
+        hint.sizeToFit()
+        let width = min(max(1,bounds.width-104),hint.frame.width+24)
+        hint.frame = CGRect(x:(bounds.width-width)/2,y:max(0,bounds.height-58),width:width,height:32)
+        left.frame = CGRect(x:hint.frame.minX-46,y:hint.frame.minY,width:44,height:32)
+        right.frame = CGRect(x:hint.frame.maxX+2,y:hint.frame.minY,width:44,height:32)
+        left.isEnabled = selected>0
+        right.isEnabled = selected<history.count
+        for view in [hint,left,right] { view.isHidden = false }
+    }
+
+    @objc private func moveFrame(_ sender:NSButton) { step(sender.tag) }
+
+    private func step(_ delta:Int) {
+        let next = selected+delta
+        guard start == nil, box.isEmpty, (0...history.count).contains(next) else { return }
+        if next == history.count { earlier = nil }
+        else {
+            guard let frame = NSImage(data:history[next].jpeg) else { NSSound.beep(); return }
+            earlier = frame
+        }
+        selected = next
+        updateHint()
+        needsDisplay = true
+        window?.makeFirstResponder(self)
+    }
+
     override func resetCursorRects() { addCursorRect(bounds,cursor:.crosshair) }
     override func draw(_ rect:NSRect) {
-        image.draw(in:bounds,from:.zero,operation:.copy,fraction:1,respectFlipped:true,hints:nil)
+        (earlier ?? image).draw(in:bounds,from:.zero,operation:.copy,fraction:1,respectFlipped:true,hints:nil)
         let dim = NSBezierPath(rect:bounds)
         dim.windingRule = .evenOdd
         if !box.isEmpty { dim.append(NSBezierPath(rect:box)) }
@@ -103,7 +159,7 @@ struct Annotation: Encodable {
         start = convert(event.locationInWindow,from:nil)
         window?.makeFirstResponder(self)
         field.isHidden = true
-        hint.isHidden = true
+        for view in [hint,left,right] { view.isHidden = true }
         box = .zero
         needsDisplay = true
     }
@@ -120,7 +176,7 @@ struct Annotation: Encodable {
         mouseDragged(with:event)
         start = nil
         guard box.width >= 3, box.height >= 3 else {
-            hint.isHidden = false
+            updateHint()
             box = .zero
             return
         }
@@ -150,7 +206,7 @@ struct Annotation: Encodable {
             let w = unit(box.maxX,bounds.width)-x, h = unit(box.maxY,bounds.height)-y
             guard w > 0, h > 0 else { return false }
             let elapsed = Int((ProcessInfo.processInfo.systemUptime-opened)*1000)
-            close(Annotation(ms:ms,untilMs:ms+elapsed,rect:[x,y,w,h],text:text))
+            close(Annotation(ms:stamp,markedMs:ms,untilMs:ms+elapsed,rect:[x,y,w,h],text:text))
         default: return false
         }
         return true

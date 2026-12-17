@@ -178,6 +178,15 @@ theorem rewindWithin (ms delay : Nat) :
   simp only [rewind]
   omega
 
+def badgeSafe {B : Type} (both either : B → B → B) (window app foreign : B) :=
+  either window (both app foreign)
+
+theorem badgeExcludesDisplay (foreign : Bool) :
+    badgeSafe (· && ·) (· || ·) false false foreign = false := by rfl
+
+theorem badgeRequiresForeignApp :
+    badgeSafe (· && ·) (· || ·) false true false = false := by rfl
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -186,6 +195,9 @@ def main (args : List String) : IO Unit := do
     let back := rewind (fun a b : String => s!"max(0, {a} - {b})") "ms" "5000"
     IO.println "func rewindNote(_ ms:Int) -> Int {"
     IO.println ("    " ++ back ++ "\n}\n")
+    let badge := badgeSafe both either "window" "app" "foreign"
+    IO.println "func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {"
+    IO.println ("    " ++ badge ++ "\n}\n")
     let menu := phase (fun b a c => s!"({b} ? {a} : {c})") "busy" "active" ".preparing" ".saving" ".recording" ".idle"
     IO.println "enum MenuPhase { case preparing, saving, recording, idle }"
     IO.println "func menuPhase(busy: Bool, active: Bool) -> MenuPhase {"

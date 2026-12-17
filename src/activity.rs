@@ -4,7 +4,10 @@ pub fn decode(line: &str, mode: &str) -> Option<Value> {
     if let Some(message) = line.strip_prefix("annotation ") {
         let note: Value = serde_json::from_str(message).ok()?;
         let ms = note["ms"].as_u64()?;
-        let until = note["untilMs"].as_u64().filter(|t| *t >= ms)?;
+        let marked = note["markedMs"]
+            .as_u64()
+            .filter(|t| *t >= ms && crate::policy::rewind_note(*t) <= ms)?;
+        let until = note["untilMs"].as_u64().filter(|t| *t >= marked)?;
         let text = note["text"].as_str()?;
         let rect: [u64; 4] = serde_json::from_value(note["rect"].clone()).ok()?;
         let [x, y, w, h] = rect;
@@ -15,7 +18,7 @@ pub fn decode(line: &str, mode: &str) -> Option<Value> {
             return None;
         }
         return Some(
-            json!({"kind":"annotation","ms":ms,"untilMs":until,"rect":rect.map(|v|v as f64 / 10000.0),"text":text}),
+            json!({"kind":"annotation","ms":ms,"markedMs":marked,"untilMs":until,"rect":rect.map(|v|v as f64 / 10000.0),"text":text}),
         );
     }
     if !matches!(mode, "pointer" | "commands") {
@@ -52,16 +55,16 @@ mod tests {
     fn only_known_shapes_cross_the_capture_boundary() {
         assert_eq!(
             decode(
-                r#"annotation {"ms":3,"untilMs":45,"rect":[0,20,5000,10],"text":"","other":"secret"}"#,
+                r#"annotation {"ms":3,"markedMs":20,"untilMs":45,"rect":[0,20,5000,10],"text":"","other":"secret"}"#,
                 "off"
             ),
             Some(
-                json!({"kind":"annotation","ms":3,"untilMs":45,"rect":[0.0,0.002,0.5,0.001],"text":""})
+                json!({"kind":"annotation","ms":3,"markedMs":20,"untilMs":45,"rect":[0.0,0.002,0.5,0.001],"text":""})
             )
         );
         assert!(
             decode(
-                r#"annotation {"ms":3,"untilMs":45,"rect":[1,20,10000,10],"text":""}"#,
+                r#"annotation {"ms":3,"markedMs":20,"untilMs":45,"rect":[1,20,10000,10],"text":""}"#,
                 "commands"
             )
             .is_none()

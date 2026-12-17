@@ -2,6 +2,10 @@ func rewindNote(_ ms:Int) -> Int {
     max(0, ms - 5000)
 }
 
+func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {
+    (window || app && foreign)
+}
+
 enum MenuPhase { case preparing, saving, recording, idle }
 func menuPhase(busy: Bool, active: Bool) -> MenuPhase {
     (busy ? (active ? .saving : .preparing) : (active ? .recording : .idle))

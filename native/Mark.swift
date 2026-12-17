@@ -48,3 +48,42 @@ enum Mark {
     static let idle = symbol(filled:false)
     static let recording = (0...8).map { symbol(filled:true,level:$0) }
 }
+
+@MainActor final class RecordingBadge: NSPanel {
+    private let text = NSTextField(labelWithString:"")
+    init() {
+        super.init(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+        level = .statusBar
+        hidesOnDeactivate = false
+        ignoresMouseEvents = true
+        animationBehavior = .none
+        isOpaque = false
+        backgroundColor = .clear
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
+        view.layer?.cornerRadius = 12
+        text.font = .monospacedDigitSystemFont(ofSize:12,weight:.medium)
+        text.textColor = .white
+        view.addSubview(text)
+        contentView = view
+    }
+
+    func show(_ title:String, warning:String?, saved:Bool) {
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where:{ $0.frame.contains(pointer) }) ?? NSScreen.main else { return }
+        let value = warning.map { "⚠ " + $0 } ?? ((saved ? "✓" : "●") + title)
+        if text.stringValue != value {
+            text.stringValue = value
+            text.sizeToFit()
+        }
+        let size = NSSize(width:text.frame.width+22,height:26)
+        let area = screen.frame.insetBy(dx:12,dy:12)
+        let frame = NSRect(x:area.maxX-size.width,y:area.maxY-size.height,width:size.width,height:size.height)
+        if self.frame != frame { setFrame(frame,display:true) }
+        text.setFrameOrigin(NSPoint(x:11,y:round((size.height-text.frame.height)/2)))
+        alphaValue = frame.insetBy(dx:-16,dy:-16).contains(pointer) ? 0.12 : 1
+        if !isVisible { orderFrontRegardless() }
+    }
+}

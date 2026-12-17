@@ -28,7 +28,8 @@ import ScreenCaptureKit
         _ = NSApplication.shared
         let frame = CGContext(data:nil,width:640,height:360,bitsPerComponent:8,bytesPerRow:0,
             space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-        let view = AnnotationView(frame,on:NSScreen.main!,ms:1250,status:"")
+        let jpeg = NSBitmapImageRep(cgImage:frame).representation(using:.jpeg,properties:[:])!
+        let view = AnnotationView(frame,on:NSScreen.main!,ms:2000,history:[EarlierFrame(ms:1250,jpeg:jpeg)],status:"")
         var result:Annotation?
         var replies = 0
         view.show(present:{ _ in }) { result = $0; replies += 1 }
@@ -37,6 +38,12 @@ import ScreenCaptureKit
             precondition(result == nil && replies == 1)
             return
         }
+        let arrows = view.subviews.compactMap { $0 as? NSButton }
+        let left = arrows.first { $0.tag == -1 }!
+        let right = arrows.first { $0.tag == 1 }!
+        precondition(left.isEnabled && !right.isEnabled)
+        left.performClick(nil)
+        precondition(!left.isEnabled && right.isEnabled)
         func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat) -> NSEvent {
             let p = view.convert(CGPoint(x:x*view.bounds.width,y:y*view.bounds.height),to:nil)
             return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:view.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
@@ -50,6 +57,7 @@ import ScreenCaptureKit
         editor.insertText("여기",replacementRange:NSRange(location:0,length:0))
         editor.doCommand(by:#selector(NSResponder.insertNewline(_:)))
         view.cancelOperation(nil)
+        precondition(result?.ms == 1250 && result?.markedMs == 2000)
         precondition(result?.rect == [2500,2000,5000,6000] && replies == 1)
         result!.emit()
     }

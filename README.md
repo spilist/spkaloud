@@ -54,7 +54,9 @@ For local development, quit any running copy and use `make run DEBUG=1`. Look fo
 
 ### Point to the problem
 
-The menu bar shows the timer and **Note ⌃⌥A** when the shortcut is available. While recording, press **⌃⌥A** or choose **Annotate Frame…**. Drag a rectangle on the frozen frame and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
+The menu bar shows the timer and **Note ⌃⌥A** when the shortcut is available. While recording, press **⌃⌥A** or choose **Annotate Frame…**. If the moment just passed, use **← / →** before drawing to choose a recent scene. Arrows appear when earlier previews are available, up to five seconds back. Drag a rectangle and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
+
+When the menu bar is hidden, a small indicator can show elapsed time and the available shortcut over a captured window or a verified separate app. Display and region recordings keep the status in the menu bar to avoid filming the indicator.
 
 A checkmark briefly replaces the recording icon after the note reaches disk. Click an orange square in review or open **Notes** to jump to any mark, even when several overlap. Use the five-second rewind button to replay the lead-in within your selection. Vertical bars mark host events. Hover to see their names. Choose **Movie + Events** to include them in an excerpt. Explicit notes are saved separately from the movie even with Interactions off.
 

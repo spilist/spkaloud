@@ -25,6 +25,7 @@ struct Response: Decodable {
     let peakDbFS:Int?
     let events:[String:Int]?
     let id: String?
+    let badge:Bool?
     let microphone: Bool?
     let scope: String?
     let input: String?
@@ -90,6 +91,7 @@ struct Response: Decodable {
     private var latest: Response?
     private var level: Int?
     private var savedUntil = 0.0
+    private var badge:RecordingBadge?
     #if FIXTURE
     let pasteboard = NSPasteboard.withUniqueName()
     #else
@@ -273,8 +275,11 @@ struct Response: Decodable {
         let process = Process()
         process.executableURL = cli
         process.arguments = args
-        if args.first == "start" && !args.contains("--screen-only") {
-            process.environment = ProcessInfo.processInfo.environment.merging(["SPKA_METER":"1"]) { _,new in new }
+        if args.first == "start" {
+            var env = ProcessInfo.processInfo.environment
+            env["SPKA_MENU_PID"] = String(getpid())
+            if !args.contains("--screen-only") { env["SPKA_METER"] = "1" }
+            process.environment = env
         }
         let output = Pipe()
         let errors = Pipe()
@@ -383,6 +388,11 @@ struct Response: Decodable {
 
     private func tick() {
         guard let button = item.button else { return }
+        let showBadge = owned && phase == .recording && active?.badge == true && !NSMenu.menuBarVisible()
+        if !showBadge {
+            badge?.orderOut(nil)
+            badge = nil
+        }
         guard active != nil else {
             button.title = ""
             button.image = problem == nil && (reviewable?.notes ?? []).isEmpty ? Mark.idle : NSImage(systemSymbolName:"exclamationmark.triangle",accessibilityDescription:problem?.localizedDescription ?? button.toolTip)
@@ -420,6 +430,10 @@ struct Response: Decodable {
         } else {
             button.toolTip = noteKey == nil ? active?.scope : label("⌃⌥A로 이 장면에 메모","⌃⌥A to annotate this frame")
             button.image = Mark.recording[NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 8 : level ?? 8]
+        }
+        if showBadge {
+            if badge == nil { badge = RecordingBadge() }
+            badge?.show(title,warning:message,saved:now < savedUntil)
         }
     }
 

@@ -1,4 +1,45 @@
 import AVFoundation
+import CoreImage
+import os
+
+struct EarlierFrame {
+    let ms:Int
+    let jpeg:Data
+}
+
+final class FrameHistory {
+    private let worker = DispatchQueue(label:"spka.history",qos:.utility)
+    private let available = DispatchSemaphore(value:1)
+    private var last = -500
+    private let stored = OSAllocatedUnfairLock(initialState:[EarlierFrame]())
+    private lazy var context = CIContext(options:[.cacheIntermediates:false])
+
+    func remember(_ previous:CMSampleBuffer, before ms:Int, since start:CMTime) {
+        guard ms-last >= 500, let image = previous.imageBuffer,
+              available.wait(timeout:.now()) == .success else { return }
+        last = ms
+        let stamp = max(ms-100,Int(ceil((previous.presentationTimeStamp-start).seconds*1000)))
+        worker.async { [self] in
+            defer { available.signal() }
+            autoreleasepool {
+                let source = CIImage(cvPixelBuffer:image)
+                let scale = min(1,1152/max(source.extent.width,source.extent.height))
+                let small = source.transformed(by:CGAffineTransform(scaleX:scale,y:scale))
+                guard let jpeg = context.jpegRepresentation(of:small,colorSpace:CGColorSpaceCreateDeviceRGB()),
+                      jpeg.count <= 512*1024 else { return }
+                stored.withLock { frames in
+                    frames.removeAll { $0.ms < rewindNote(ms) }
+                    frames.append(EarlierFrame(ms:stamp,jpeg:jpeg))
+                    if frames.count > 10 { frames.removeFirst() }
+                }
+            }
+        }
+    }
+
+    func recent(_ ms:Int) -> [EarlierFrame] {
+        stored.withLock { frames in frames.filter { $0.ms >= rewindNote(ms) && $0.ms < ms } }
+    }
+}
 
 struct Visual {
     private var previous = [UInt8](repeating:0,count:128*72)

@@ -37,7 +37,11 @@ A new attempt clears the live binding. The immediate review shortcut requires an
 
 The recording indicator combines elapsed time with the note shortcut when registered. A savedAnnotationMs receipt is emitted only after syncing the event. The menu registers both shortcuts only while recording and releases them on stop. A recording accepts `annotate ID` through the same session check as stop. The reply acknowledges dispatch. The helper holds the last accepted picture and records the time it froze. Audio continues. The panel suppresses automatic activity and closes on cancellation, display change or stop. Screen samples through 100 ms after dismissal are skipped to avoid capturing the panel. The recorded picture holds still during that interval, so underlying changes can be missed.
 
-Return sends a single explicit note. Rust checks both axes in ten-thousandths before publishing normalized coordinates, the original time, submission time and up to 4096 UTF-8 bytes of text. Host events can arrive during composition. The log is in commit order, so interval readers scan past later timestamps. Review sorts by event time.
+The menu process supplies its PID at start. A window filter or a verified different app allows a nonactivating, click-through indicator while the menu bar is hidden. The helper reports eligibility on readiness. Display, region and unknown app scopes never opt in. The menu still checks session ownership, recording phase and shortcut availability.
+
+On a detected change the previous accepted picture may enter a volatile preview buffer. Only one compression job runs, with a minimum 500 ms between attempts. At most ten previews of up to 512 KiB each are retained. Only previews from the preceding five seconds are selectable. The capture queue skips work under load. The note view reads the completed snapshots without waiting for JPEG encoding. A static screen may have no earlier preview.
+
+Return sends a single explicit note. Rust checks both axes in ten-thousandths before publishing normalized coordinates, the selected frame time (ms), freeze time (markedMs), submission time (untilMs) and up to 4096 UTF-8 bytes of text. Host events can arrive during composition. The log is in commit order, so interval readers scan past later timestamps. Review sorts by event time.
 
 ## Optional host contract
 

@@ -255,7 +255,7 @@ fn context(
             if review::is_host(row) {
                 item["host"] = true.into();
             }
-            for key in ["action", "x", "y", "text", "rect", "untilMs"] {
+            for key in ["action", "x", "y", "text", "rect", "markedMs", "untilMs"] {
                 if let Some(field) = row.get(key) {
                     item[key] = field.clone()
                 }

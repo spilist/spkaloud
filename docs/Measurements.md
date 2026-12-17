@@ -64,6 +64,10 @@ On an Apple M1 Max, the CLI recorded a 640 × 360 synthetic pattern and a 48 kHz
 - Concatenating the same movie three times gave a 30-minute workload. Overview runs took 1.16, 1.09 and 1.48 s. These times exclude interpretation and transcription. The long file was assembled offline.
 - At most 48 timestamps are sampled. Resolution, keyframe spacing, decoder and load affect timing. Brief changes can be missed.
 
+### Previous-scene previews
+
+A local microbenchmark reused one decoded 2560 × 1440 testsrc2 frame for 50 compression requests spaced 500 ms apart on the media clock. Ten previews occupied 727,190 bytes of JPEG data. Completion observed by polling took 3.5 ms at the median and 198 ms for the first conversion. The annotation panel reads only completed previews. This excludes other memory, live display contention and screen capture latency. The JPEG payload limit is 512 KiB per image and ten images per history.
+
 ## Synthetic load experiments
 
 With [the microphone meter enabled](https://github.com/spilist/spkaloud/tree/5590654), one menu process recorded 100 clips of 0.4 s each at 640 × 360 with synthetic audio. All file sizes matched their manifests and the encoder reported zero video drops. Menu footprint 120 ms after returning to idle had a median of 11.88 MiB over the first ten cycles and 12.07 MiB over the last ten. This cannot rule out long-term leaks.
