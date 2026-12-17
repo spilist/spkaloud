@@ -16,7 +16,7 @@ The app keeps recordings and events local. It copies instructions and a path to 
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds [the stable 0.2.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.2.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds [the stable 0.3.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.3.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -69,7 +69,7 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 - **Voice** · The menu icon responds to microphone level. During a menu recording, look for a warning after 30 seconds of very low input or when less than 256 MiB is free. System audio is excluded. With Reduce Motion or a CLI-initiated recording, the icon stays still.
 - **Interactions** · Optional on macOS 15.2+. Logs pointer actions and, for apps and windows, selected commands and typing activity. Automatic events omit typed characters and clipboard contents. The movie may still show private documents or notifications.
 
-The development and installed apps have separate Input Monitoring permissions. On source builds after 0.2.0 choose **Interactions → Request Access for This App…**. If no prompt appears, use **Show This App in Finder**, allow that copy in System Settings and relaunch it. During recording, `input: off` in `spka status` means that session has no interaction log.
+The development and installed apps have separate Input Monitoring permissions. Choose **Interactions → Request Access for This App…**. If no prompt appears, use **Show This App in Finder**, allow that copy in System Settings and relaunch it. During recording, `input: off` in `spka status` means that session has no interaction log.
 
 ## Review the feedback
 
@@ -134,9 +134,9 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 **Resume after an interruption.** Read `rangeMs` and `nextAtMs` in the last `page.json`. Use the original input and bounds, for example `spka review "$ID" --at 60000 --out pages`. A null offset ends extraction. Report only what you actually saw and heard.
 
-**Source build after 0.2.0.** Use `spka review "$ID" --all --out pages` to process the authorized range in one run. Expect one JSON line per page. A × count groups identical sampled pictures. The review WAV uses up to 16 kHz. Check `paddedMs` and `captureGapsMs` for missing sound. Use `spka audio` for the original rate. With a [connected host](docs/HostEvents.md), `spka events "$ID" --requests` separates replies, applied changes and confirmations.
+**Review every page.** Use `spka review "$ID" --all --out pages` to process the authorized range in one run. Expect one JSON line per page. A × count groups identical sampled pictures. The review WAV uses up to 16 kHz. Check `paddedMs` and `captureGapsMs` for missing sound. Use `spka audio` for the original rate. With a [connected host](docs/HostEvents.md), `spka events "$ID" --requests` separates replies, applied changes and confirmations.
 
-**Focus on one area after recording.** In a source build after 0.2.0, run `spka review "$ID" --crop pick --all --out focused`. Drag across the recorded frame. Esc cancels. The rectangle stays fixed even when the window moves. The original, audio and event log stay unchanged. Check those separately before sharing.
+**Focus on one area after recording.** Run `spka review "$ID" --crop pick --all --out focused`. Drag across the recorded frame. Esc cancels. The rectangle stays fixed even when the window moves. The original, audio and event log stay unchanged. Check those separately before sharing.
 
 **Near a note?** Run `spka around "$ID" 03:25`. Each nearby note in `annotations` offers `exact` for the marked frame and `context` for up to a minute before and after the note. Replace `NEW_DIR` with a fresh folder. If interactions are off, a note about a shortcut is the person's account of it.
 

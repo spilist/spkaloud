@@ -16,7 +16,7 @@
 
 macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
 
-**Homebrew**로 [안정판 0.2.0](https://github.com/spilist/spkaloud/releases/tag/v0.2.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+**Homebrew**로 [안정판 0.3.0](https://github.com/spilist/spkaloud/releases/tag/v0.3.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -69,7 +69,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 - **목소리** · 마이크를 켜면 메뉴 아이콘이 입력 크기에 반응합니다. 기기 소리는 담지 않습니다. 메뉴에서 녹화하는 동안 마이크 입력이 30초간 아주 작거나 저장 공간이 256MiB 미만이면 경고가 표시됩니다. 동작 줄이기가 켜져 있거나 CLI에서 시작한 녹화는 고정 아이콘입니다.
 - **조작 기록** · macOS 15.2 이상에서 선택할 수 있습니다. 클릭과 스크롤, 앱·윈도우에서는 일부 편집 명령과 타이핑 여부도 기록합니다. 자동 조작 기록에는 입력한 글자나 클립보드 내용이 남지 않습니다. 영상에는 다른 문서와 알림이 보일 수 있습니다.
 
-개발판과 설치판의 입력 모니터링 권한은 별개입니다. 0.2.0 이후 소스 빌드에서는 **조작 기록 → 이 앱에 권한 요청…**을 선택하세요. 요청이 뜨지 않으면 **Finder에서 이 앱 보기**로 현재 앱을 찾고 시스템 설정에서 해당 앱을 허용한 뒤 다시 실행하세요. 녹화 중 `spka status`의 `input`이 `off`면 해당 녹화에는 조작이 기록되지 않습니다.
+개발판과 설치판의 입력 모니터링 권한은 별개입니다. **조작 기록 → 이 앱에 권한 요청…**을 선택하세요. 요청이 뜨지 않으면 **Finder에서 이 앱 보기**로 현재 앱을 찾고 시스템 설정에서 해당 앱을 허용한 뒤 다시 실행하세요. 녹화 중 `spka status`의 `input`이 `off`면 해당 녹화에는 조작이 기록되지 않습니다.
 
 ## 피드백 검토
 
@@ -134,9 +134,9 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 **이어서 검토하기** · 마지막 `page.json`에서 범위(`rangeMs`)와 다음 시작 시각(`nextAtMs`)을 확인하세요. 예를 들어 `spka review "$ID" --at 60000 --out pages`로 이어갑니다. 처음 지정한 범위가 있다면 `--at` 앞에 그대로 넣으세요. null이면 파일 생성이 끝났다는 뜻입니다. 실제로 듣고 본 구간은 따로 확인하세요.
 
-**0.2.0 이후 소스 빌드** · `spka review "$ID" --all --out pages`를 실행하면 허용한 범위를 한 번에 처리하고 페이지마다 JSON 한 줄을 출력합니다. × 뒤의 숫자는 한 칸에 묶은 동일한 화면 표본 수입니다. 검토용 WAV는 최대 16kHz입니다. `paddedMs`와 `captureGapsMs`에서 소리가 빠진 구간을 확인하세요. 원래 샘플링 주파수로 들으려면 `spka audio`를 쓰세요. [호스트를 연결했다면](docs/HostEvents.md) `spka events "$ID" --requests`로 답글, 변경 적용, 확인을 구분할 수 있습니다.
+**모든 페이지 한 번에 검토하기** · `spka review "$ID" --all --out pages`를 실행하면 허용한 범위를 한 번에 처리하고 페이지마다 JSON 한 줄을 출력합니다. × 뒤의 숫자는 한 칸에 묶은 동일한 화면 표본 수입니다. 검토용 WAV는 최대 16kHz입니다. `paddedMs`와 `captureGapsMs`에서 소리가 빠진 구간을 확인하세요. 원래 샘플링 주파수로 들으려면 `spka audio`를 쓰세요. [호스트를 연결했다면](docs/HostEvents.md) `spka events "$ID" --requests`로 답글, 변경 적용, 확인을 구분할 수 있습니다.
 
-**녹화 후 한 영역만 확대하기** · 0.2.0 이후 소스 빌드에서 `spka review "$ID" --crop pick --all --out focused`를 실행하고 녹화 화면 위에서 드래그하세요. Esc로 취소합니다. 창을 옮겨도 선택 영역은 고정됩니다. 원본과 음성, 이벤트 기록은 그대로 남으니 공유 전에 따로 확인하세요.
+**녹화 후 한 영역만 확대하기** · `spka review "$ID" --crop pick --all --out focused`를 실행하고 녹화 화면 위에서 드래그하세요. Esc로 취소합니다. 창을 옮겨도 선택 영역은 고정됩니다. 원본과 음성, 이벤트 기록은 그대로 남으니 공유 전에 따로 확인하세요.
 
 **메모 시각이 가물가물하면** · `spka around "$ID" 03:25`처럼 조회하세요. 주변 메모마다 `annotations`에 표시한 순간을 다시 보는 `exact`와 메모 전후 최대 1분씩 보는 `context` 명령이 나옵니다. `NEW_DIR`은 새 폴더 이름으로 바꾸세요. 조작 기록이 꺼져 있을 때 단축키를 눌렀다는 메모는 작성자의 진술로만 확인할 수 있습니다.
 
