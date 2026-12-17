@@ -36,7 +36,7 @@ A new attempt clears the live binding. The immediate review shortcut requires an
 
 An adapter belongs to its host. Connect only with consent, bind to the ready ID once and pass arguments separately, for example `spka event "$ID" view '{"id":"settings"}'`. Stop sending on mismatch. Never silently follow another recording. A lost reply can mean an event already reached disk. Send opaque identifiers, avoid automatic retries and keep recording failures out of the host's critical path. The ID guards against stale commands. Processes under the same user account remain trusted.
 
-Automatic activity has a separate boundary. [Activity.swift](../native/Activity.swift) checks consent, secure input, scope and ownership. Displays and regions use geometry. Windows and apps require verified ownership. [activity.rs](../src/activity.rs) reconstructs only permitted shapes. The event log can contain normalized coordinates, commands and typing activity. Host events carry caller-supplied JSON and the video can show sensitive content.
+Automatic activity has a separate boundary. [Activity.swift](../native/Activity.swift) checks consent, secure input, scope and ownership. Displays and regions use geometry. Windows and apps require verified ownership. [activity.rs](../src/activity.rs) reconstructs only permitted shapes. The event log can contain normalized coordinates, commands and typing activity. The presence of the data field identifies host events even for JSON null or an event named move. Excerpts remove the transport session ID and rebase the time. Host events carry caller-supplied JSON and the video can show sensitive content.
 
 ## Review and export
 

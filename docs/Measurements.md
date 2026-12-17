@@ -2,7 +2,7 @@
 
 [한국어](Measurements.ko.md) · [README](../README.md)
 
-Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of 0.1.0 the bundle totaled 1,561,814 bytes. Across 50 calls each, status median and p95 were 6.241 and 18.258 ms. Event write median and p95 were 8.176 and 11.446 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes. Historical measurements below predate this profile.
+Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of 0.1.0 the bundle totaled 1,562,038 bytes. Across 50 calls each, status median and p95 were 3.633 and 6.737 ms. Event write median and p95 were 8.680 and 11.854 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
 
 ## Reproduce
 
@@ -15,19 +15,25 @@ make model TLA_JAR=/absolute/path/to/tla2tools.jar
 
 `make measure` runs `make check` first. It verifies generated Swift and Rust against their Lean sources, builds the menu and the test helper, feeds synthetic media to the recorder and runs one timed session. After that, `target/measure` repeats just the timed session. No real microphone, screen or keyboard input is needed. The fixture uses a separate recording directory and test preferences.
 
+## Scrolling text
+
+After `make check`, run `bash tools/Profile.sh` with FFmpeg including drawtext. The script feeds the production encoder a 60-second 2560 × 1440 scrolling chart of 20 px text at 10 fps with a tone. The last two seconds hold the picture. The 5,701,942-byte MP4 had zero reported video drops. At 30.5 seconds optional Tesseract matched 38 repetitions of the test phrase. This is a legibility sample, not a recognition rate. The input is decoded from disk. ScreenCaptureKit, live microphone delivery and personal footage are outside this measurement.
+
 ## Short incidents
 
 Run `bash tools/Incidents.sh` after building. This experiment uses Python 3 and FFmpeg. Each 60-second external H.264 movie is 1280 × 720 at 10 fps. An 80 × 38 white box appears at 400 ms and every three seconds thereafter for 200 ms. A hit requires a timestamp inside the visible interval.
 
 | Scene | Hits among 48 probes | Hits from moments | Other candidates | Wall time |
 |---|---:|---:|---:|---:|
-| Static control | 0 | 0 | 0 | 1.05 s |
-| Flash | 4 | 20 | 0 | 0.36 s |
-| Flash plus a blinking 17 × 18 distractor | 4 | 20 | 0 | 0.44 s |
+| Static control | 0 | 0 | 0 | 0.91 s |
+| Flash | 4 | 20 | 0 | 1.07 s |
+| Flash plus a blinking 17 × 18 distractor | 4 | 20 | 0 | 1.49 s |
 
 The baseline counts every timestamp tried before the overview chooses twelve images. Selecting the largest change alone missed all twenty in the last condition. The chosen signal now contributes its earliest timestamp at or above 80% of its peak. These are one-off M1 Max runs on a regular synthetic pattern. They do not establish text legibility, real defect recall, dense scrolling behavior or real-time recording overhead.
 
-The final bundle totaled 1,568,897 bytes. Three runs of 50 calls each during synthetic recording yielded status medians of 10.001–13.047 ms and p95 of 19.627–46.747 ms. Synced event medians were 11.324–17.225 ms and p95 was 20.211–33.216 ms. The first five-second session reported zero encoder drops. The system's one-minute load average was 11.56 before the two repeats and 17.47 after. An earlier build measured 2.526 ms and 8.059 ms medians. Load was uncontrolled, so we cannot isolate the reason for the difference. The historical measurements below apply to earlier builds.
+## Earlier builds
+
+The earlier bundle totaled 1,568,897 bytes. Three runs of 50 calls each during synthetic recording yielded status medians of 10.001–13.047 ms and p95 of 19.627–46.747 ms. Synced event medians were 11.324–17.225 ms and p95 was 20.211–33.216 ms. The first five-second session reported zero encoder drops. The system's one-minute load average was 11.56 before the two repeats and 17.47 after. An earlier build measured 2.526 ms and 8.059 ms medians. Load was uncontrolled, so we cannot isolate the reason for the difference. The historical measurements below apply to earlier builds.
 
 ## Field samples
 

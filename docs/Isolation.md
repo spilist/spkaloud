@@ -9,6 +9,8 @@ The standard Homebrew and Make builds run as the logged-in user. Their code sign
 - `make offline` runs a synthetic review under a development-only IP restriction on systems with `sandbox-exec`. A negative control requires a loopback bind to fail. The same profile wraps the built CLI, its helper, an overview, a moment search, an excerpt and a frame. This tests the workflow without IP sockets. It does not audit every OS service, network attempt or other process.
 - `make sandbox` creates a separate ad hoc signed candidate at `target/sandbox/spkaloud.app` without installing or launching it. The menu requests App Sandbox, audio input and user-selected read/write rights. Both nested tools request sandbox and inheritance. No network, whole Movies folder, Apple Events or file-system exceptions are requested. Verification here checks the bundle signature only.
 
+A local runtime probe used the same entitlements on a disposable parent executable with the signed CLI and helper. Reading an ungranted neighboring file failed. The bundled synthetic archive opened through the CLI and its helper decoded a frame into the container temporary directory. This covers static access and child execution. Dynamic panel grants, the real menu, interactive permission prompts and cross-container control remain unverified.
+
 ## Why keep this build separate
 
 [App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox) changes the storage root. [Helper inheritance](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app) requires the child entitlements. [Apple's inheritance reference](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/EnablingAppSandbox.html) cautions against depending on dynamically granted file rights propagating to children.
@@ -23,4 +25,4 @@ Before switching, verify against a disposable profile with no personal recording
 4. If the panel grant cannot cross processes, keep access with the panel owner. Pass a scoped handle or a temporary container copy to the existing media pipeline and publish the result from that owner. Give an external agent access only to an explicit export.
 5. Evaluate an independent decoder service if untrusted files justify it. Inherited rights alone give the decoder the parent's static permissions. Keep the same Rust operations behind the transport.
 
-No store submission or migration of existing recordings is part of this experiment.
+Keep existing recordings in place throughout the experiment.
