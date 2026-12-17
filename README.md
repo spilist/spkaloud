@@ -16,7 +16,7 @@ The app keeps recordings and events local. It copies instructions and a path to 
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds the tagged release on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds the tagged release on your Mac. For the newer timeline, `spka open` and bounded review commands in this checkout, use the source build below. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -65,6 +65,8 @@ After stopping, choose **Copy Original Review Request** and paste into a local a
 
 For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie or Folder…** for a recording folder, an excerpt folder or a local MOV or MP4. Selecting a folder includes its events. Selecting only the movie skips them.
 
+Open Recent Recordings for thumbnails and audio levels. Hold ⌥ while choosing a recording to copy its original review request. Hover over the timeline to preview, pinch to zoom and scroll sideways to pan. Select All restores the full timeline.
+
 ![Audio peaks, actions and a range from 0.9 to 3.6 seconds in the review window](docs/media/controls-en.png)
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
@@ -102,6 +104,8 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 
 | Review one session | Command |
 |---|---|
+| Open the review window at an exact time | `spka open "$ID" 0:01.958` |
+| Keep evidence inside a chosen interval | `spka around "$ID" 1958 1900 2100` |
 | Find bursts of changes or interaction | `spka moments "$ID" 0:01 0:04` |
 | Extract frames, audio and an action summary | `spka around "$ID" 1958 --out evidence` |
 | Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 1958 2430` |
@@ -112,9 +116,11 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
+The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
+
 Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
 
-Media commands accept local MOV/MP4 paths in place of IDs. `around` uses up to 1.5 seconds on either side. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared host event kind uniquely identifies the same action. Inspect the resulting frames to verify a fix.
+Media commands accept local MOV/MP4 paths in place of IDs. `around` uses up to 1.5 seconds on either side. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Inspect the resulting frames to verify a fix.
 
 To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud) into a skill directory your agent reads. The app does not install it.
 
@@ -151,11 +157,11 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 | Measured on an Apple M1 Max | Result |
 |---|---:|
-| App, CLI, helper and icon | 1.56 MB |
+| App, CLI, helper and icon | 1.66 MB |
 | Synthetic one-minute video with 200 ms popups | 20 of 20 sampled |
 | Scan time with a blinking distractor | 1.49 s |
-| CLI status median | 3.63 ms |
-| Host event write median | 8.68 ms |
+| CLI status median | 2.45 ms |
+| Host event write median | 7.03 ms |
 
 The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. CLI medians cover 50 calls per command during one synthetic capture.
 

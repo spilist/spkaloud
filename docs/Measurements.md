@@ -2,7 +2,13 @@
 
 [한국어](Measurements.ko.md) · [README](../README.md)
 
-Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of 0.1.0 the bundle totaled 1,562,038 bytes. Across 50 calls each, status median and p95 were 3.633 and 6.737 ms. Event write median and p95 were 8.680 and 11.854 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
+Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of the 0.2.0 development build the bundle totaled 1,663,478 bytes. Across 50 calls each, status median and p95 were 2.454 and 3.203 ms. Event write median and p95 were 7.031 and 7.996 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
+
+## Review time and coverage
+
+With the five-second sample as SPKA_HOME input, run `spka around latest 1958 --out NEW_DIR` five times with a fresh destination each time. Median wall time for four frames and sound was 1.07 s on 0.1.0 and 0.59 s on the final local build (0.61 s in the first trial). The helper now shares one image generator. Cache and machine load were uncontrolled.
+
+An hour of synthetic index entries at one equal-score candidate per second previously returned 24 timestamps between 0 and 23 seconds. The new selection reached all twelve five-minute windows. This measures index selection only.
 
 ## Reproduce
 
