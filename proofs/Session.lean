@@ -131,6 +131,18 @@ theorem distinctSides (a b : String) : side false ++ a ≠ side true ++ b := by
   have := congrArg String.toList eq
   simp [side, String.toList_append] at this
 
+theorem noteAxis (origin length : Nat) :
+    validWindow And (· ≤ ·) (· < ·) origin (origin + length) 10000 ↔
+    0 < length ∧ origin + length ≤ 10000 := by
+  unfold validWindow
+  omega
+
+def admitSample {B : Type} (either : B → B → B) (negate : B → B) (screen fresh : B) :=
+  either (negate screen) fresh
+
+theorem heldFrame (screen : Bool) :
+    admitSample (· || ·) (!·) screen false = !screen := by simp [admitSample]
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -144,6 +156,9 @@ def main (args : List String) : IO Unit := do
     IO.println "func canReview(idle: Bool, observed: String?, saved: String?) -> Bool {"
     IO.println ("    " ++ copy ++ "\n}\n")
     let review := needsReview both either "interactive" "newArea" "newMic"
+    let sample := admitSample either (fun a => "!" ++ a) "screen" "fresh"
+    IO.println "func admitSample(screen: Bool, fresh: @autoclosure () -> Bool) -> Bool {"
+    IO.println ("    " ++ sample.replace "fresh" "fresh()" ++ "\n}\n")
     let tracks := ready both either (fun a => "!" ++ a) "video" "mic" "audio"
     IO.println "func needsReview(interactive: Bool, newArea: Bool, newMic: Bool) -> Bool {"
     IO.println ("    " ++ review ++ "\n}\n")

@@ -79,8 +79,13 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
             }
             drag = Some(ms);
         }
-        ticks.push(json!({"ms":ms,"kind":kind}));
+        ticks.push(if kind == "annotation" {
+            row.clone()
+        } else {
+            json!({"ms":ms,"kind":kind})
+        });
     })?;
+    ticks.sort_by_key(|v| v["ms"].as_u64());
     summary["ticks"] = json!(ticks);
     Ok(summary)
 }
@@ -116,6 +121,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
                     ("click", 2200)
                 }
             }
+            Some("annotation") => ("annotation", 30000),
             Some("drag") => ("drag", 2100),
             Some("command") if row["action"] == "undo" => ("undo", 5500),
             Some("typing" | "scroll") => ("input", 400),
@@ -169,7 +175,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
             row.2 = *bucket;
             *bucket += 1;
         }
-        rows.sort_by_key(|r| (r.2 != 0, std::cmp::Reverse(r.0), r.2));
+        rows.sort_by_key(|r| (r.0 < 30000, r.2 != 0, std::cmp::Reverse(r.0), r.2));
         rows.truncate(24);
     }
     let best = rows.iter().max_by_key(|r| r.0).map(|r| r.1);
@@ -203,12 +209,12 @@ fn context(
     let mut count = 0;
     actions(s, lo, hi, |row, ms| {
         count += 1;
-        if ticks.len() < 32 {
+        if ticks.len() < 32 || (!review::is_host(row) && row["kind"] == "annotation") {
             let mut item = json!({"ms":ms,"kind":row["kind"]});
             if review::is_host(row) {
                 item["host"] = true.into();
             }
-            for key in ["action", "x", "y"] {
+            for key in ["action", "x", "y", "text", "rect"] {
                 if let Some(field) = row.get(key) {
                     item[key] = field.clone()
                 }
@@ -216,6 +222,7 @@ fn context(
             ticks.push(item)
         }
     })?;
+    ticks.sort_by_key(|v| v["ms"].as_u64());
     let result = changes
         .iter()
         .find(|c| c[0] > at && c[0] <= at + 600)
@@ -236,7 +243,17 @@ fn context(
                 .iter()
                 .map(|&ms| (ms, dir.join(format!("{ms}.png"))))
                 .collect::<Vec<_>>();
-            review::frames(s, &targets)?;
+            let rect = evidence["actions"]
+                .as_array()
+                .and_then(|rows| {
+                    rows.iter()
+                        .find(|r| r["ms"] == at && r["kind"] == "annotation" && r["host"] != true)
+                })
+                .and_then(|r| r.get("rect"));
+            review::frames(s, &targets, rect.map(|r| (at, r)))?;
+            if rect.is_some() {
+                evidence["region"] = json!("region.png");
+            }
             evidence["frames"] = json!(
                 times
                     .iter()

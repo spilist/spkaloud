@@ -64,6 +64,9 @@ import AppKit
             precondition(NSApp.modalWindow == nil)
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
+            await click(label("화면에 표시…","Annotate Frame…"))
+            for _ in 0..<100 where delegate.marking { try? await Task.sleep(for:.milliseconds(20)) }
+            precondition(!delegate.marking)
             await click(label("녹화 중지","Stop Recording"))
             _ = await find(label("녹화 검토…","Review Recording…"))
             let (history,index) = await find(recent)
@@ -102,6 +105,13 @@ import AppKit
                 }
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
                 track.hover?(nil,0)
+                precondition(summary.ticks?.first(where:{ $0.kind == "annotation" })?.text == "여기")
+                track.select(1250)
+                let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
+                for _ in 0..<60 where caption.isHidden {
+                    try? await Task.sleep(for:.milliseconds(50))
+                }
+                precondition(!caption.isHidden && caption.stringValue == "여기")
                 panel.performClose(nil)
             }
             let closed = await picker.choose()

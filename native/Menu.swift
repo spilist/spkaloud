@@ -70,6 +70,8 @@ struct Response: Decodable {
     private var busy = false
     private var owned = false
     private var timer: Timer?
+    private var noteKey: EventHotKeyRef?
+    private(set) var marking = false
     private var stopKey: EventHotKeyRef?
     private var phase: MenuPhase { menuPhase(busy:busy,active:active != nil) }
     private var observed: String?
@@ -111,13 +113,21 @@ struct Response: Decodable {
         item.button?.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
         item.menu = menu
         menu.delegate = self
+        #if !FIXTURE
+        if !NSWorkspace.shared.isVoiceOverEnabled {
+            RegisterEventHotKey(UInt32(kVK_ANSI_A),UInt32(controlKey | optionKey),
+                EventHotKeyID(signature:0x53504B41,id:2),GetApplicationEventTarget(),0,&noteKey)
+        }
+        #endif
         var key = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hot = EventHotKeyID()
             guard GetEventParameter(event,EventParamName(kEventParamDirectObject),EventParamType(typeEventHotKeyID),nil,MemoryLayout<EventHotKeyID>.size,nil,&hot) == noErr, hot.signature == 0x53504B41 else { return OSStatus(eventNotHandledErr) }
+            let id = hot.id
             DispatchQueue.main.async {
-                guard let app = NSApp.delegate as? Menu, app.stopKey != nil else { return }
-                app.stop()
+                guard let app = NSApp.delegate as? Menu else { return }
+                if id == 1 && app.stopKey != nil { app.stop() }
+                if id == 2 && app.noteKey != nil { app.annotate() }
             }
             return noErr
         },1,&key,nil,nil)
@@ -398,6 +408,13 @@ struct Response: Decodable {
             entry.isEnabled = action != nil
             return entry
         }
+        func annotation(_ title:String) {
+            let entry = add(title,#selector(annotate))
+            if noteKey != nil {
+                entry.keyEquivalent = "a"
+                entry.keyEquivalentModifierMask = [.control,.option]
+            }
+        }
         item.button?.contentTintColor = active == nil ? nil : .systemRed
         item.button?.imagePosition = .imageLeading
         tick()
@@ -415,6 +432,7 @@ struct Response: Decodable {
             item.button?.toolTip = summary
             warning = add("")
             tick()
+            annotation(label("화면에 표시…","Annotate Frame…"))
             let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
             if stopKey == nil && !NSWorkspace.shared.isVoiceOverEnabled {
                 stop.subtitle = label("⌃⌥S 사용 불가 · 여기서 중지하세요","⌃⌥S unavailable · Stop here")
@@ -437,6 +455,8 @@ struct Response: Decodable {
             for target in Target.allCases {
                 add(target.title,#selector(start(_:))).representedObject = target.rawValue
             }
+            menu.addItem(.separator())
+            annotation(label("화면 전체에 메모…","Annotate Display…"))
             menu.addItem(.separator())
             micEntry = add(label("마이크","Microphone"),#selector(toggle))
             actionEntry = add(label("조작 기록","Interactions"),#selector(review))
@@ -610,7 +630,7 @@ struct Response: Decodable {
     }
 
     @objc private func start(_ sender:NSMenuItem) {
-        guard !owned, !setting, !exporting, phase == .idle, let scope = sender.representedObject as? String else { return }
+        guard !marking, !owned, !setting, !exporting, phase == .idle, let scope = sender.representedObject as? String else { return }
         let selection = ["--pick",scope]
         if micBlocked {
             let dialog = appAlert(CaptureIssue.microphone.localizedDescription,label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only."))
@@ -648,6 +668,20 @@ struct Response: Decodable {
             update(nil)
             refresh()
             readSettings()
+        }
+    }
+
+    @objc private func annotate() {
+        guard !marking, !busy, !exporting else { return }
+        let args = active?.id.map { ["annotate",$0] } ?? ["snapshot"]
+        marking = true
+        Task {
+            defer { marking = false }
+            do {
+                if let path = try await run(args)?.output {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:path)])
+                }
+            } catch { alert(error.localizedDescription) }
         }
     }
 

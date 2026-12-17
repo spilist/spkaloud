@@ -48,6 +48,42 @@ pub fn request(value: Value) -> Result<()> {
     Ok(())
 }
 
+pub fn snapshot(mut capture: Command, root: PathBuf) -> Result<()> {
+    fs::create_dir_all(&root)?;
+    let lock = File::open(&root)?;
+    lock.try_lock().context("Use annotate ID while recording")?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64;
+    let path = root
+        .canonicalize()?
+        .join(format!("{}-note", archive::timestamp(now)?));
+    let mut cancelled = false;
+    let result = crate::review::stage(&path, |dir| {
+        let image = dir.join("screen.png");
+        let out = capture
+            .arg("snapshot")
+            .arg(&image)
+            .stderr(Stdio::inherit())
+            .output()?;
+        cancelled = out.status.code() == Some(2);
+        ensure!(
+            out.status.success() && image.metadata()?.len() > 0,
+            "Snapshot unavailable"
+        );
+        let note = activity::decode(std::str::from_utf8(&out.stdout)?.trim(), "off")
+            .filter(|v| v["kind"] == "annotation" && v["ms"] == 0)
+            .context("Missing annotation")?;
+        fs::write(dir.join("events.jsonl"), format!("{note}\n"))?;
+        Ok(dir.to_owned())
+    });
+    if cancelled {
+        println!("{{}}");
+    } else {
+        result?;
+        println!("{}", json!({"output":path}));
+    }
+    Ok(())
+}
+
 pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> {
     let lock = File::open(".")?;
     lock.try_lock()
@@ -151,9 +187,11 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
     };
     let mut counts = crate::review::Counts::default();
     let mut append = |mut event: Value, durable: bool| -> Result<Value> {
-        event["ms"] = timeline::elapsed(start, now()?).into();
+        if durable || event["kind"] != "annotation" {
+            event["ms"] = timeline::elapsed(start, now()?).into();
+        }
         writeln!(log, "{event}")?;
-        if durable {
+        if durable || event["kind"] == "annotation" {
             log.sync_data()?;
         }
         counts.record(&event);
@@ -229,6 +267,16 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         }
         if event.get("session").and_then(Value::as_str) != dir.to_str() {
             let _ = write!(peer, "{}", json!({"error":"Session mismatch"}));
+            continue;
+        }
+        if event["annotate"] == true {
+            if child
+                .stdin
+                .as_mut()
+                .is_some_and(|pipe| writeln!(pipe, "annotate").is_ok())
+            {
+                let _ = write!(peer, "{{}}");
+            }
             continue;
         }
         if event["stop"] == true {

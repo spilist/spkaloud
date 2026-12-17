@@ -8,6 +8,11 @@ func check(_ ok: Bool, _ message: String) throws {
     if !ok { throw Failure(message) }
 }
 
+func writeFrame(_ image:CGImage,_ path:String) throws {
+    guard let data = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else { throw Failure("Cannot encode frame") }
+    try data.write(to:URL(fileURLWithPath:path),options:.withoutOverwriting)
+}
+
 func host() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
 
 final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
@@ -15,6 +20,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     let writer: AVAssetWriter
     let video: AVAssetWriterInput
     let mic: AVAssetWriterInput?
+    var resumeScreen = CMTime.negativeInfinity
     var first: CMTime?
     var last: CMSampleBuffer?
     var visual = Visual()
@@ -72,6 +78,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     func ingest(_ sample: CMSampleBuffer, _ screen: Bool) {
         guard error == nil, sample.isValid, sample.dataReadiness == .ready else { return }
         let time = sample.presentationTimeStamp
+        guard admitSample(screen:screen,fresh:time > resumeScreen) else { return }
         if first == nil {
             guard screen else { return }
             writer.startSession(atSourceTime: time)
@@ -131,6 +138,7 @@ struct Capture {
             case "actions" where args.count == 2:
                 try InteractionSettings.command(args[1])
             #if !FIXTURE
+            case "snapshot" where args.count == 2: try await AnnotationView.snapshot(args[1])
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
             #endif
             case "levels" where args.count == 3:
@@ -140,7 +148,7 @@ struct Capture {
             case "scan" where args.count == 4:
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
                 try await Media(args[1]).scan(start,end)
-            case "frame" where args.count >= 4 && args.count.isMultiple(of:2): try await frames(args)
+            case "frame" where args.count >= 4: try await frames(args)
             case "overview" where (4...5).contains(args.count):
                 guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
                 try await Media(args[1]).overview(width,duration,args.count == 5 ? args[4] : nil)
@@ -157,12 +165,22 @@ struct Capture {
         source.appliesPreferredTrackTransform = true
         source.requestedTimeToleranceBefore = .zero
         source.requestedTimeToleranceAfter = .zero
-        for i in stride(from:2,to:args.count,by:2) {
+        let crop = args.count >= 7 && args[2] == "--crop"
+        let begin = crop ? 5 : 2
+        try check((args.count-begin).isMultiple(of:2),"Invalid frame list")
+        for i in stride(from:begin,to:args.count,by:2) {
             guard let ms = Int64(args[i]), ms >= 0 else { throw Failure("Invalid frame time") }
             let (image, _) = try await source.image(at:CMTime(value:ms,timescale:1000))
             try autoreleasepool {
-                guard let data = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else { throw Failure("Cannot encode frame") }
-                try data.write(to:URL(fileURLWithPath:args[i+1]),options:.withoutOverwriting)
+                try writeFrame(image,args[i+1])
+                if crop && args[i] == args[3] {
+                    let r = try JSONDecoder().decode([CGFloat].self,from:Data(args[4].utf8))
+                    guard r.count == 4, r.allSatisfy({ (0...1).contains($0) }) else { throw Failure("Invalid annotation") }
+                    let w = CGFloat(image.width), h = CGFloat(image.height)
+                    let rect = CGRect(x:r[0]*w,y:r[1]*h,width:r[2]*w,height:r[3]*h)
+                    guard !rect.isEmpty, let box = image.cropping(to:rect.integral) else { throw Failure("Empty annotation") }
+                    try writeFrame(box,URL(fileURLWithPath:args[i+1]).deletingLastPathComponent().appendingPathComponent("region.png").path)
+                }
             }
         }
     }
@@ -223,16 +241,47 @@ struct Capture {
         print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input)
         fflush(stdout)
         let stop = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async { _ = readLine(); stop.signal() }
+        let mark = DispatchSemaphore(value:0)
+        DispatchQueue.global().async {
+            while let line = readLine() {
+                if line == "annotate" { mark.signal() } else { break }
+            }
+            stop.signal()
+        }
+        var overlay:AnnotationView?
+        defer { overlay?.close(nil) }
+        let requested = { mark.wait(timeout:.now()) == .success }
         let stopped = { stop.wait(timeout: .now()) == .success }
         let levels = voice && ProcessInfo.processInfo.environment["SPKA_METER"] == "1"
         while !stopped() && !sink.queue.sync(execute: {sink.userStopped}) {
             try await Task.sleep(for: .milliseconds(80))
+            if requested(), overlay == nil, let screen = AnnotationView.display {
+                let (sample,ms) = sink.queue.sync {
+                    sink.resumeScreen = .positiveInfinity
+                    return (sink.last!,Int((host()-sink.first!).seconds*1000))
+                }
+                if let buffer = sample.imageBuffer,
+                   let image = CIContext().createCGImage(CIImage(cvPixelBuffer:buffer),from:CIImage(cvPixelBuffer:buffer).extent) {
+                    activity?.suspended = true
+                    let view = AnnotationView(image,on:screen,ms:ms,status:voice ? label("마이크 켜짐","Mic on") : label("마이크 꺼짐","Mic off"))
+                    overlay = view
+                    view.show { note in
+                        note?.emit()
+                        sink.queue.sync { sink.resumeScreen = host()+CMTime(value:1,timescale:10) }
+                        activity?.suspended = false
+                        overlay = nil
+                    }
+                } else {
+                    sink.queue.sync { sink.resumeScreen = .negativeInfinity }
+                    NSSound.beep()
+                }
+            }
             try sink.queue.sync {
                 if let error = sink.error { throw error }
                 if levels { sink.meter.report(ProcessInfo.processInfo.systemUptime) }
             }
         }
+        overlay?.close(nil)
         activity?.stop()
         activity = nil
         if !sink.queue.sync(execute: {sink.userStopped}) {

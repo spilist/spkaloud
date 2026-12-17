@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 struct Tick: Decodable {
     let ms:Int
     let kind:String
+    let rect:[Double]?
+    let text:String?
 }
 
 struct Recent: Decodable {
@@ -98,7 +100,7 @@ private func clockLabel(_ ms:Int) -> String {
         var points:[Int:Tick] = [:]
         for tick in ticks where (origin..<origin+span).contains(tick.ms) {
             let col = Int(x(tick.ms)/4)
-            if points[col] == nil || points[col]?.kind == "drag" || tick.kind == "host" { points[col] = tick }
+            if points[col] == nil || points[col]?.kind == "drag" || tick.kind == "annotation" || (tick.kind == "host" && points[col]?.kind != "annotation") { points[col] = tick }
         }
         visibleTicks = points.values.sorted { $0.ms < $1.ms }
         visibleChanges = Array(Set(changes.compactMap { change in
@@ -165,12 +167,16 @@ private func clockLabel(_ ms:Int) -> String {
             NSRect(x:8+usable*CGFloat(origin)/CGFloat(duration),y:0,width:max(2,usable*CGFloat(span)/CGFloat(duration)),height:2).fill()
         }
         NSColor.controlAccentColor.setFill()
-        for tick in visibleTicks {
+        for tick in visibleTicks where tick.kind != "annotation" {
             let point = x(tick.ms)
             if tick.kind == "drag" { NSRect(x:point,y:13,width:2,height:4).fill() }
             else { NSBezierPath(ovalIn:NSRect(x:point-2.5,y:12,width:5,height:5)).fill() }
         }
         for ms in [start,end] { NSBezierPath(roundedRect:NSRect(x:x(ms)-4,y:0,width:8,height:bounds.height),xRadius:3,yRadius:3).fill() }
+        NSColor.systemOrange.setFill()
+        for tick in visibleTicks where tick.kind == "annotation" {
+            NSRect(x:x(tick.ms)-4,y:11,width:8,height:8).fill()
+        }
         NSColor.labelColor.setFill()
         NSRect(x:x(cursor)-0.8,y:0,width:1.6,height:bounds.height).fill()
     }
@@ -181,8 +187,10 @@ private func clockLabel(_ ms:Int) -> String {
         let p = convert(event.locationInWindow,from:nil)
         let a = abs(x(start)-p.x), b = abs(x(end)-p.x)
         handle = min(a,b) <= 8 ? (a < b ? -1 : 1) : 0
-        if handle == 0 && abs(p.y-15) < 7,
-           let tick = visibleTicks.min(by:{abs(x($0.ms)-p.x)<abs(x($1.ms)-p.x)}), abs(x(tick.ms)-p.x) <= 7 {
+        if abs(p.y-15) < 7,
+           let tick = visibleTicks.min(by:{abs(x($0.ms)-p.x)<abs(x($1.ms)-p.x)}), abs(x(tick.ms)-p.x) <= 7,
+           handle == 0 || tick.kind == "annotation" {
+            handle = 0
             select(tick.ms)
         } else { mouseDragged(with:event) }
     }
@@ -219,6 +227,10 @@ private func clockLabel(_ ms:Int) -> String {
     let picture = NSView()
     let type = NSPopUpButton()
     let panel:NSPanel
+    private let notes:[Tick]
+    private let outline = NSView()
+    private let caption = NSTextField(labelWithString:"")
+    private var ready:NSKeyValueObservation?
     private let player:AVPlayer
     private let preview = NSImageView()
     private var pending:Task<Void,Never>?
@@ -231,6 +243,7 @@ private func clockLabel(_ ms:Int) -> String {
     init?(_ summary:Response) {
         guard let duration = summary.durationMs, duration > 0, let path = summary.video, let id = summary.id else { return nil }
         self.id = id
+        notes = (summary.ticks ?? []).filter { $0.kind == "annotation" }
         let sound = summary.microphone == true
         track = Track(summary,duration)
         player = AVPlayer(playerItem:AVPlayerItem(asset:localMovie(path)))
@@ -279,6 +292,20 @@ private func clockLabel(_ ms:Int) -> String {
         let actions = row([type,NSView(),copy,save],12)
         detail.frame = NSRect(x:18,y:50,width:w-36,height:20)
         for view in [picture,track,transport,detail,actions] { panel.contentView?.addSubview(view) }
+        if !notes.isEmpty, let layer = picture.layer as? AVPlayerLayer {
+            outline.wantsLayer = true
+            outline.layer?.borderWidth = 3
+            outline.layer?.borderColor = NSColor.systemYellow.cgColor
+            caption.backgroundColor = .black.withAlphaComponent(0.85)
+            caption.drawsBackground = true
+            caption.textColor = .white
+            caption.maximumNumberOfLines = 2
+            picture.addSubview(outline)
+            picture.addSubview(caption)
+            ready = layer.observe(\.videoRect,options:[.new]) { [weak self] _,_ in
+                DispatchQueue.main.async { self?.showNote() }
+            }
+        }
         track.changed = { [weak self] in self?.seek() }
         let generator = AVAssetImageGenerator(asset:localMovie(path))
         generator.appliesPreferredTrackTransform = true
@@ -309,7 +336,29 @@ private func clockLabel(_ ms:Int) -> String {
     private var kind:String { type.selectedItem!.representedObject as! String }
     private func stamp(_ ms:Int) -> CMTime { CMTime(value:Int64(ms),timescale:1000) }
 
+    private func showNote() {
+        guard !notes.isEmpty else { return }
+        outline.isHidden = true
+        caption.isHidden = true
+        guard let note = notes.last(where:{ $0.ms <= track.cursor }), track.cursor-note.ms < 1000,
+              let r = note.rect, r.count == 4, r.allSatisfy({ (0...1).contains($0) }),
+              let video = (picture.layer as? AVPlayerLayer)?.videoRect, !video.isEmpty else { return }
+        let y = picture.isFlipped ? r[1] : 1-r[1]-r[3]
+        outline.frame = CGRect(x:video.minX+r[0]*video.width,y:video.minY+y*video.height,
+                               width:r[2]*video.width,height:r[3]*video.height)
+        outline.isHidden = false
+        if let text = note.text, !text.isEmpty {
+            caption.stringValue = text
+            caption.toolTip = text
+            caption.sizeToFit()
+            caption.frame = CGRect(x:8,y:outline.frame.midY > picture.bounds.midY ? 8 : picture.bounds.height-32,
+                                   width:min(picture.bounds.width-16,caption.frame.width+10),height:24)
+            caption.isHidden = false
+        }
+    }
+
     @objc private func refresh() {
+        showNote()
         player.isMuted = kind == "silent"
         play.title = playing ? label("정지","Pause") : label("반복 재생","Loop")
         time.stringValue = "\(clockLabel(track.cursor))   ·   \(clockLabel(track.start)) – \(clockLabel(track.end))   (\(clockLabel(track.end-track.start)))"

@@ -7,6 +7,10 @@ func canReview(idle: Bool, observed: String?, saved: String?) -> Bool {
     idle && observed != nil && observed == saved
 }
 
+func admitSample(screen: Bool, fresh: @autoclosure () -> Bool) -> Bool {
+    (!screen || fresh())
+}
+
 func needsReview(interactive: Bool, newArea: Bool, newMic: Bool) -> Bool {
     interactive && (newArea || newMic)
 }

@@ -82,6 +82,7 @@ extension Selection {
     private var scrollTimer: Timer?
     private var stats: PointerStats? = ProcessInfo.processInfo.environment["SPKA_DEBUG"] == "1" ? PointerStats() : nil
     private var enabled = false
+    var suspended = false { willSet { if newValue { flushTyping(); flushScroll() } } }
 
     init(_ scope: ActivityScope) { self.scope = scope }
 
@@ -155,7 +156,7 @@ extension Selection {
     }
 
     private func pointerEvent(_ event:NSEvent) {
-        guard enabled else { return }
+        guard enabled, !suspended else { return }
         stats?.received += 1
         guard !IsSecureEventInputEnabled() else { stats?.secure += 1; return }
         guard let input = event.cgEvent else { stats?.missing += 1; return }
@@ -189,7 +190,7 @@ extension Selection {
     }
 
     private func command(_ event: CGEvent) {
-        guard enabled, !IsSecureEventInputEnabled(), front == scope.app,
+        guard enabled, !suspended, !IsSecureEventInputEnabled(), front == scope.app,
               scope.permitsCommands(surfaces(),front:front) else { return }
         let flags = event.flags.intersection([.maskCommand,.maskShift,.maskControl,.maskAlternate])
         let action: String

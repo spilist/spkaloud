@@ -1,12 +1,13 @@
 ---- MODULE Recording ----
 EXTENDS Naturals
-VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, chosen, exported, copied, explicit, focus, preview
+VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, chosen, exported, copied, explicit, focus, preview, editing, exposed
 selection == <<region, cropped, started, current, review, approved>>
 archive == <<saved, ack, media, visible>>
 handoff == <<candidate, chosen, exported, copied, explicit>>
 render == <<focus, preview>>
-vars == <<phase, selection, archive, handoff, render>>
-Init == /\ focus = 0 /\ preview = 0
+vars == <<phase, selection, archive, handoff, render, editing, exposed>>
+Init == /\ editing = FALSE /\ exposed = FALSE
+        /\ focus = 0 /\ preview = 0
         /\ explicit = FALSE /\ chosen = "none" /\ exported = "none"
         /\ candidate = "none" /\ copied = "none"
         /\ region \in BOOLEAN /\ cropped = FALSE /\ started = FALSE /\ current = TRUE
@@ -60,10 +61,17 @@ Deliver == /\ explicit /\ \E result \in 1..2 :
 Transition == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)
         \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED <<selection, handoff>>)
         \/ ((Refresh \/ Choose \/ Export \/ Copy \/ Original \/ Recent) /\ UNCHANGED <<phase, selection, archive>>)
-Next == \/ (Transition /\ UNCHANGED render)
-        \/ ((Hover \/ Deliver) /\ UNCHANGED <<phase, selection, archive, handoff>>)
+Mark == /\ phase = "live" /\ editing' = ~editing /\ UNCHANGED exposed
+Sample == /\ phase = "live" /\ \E source \in {"mic","screen","action"} :
+            /\ (~editing \/ source = "mic")
+            /\ exposed' = (exposed \/ (editing /\ source # "mic"))
+            /\ UNCHANGED editing
+Next == \/ (Transition /\ UNCHANGED <<render, exposed>> /\ editing' = (editing /\ phase' = "live"))
+        \/ ((Mark \/ Sample) /\ UNCHANGED <<phase, selection, archive, handoff, render>>)
+        \/ ((Hover \/ Deliver) /\ UNCHANGED <<phase, selection, archive, handoff, editing, exposed>>)
 Spec == Init /\ [][Next]_vars
-Safe == /\ (preview = 0 \/ preview = focus)
+Safe == /\ ~exposed /\ (editing => phase = "live")
+        /\ (preview = 0 \/ preview = focus)
         /\ (copied # "none" => (copied = chosen /\ (copied = exported \/ (exported = "none" /\ (explicit \/ (copied = "current" /\ visible)))) /\ copied \in Available))
         /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
         /\ ((review /\ started) => approved)

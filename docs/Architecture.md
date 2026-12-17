@@ -15,6 +15,7 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |
 | [evidence.rs](../src/evidence.rs) | Candidate ranking, action alignment, media references and incident folders |
 | [Visual.swift](../native/Visual.swift) | One change detector for capture buffers and local movies |
+| [Annotation.swift](../native/Annotation.swift) | One frozen-image surface for a recorded frame and a standalone still |
 | [RangePicker.swift](../native/RangePicker.swift) | Player, timeline and the selected disclosure scope |
 | [Menu.swift](../native/Menu.swift) | Localized UI, shortcut, accessibility preferences and clipboard |
 | [Selection.swift](../native/Selection.swift) and [Start.swift](../native/Start.swift) | System picker, region geometry, permission prompts and confirmation |
@@ -31,6 +32,12 @@ Capture scales the entire selection by the display pixel scale, capped at 2560 Ã
 The CLI locks the recording root, starts the helper and waits for readiness. It derives the folder name from local start time. It then accepts local commands on `.control`. Elapsed time uses an uptime clock relative to the first video sample. Event timestamps include processing delay. The writer syncs host events before acknowledgement and automatic interactions at finish. It syncs the movie, renames it, then publishes the manifest last. An interruption can leave partial files. Never infer completion from a filename alone.
 
 A new attempt clears the live binding. The immediate review shortcut requires an observed ID and validated completion. A separate explicit selection can pin an older session or a local movie after a restart. A refresh cannot substitute a different selection. Copying the original requires a fresh inspection matching the observed ID or an explicitly chosen recent recording. Copying an excerpt requires a matching export receipt and destination. See [command design](CommandDesign.md) for the workflow.
+
+## Explicit feedback
+
+A recording accepts `annotate ID` through the same session check as stop. The reply acknowledges dispatch. The helper holds the last accepted picture and records the time it froze. Audio continues. The panel suppresses automatic activity and closes on cancellation, display change or stop. Screen samples through 100 ms after dismissal are skipped to avoid capturing the panel. The recorded picture holds still during that interval, so underlying changes can be missed.
+
+Return sends a single explicit note. Rust checks both axes in ten-thousandths before publishing normalized coordinates, the original time and up to 4096 UTF-8 bytes of text. Host events can arrive during composition. The log is in commit order, so interval readers scan past later timestamps. Review sorts by event time. A standalone snapshot takes the same archive lock and publishes a full PNG and the same event at zero together in a timestamped `-note` folder. It never replaces the latest recording.
 
 ## Optional host contract
 

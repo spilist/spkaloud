@@ -14,6 +14,7 @@ pub struct Counts {
     drags: u64,
     commands: u64,
     host: u64,
+    annotations: u64,
 }
 
 pub fn is_host(event: &Value) -> bool {
@@ -24,6 +25,8 @@ impl Counts {
     pub fn record(&mut self, event: &Value) {
         if is_host(event) {
             self.host += 1;
+        } else if event["kind"] == "annotation" {
+            self.annotations += 1;
         } else if event.get("x").is_none() {
             self.commands += 1;
         } else {
@@ -37,7 +40,7 @@ impl Counts {
     }
 
     pub fn summary(&self) -> Value {
-        json!({"count":self.pointer+self.commands+self.host,"pointer":self.pointer,"clicks":self.clicks,
+        json!({"count":self.pointer+self.commands+self.host+self.annotations,"annotations":self.annotations,"pointer":self.pointer,"clicks":self.clicks,
             "dragSamples":self.drags,"commandsOrTyping":self.commands,"host":self.host})
     }
 }
@@ -232,9 +235,6 @@ pub fn visit(
     for line in BufReader::new(File::open(path)?).lines() {
         let row: Value = serde_json::from_str(&line?)?;
         let ms = row["ms"].as_u64().context("Invalid event time")?;
-        if ms >= to {
-            break;
-        }
         if policy::in_interval(ms, from, to) {
             accept(row, ms)?;
         }
@@ -401,14 +401,21 @@ pub fn write_media(summary: &Value, kind: &str, from: u64, to: u64, media: &Path
 }
 
 pub fn frame(summary: &Value, ms: u64, dest: &Path) -> Result<()> {
-    frames(summary, &[(ms, dest.to_owned())])
+    frames(summary, &[(ms, dest.to_owned())], None)
 }
 
-pub fn frames(summary: &Value, targets: &[(u64, std::path::PathBuf)]) -> Result<()> {
+pub fn frames(
+    summary: &Value,
+    targets: &[(u64, std::path::PathBuf)],
+    crop: Option<(u64, &Value)>,
+) -> Result<()> {
     let duration = summary["durationMs"].as_u64().context("Invalid duration")?;
     let mut cmd = crate::native()?;
     cmd.arg("frame")
         .arg(summary["video"].as_str().context("Missing video")?);
+    if let Some((ms, rect)) = crop {
+        cmd.arg("--crop").arg(ms.to_string()).arg(rect.to_string());
+    }
     for (ms, file) in targets {
         ensure!(*ms < duration, "Outside recording");
         cmd.arg(ms.to_string()).arg(file);

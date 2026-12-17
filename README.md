@@ -50,6 +50,14 @@ The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CL
 
 [12-second silent walkthrough](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4) · Choose **Window…** for one window or **Application…** for multiple windows on the same display. Drag to record a **Selected Portion…** or press Esc to cancel. Stop with **⌃⌥S** or the menu.
 
+### Point to the problem
+
+While recording, press **⌃⌥A** or choose **Annotate Frame…**. Drag a rectangle on the frozen frame and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
+
+Click an orange square in review to see the rectangle and note. Choose **Movie + Events** to include them in an excerpt. Explicit notes are saved separately from the movie even with Interactions off.
+
+Outside a recording, **⌃⌥A** takes a still of the **entire display under the pointer**. Return saves the original `screen.png` and `events.jsonl` together and reveals the folder in Finder. The rectangle points to an area within the full image.
+
 ### First-run permissions
 
 ![Only screen access is required. Allow microphone for narration and Input Monitoring for clicks.](docs/media/permissions-en.png)
@@ -57,7 +65,7 @@ The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CL
 These illustrations simplify the macOS and app prompts. Check **System Settings → Privacy & Security** if blocked. The macOS capture indicator may appear during area setup. Wait for the **red timer** to speak.
 
 - **Voice** · The menu icon responds to microphone level. During a menu recording, look for a warning after 30 seconds of very low input or when less than 256 MiB is free. System audio is excluded. With Reduce Motion or a CLI-initiated recording, the icon stays still.
-- **Interactions** · Optional on macOS 15.2+. Logs pointer actions and, for apps and windows, selected commands and typing activity. Typed characters and clipboard contents stay out of the log. The movie may still show private documents or notifications.
+- **Interactions** · Optional on macOS 15.2+. Logs pointer actions and, for apps and windows, selected commands and typing activity. Automatic events omit typed characters and clipboard contents. The movie may still show private documents or notifications.
 
 ## Review the feedback
 
@@ -134,6 +142,8 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 
 | Action | Command |
 |---|---|
+| Mark the current frame | `spka annotate "$ID"` |
+| Annotate a full display without recording | `spka snapshot` |
 | Check the active session | `spka status` |
 | Attach a view change | `spka event "$ID" view '{"id":"settings"}'` |
 | End that session | `spka stop "$ID"` |
@@ -150,6 +160,8 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 Stop sending events if the session changes. Retrying a lost reply can duplicate events. An ID does not authenticate the caller. To change storage, set the same `SPKA_HOME` for all processes.
 
 `spka list` includes incomplete sessions. `spka latest` selects the newest valid recording. `spka actions` reads settings. Use `spka actions on` or `off` to change them.
+
+`moments` prioritizes explicit annotations. The `rect` on an `annotation` event contains x, y, width and height as fractions measured from the top left. At the exact event time, e.g. `spka around "$ID" 1250 --out detail`, the output includes the marked area in `region.png` alongside the original frames.
 
 ## Measurements
 
