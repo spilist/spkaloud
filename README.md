@@ -16,7 +16,7 @@ The app keeps recordings and events local. It copies instructions and a path to 
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds [the stable 0.3.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.3.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds [the stable 0.4.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.4.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -121,7 +121,7 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 | Keep evidence inside a chosen interval | `spka around "$ID" 1958 1900 2100` |
 | Find bursts of changes or interaction | `spka moments "$ID" 0:01 0:04` |
 | Extract frames, audio and an action summary | `spka around "$ID" 1958 --out evidence` |
-| Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 1958 2430` |
+| Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 1958 2430 --out pair` |
 | Match one shared host event | `spka compare "$BEFORE" "$AFTER" --event request.sent` |
 | Omit sound and events | `spka silent "$ID" 1000 3000 cut.mp4` |
 | Compare sampled changes, actions and mic levels in up to 12 windows | `spka overview "$ID" sheet.png` |
@@ -134,7 +134,9 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 **Resume after an interruption.** Read `rangeMs` and `nextAtMs` in the last `page.json`. Use the original input and bounds, for example `spka review "$ID" --at 60000 --out pages`. A null offset ends extraction. Report only what you actually saw and heard.
 
-**Review every page.** Use `spka review "$ID" --all --out pages` to process the authorized range in one run. Expect one JSON line per page. A × count groups identical sampled pictures. The review WAV uses up to 16 kHz. Check `paddedMs` and `captureGapsMs` for missing sound. Use `spka audio` for the original rate. With a [connected host](docs/HostEvents.md), `spka events "$ID" --requests` separates replies, applied changes and confirmations.
+**Review in one pass.** `spka review "$ID" --all --out pages` prints one private JSON line per page. Read `userNotes` for the person's own words. The final line includes `hostReport` when the [connected app](docs/HostEvents.md) reported request activity. Compare its claims with the actual screen. Neither field is saved in the page manifest.
+
+Match each column in `timeline` to the same time window. Check `audioWithoutIndexedChangeMs` for sound over a still screen. A × count groups identical samples. Review audio defaults to mono WAV at up to 16 kHz. If the reviewer accepts FLAC, use `spka review "$ID" --all --flac --out pages` to compress the same samples without losing speech or pauses. Pages under 4.608 seconds including context use WAV. Read the `audio` path in each result. Check `paddedMs` and `captureGapsMs` for gaps. Use `spka audio` for the original rate.
 
 **Focus on one area after recording.** Run `spka review "$ID" --crop pick --all --out focused`. Drag across the recorded frame. Esc cancels. The rectangle stays fixed even when the window moves. The original, audio and event log stay unchanged. Check those separately before sharing.
 
@@ -142,7 +144,7 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). Changed page plans get a separate folder. A different movie or damaged page requires a fresh destination.
 
-The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
+The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means there is no measurement. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 
 Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
 

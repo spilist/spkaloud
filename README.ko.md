@@ -16,7 +16,7 @@
 
 macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
 
-**Homebrew**로 [안정판 0.3.0](https://github.com/spilist/spkaloud/releases/tag/v0.3.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+**Homebrew**로 [안정판 0.4.0](https://github.com/spilist/spkaloud/releases/tag/v0.4.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -121,7 +121,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 | 허용한 구간 안에서만 앞뒤 확인 | `spka around "$ID" 1958 1900 2100` |
 | 짧은 변화와 조작이 모인 시점 찾기 | `spka moments "$ID" 0:01 0:04` |
 | 앞뒤 화면, 소리와 조작 요약 추출 | `spka around "$ID" 1958 --out evidence` |
-| 수정 전후 같은 동작의 시각 맞추기 | `spka compare "$BEFORE" "$AFTER" 1958 2430` |
+| 수정 전후 같은 동작의 시각 맞추기 | `spka compare "$BEFORE" "$AFTER" 1958 2430 --out pair` |
 | 두 녹화에서 같은 외부 앱 이벤트 찾기 | `spka compare "$BEFORE" "$AFTER" --event request.sent` |
 | 소리와 조작 기록 제외 | `spka silent "$ID" 1000 3000 cut.mp4` |
 | 화면 변화, 조작 수, 음량을 최대 12개 구간으로 요약 | `spka overview "$ID" sheet.png` |
@@ -134,7 +134,9 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 **이어서 검토하기** · 마지막 `page.json`에서 범위(`rangeMs`)와 다음 시작 시각(`nextAtMs`)을 확인하세요. 예를 들어 `spka review "$ID" --at 60000 --out pages`로 이어갑니다. 처음 지정한 범위가 있다면 `--at` 앞에 그대로 넣으세요. null이면 파일 생성이 끝났다는 뜻입니다. 실제로 듣고 본 구간은 따로 확인하세요.
 
-**모든 페이지 한 번에 검토하기** · `spka review "$ID" --all --out pages`를 실행하면 허용한 범위를 한 번에 처리하고 페이지마다 JSON 한 줄을 출력합니다. × 뒤의 숫자는 한 칸에 묶은 동일한 화면 표본 수입니다. 검토용 WAV는 최대 16kHz입니다. `paddedMs`와 `captureGapsMs`에서 소리가 빠진 구간을 확인하세요. 원래 샘플링 주파수로 들으려면 `spka audio`를 쓰세요. [호스트를 연결했다면](docs/HostEvents.md) `spka events "$ID" --requests`로 답글, 변경 적용, 확인을 구분할 수 있습니다.
+**한 번에 검토하기** · `spka review "$ID" --all --out pages`를 실행하면 페이지마다 JSON 한 줄이 나옵니다. 출력에 메모 원문(`userNotes`)이 포함되니 비공개로 다루세요. [연결한 앱](docs/HostEvents.md)에서 요청을 보냈다면 마지막 줄의 `hostReport`에서 답글·적용·확인을 구분하고 실제 화면과 대조하세요. 두 항목 모두 페이지 파일에는 저장하지 않습니다.
+
+`timeline`에서 같은 열의 화면·조작·소리를 함께 보세요. 화면 변화가 없어도 소리가 감지된 구간은 `audioWithoutIndexedChangeMs`에 표시됩니다. × 뒤의 숫자는 같은 화면을 합친 표본 수입니다. 검토용 음성은 기본적으로 최대 16kHz 모노 WAV입니다. 받는 도구가 FLAC을 읽을 수 있으면 `spka review "$ID" --all --flac --out pages`로 같은 음성을 무손실 압축하세요. 말과 말 사이의 쉼도 유지됩니다. 앞뒤 문맥을 포함해 4.608초보다 짧은 페이지는 WAV로 저장됩니다. 각 결과의 `audio`에서 파일 경로를 확인하세요. `paddedMs`와 `captureGapsMs`에서 소리가 빠진 구간을 확인하세요. 원래 샘플링 주파수로 들으려면 `spka audio`를 쓰세요.
 
 **녹화 후 한 영역만 확대하기** · `spka review "$ID" --crop pick --all --out focused`를 실행하고 녹화 화면 위에서 드래그하세요. Esc로 취소합니다. 창을 옮겨도 선택 영역은 고정됩니다. 원본과 음성, 이벤트 기록은 그대로 남으니 공유 전에 따로 확인하세요.
 
@@ -142,7 +144,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 녹화마다 빈 폴더에서 시작하세요. 보관함 녹화는 `page.json`의 `source.id`로 이어갈 수 있습니다. 외부 파일은 원본 경로를 따로 보관하세요. 같은 명령을 반복하면 기존 결과를 검증하고 재사용합니다(`reused: true`). 화면 구성이나 동작 요약이 달라진 구간은 새 폴더에 남습니다. 영상이 바뀌거나 결과 파일이 손상됐다면 다른 출력 폴더를 지정하세요.
 
-`next` 배열을 그대로 spka 인자로 사용할 수 있습니다. `coverage`에서 로그의 유무와 손상을 확인하세요. 조작 수가 null이면 기록을 읽지 못했다는 뜻입니다. `open`은 전체 자료를 열고 창을 닫을 때까지 기다립니다. 일부만 전달하려면 발췌본을 사용하세요.
+`next` 배열을 그대로 spka 인자로 사용할 수 있습니다. `coverage`에서 로그의 유무와 손상을 확인하세요. 조작 수가 null이면 측정값이 없다는 뜻입니다. `open`은 전체 자료를 열고 창을 닫을 때까지 기다립니다. 일부만 전달하려면 발췌본을 사용하세요.
 
 `moments`는 직접 표시한 시점을 우선합니다. `annotation`의 `rect`는 왼쪽 위를 기준으로 한 x, y, 너비, 높이의 비율입니다. 해당 시각에 `spka around "$ID" 1250 --out detail`을 실행하면 원본 프레임과 함께 그 시각에 표시한 모든 영역을 저장 순서대로 `region-1.png`, `region-2.png` 등으로 저장합니다.
 
