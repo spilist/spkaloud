@@ -42,7 +42,7 @@ make install
 
 앱은 `~/Applications`에 설치됩니다. CLI를 사용하려면 `~/.local/bin`을 PATH에 추가하세요. 업데이트하려면 앱을 종료하고 `git pull --ff-only`와 `make install`을 실행하세요. 삭제할 때는 앱과 CLI 링크만 지우면 됩니다.
 
-개발할 때는 실행 중인 앱을 종료한 뒤 `make run DEBUG=1`을 실행하세요. 메뉴의 **spkaloud 종료** 아래에 **Dev · Debug**가 표시됩니다. 개발판은 macOS 권한을 따로 요청할 수 있습니다. 진단 기록을 끄려면 종료 후 `make run`을 실행하세요.
+개발할 때는 실행 중인 앱을 종료한 뒤 `make run DEBUG=1`을 실행하세요. 메뉴의 **spkaloud 종료** 아래에 **Dev · Debug**가 표시됩니다. 유효한 Apple Development 인증서가 하나면 개발판 서명에 자동으로 사용합니다. 그 외에는 임시 서명을 사용합니다. 서명이 바뀌면 macOS가 권한을 다시 요청할 수 있습니다. 진단 기록을 끄려면 종료 후 `make run`을 실행하세요.
 
 </details>
 

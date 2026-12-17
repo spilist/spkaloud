@@ -42,7 +42,7 @@ make install
 
 The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CLI. Quit before `git pull --ff-only` and `make install`. To uninstall, remove the app and CLI link.
 
-For local development, quit any running copy and use `make run DEBUG=1`. Look for **Dev · Debug** under Quit. The development app has separate macOS permissions. Run `make run` after quitting to disable diagnostics.
+For local development, quit any running copy and use `make run DEBUG=1`. Look for **Dev · Debug** under Quit. Development builds use the sole valid Apple Development identity when available. Otherwise they use ad hoc signing. Changing signatures can require fresh macOS permissions. Run `make run` after quitting to disable diagnostics.
 
 </details>
 
