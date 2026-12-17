@@ -40,6 +40,7 @@ bundle: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cp target/spkaloud.icns target/release/
 	cp target/release/spka target/release/spka-capture target/release/spkaloud $(CONTENTS)/MacOS
 	cp native/App.plist $(CONTENTS)/Info.plist
+	plutil -insert CFBundleShortVersionString -string "$$(target/release/spka --version | cut -d' ' -f2)" $(CONTENTS)/Info.plist
 	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i com.spilist.spkaloud.cli $(CONTENTS)/MacOS/spka
 	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" -i com.spilist.spkaloud.capture $(CONTENTS)/MacOS/spka-capture
 	@codesign --force --timestamp=none --sign "$(SIGN_IDENTITY)" $(APP)

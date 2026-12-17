@@ -105,62 +105,15 @@ private func clockLabel(_ ms:Int) -> String {
     }
 }
 
-@MainActor final class Picture: NSView {
-    let video = AVPlayerLayer()
-    private let cover = CALayer()
-    private var origin:CGPoint?
-    var changed:(()->Void)?
-    var mask:CGRect? {
-        didSet {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            cover.isHidden = mask == nil
-            if let mask { cover.frame = mask }
-            CATransaction.commit()
-            changed?()
-        }
-    }
-
-    override init(frame:NSRect) {
-        super.init(frame:frame)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
-        layer?.addSublayer(video)
-        cover.backgroundColor = NSColor.black.cgColor
-        cover.isHidden = true
-        layer?.addSublayer(cover)
-    }
-    required init?(coder:NSCoder) { nil }
-
-    override func layout() { super.layout(); video.frame = bounds }
-
-    override func mouseDown(with event:NSEvent) {
-        let p = convert(event.locationInWindow,from:nil)
-        origin = video.videoRect.contains(p) ? p : nil
-    }
-    override func mouseDragged(with event:NSEvent) {
-        guard let origin else { return }
-        let p = convert(event.locationInWindow,from:nil)
-        let box = CGRect(x:min(p.x,origin.x),y:min(p.y,origin.y),width:abs(p.x-origin.x),height:abs(p.y-origin.y)).intersection(video.videoRect)
-        if box.width >= 3 && box.height >= 3 { mask = box }
-    }
-    var coordinates:String? {
-        let area = video.videoRect
-        guard let box = mask, area.width > 0, area.height > 0 else { return nil }
-        return [(box.minX-area.minX)/area.width,(area.maxY-box.maxY)/area.height,box.width/area.width,box.height/area.height].map { String(Double($0)) }.joined(separator:",")
-    }
-}
-
 @MainActor final class RangePicker: NSObject, NSWindowDelegate {
     let track:Track
-    let picture = Picture()
+    let picture = NSView()
     let type = NSPopUpButton()
     let panel:NSPanel
     private let player:AVPlayer
     private let time = NSTextField(labelWithString:"")
     private let detail = NSTextField(labelWithString:"")
     private let play = NSButton()
-    private let clear = NSButton()
     private var playing = false
     private let id:String
 
@@ -174,12 +127,12 @@ private func clockLabel(_ ms:Int) -> String {
         let w = min(800,screen.width-48), h = min(w*9/16,screen.height-264)
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:w,height:h+176),styleMask:[.titled,.closable],backing:.buffered,defer:false)
         super.init()
-        type.autoenablesItems = false
         panel.title = URL(fileURLWithPath:path).lastPathComponent == "recording.mp4" ? id : URL(fileURLWithPath:path).lastPathComponent
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
-        picture.video.player = player
+        picture.wantsLayer = true
+        picture.layer = AVPlayerLayer(player:player)
         track.toolTip = label("클릭으로 이동 · I와 O로 구간 설정 · 방향키로 0.1초씩 이동","Click to seek · I and O set bounds · Arrows step 0.1 s")
         picture.frame = NSRect(x:0,y:176,width:w,height:h)
         track.frame = NSRect(x:12,y:113,width:w-24,height:52)
@@ -195,7 +148,6 @@ private func clockLabel(_ ms:Int) -> String {
         let copy = button(NSButton(),label("저장 및 검토 요청 복사…","Save & Copy Request…"),#selector(copyOffer))
         let save = button(NSButton(),label("저장…","Save…"),#selector(saveOffer),"\r")
         _ = button(play,label("반복 재생","Loop"),#selector(toggle)," ")
-        _ = button(clear,label("가림 지우기","Clear Mask"),#selector(unmask))
         time.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular)
         detail.font = .systemFont(ofSize:12)
         detail.textColor = .secondaryLabelColor
@@ -212,12 +164,11 @@ private func clockLabel(_ ms:Int) -> String {
             stack.frame = NSRect(x:16,y:y,width:w-32,height:30)
             return stack
         }
-        let transport = row([play,time,NSView(),reset,clear],77)
+        let transport = row([play,time,NSView(),reset],77)
         let actions = row([type,NSView(),copy,save],12)
         detail.frame = NSRect(x:18,y:50,width:w-36,height:20)
         for view in [picture,track,transport,detail,actions] { panel.contentView?.addSubview(view) }
         track.changed = { [weak self] in self?.seek() }
-        picture.changed = { [weak self] in self?.refresh() }
         panel.initialFirstResponder = track
         panel.center()
         refresh()
@@ -227,18 +178,13 @@ private func clockLabel(_ ms:Int) -> String {
     private func stamp(_ ms:Int) -> CMTime { CMTime(value:Int64(ms),timescale:1000) }
 
     @objc private func refresh() {
-        if picture.mask != nil && ["clip","audio"].contains(kind) { type.selectItem(at:0) }
-        for item in type.itemArray {
-            item.isEnabled = picture.mask == nil || !["clip","audio"].contains(item.representedObject as? String ?? "")
-        }
         player.isMuted = kind == "silent"
-        clear.isHidden = picture.mask == nil
         play.title = playing ? label("정지","Pause") : label("반복 재생","Loop")
         time.stringValue = "\(clockLabel(track.cursor))   ·   \(clockLabel(track.start)) – \(clockLabel(track.end))   (\(clockLabel(track.end-track.start)))"
         detail.stringValue = switch kind {
         case "audio": label("소리만 저장합니다. 화면과 조작 기록은 제외합니다.","Only audio will be saved. No picture or events.")
         case "clip": label("소스 앱이 보낸 데이터도 포함됩니다. 저장한 조작 기록을 검토하세요.","Includes event data supplied by other apps. Review it before sharing.")
-        default: picture.mask == nil ? label("조작 기록 제외 · 영상 위를 드래그해 가릴 영역 선택","Events excluded · Drag on the video to hide an area.") : label("선택 영역을 전체 구간에서 가립니다. 조작 기록은 제외합니다.","A fixed rectangle covers the whole excerpt. Events are excluded.")
+        default: label("조작 기록 제외","Events excluded")
         }
         track.needsDisplay = true
     }
@@ -251,7 +197,6 @@ private func clockLabel(_ ms:Int) -> String {
         refresh()
     }
     @objc private func all() { track.start = 0; track.end = track.duration; track.select(0) }
-    @objc private func unmask() { picture.mask = nil }
     @objc func toggle() {
         playing.toggle()
         if playing {
@@ -277,13 +222,8 @@ private func clockLabel(_ ms:Int) -> String {
     @objc private func saveOffer() { NSApp.stopModal(withCode:.OK) }
     @objc private func copyOffer() { NSApp.stopModal(withCode:.alertSecondButtonReturn) }
     func windowShouldClose(_ sender:NSWindow) -> Bool { NSApp.stopModal(withCode:.cancel); return true }
-    func arguments(_ output:String) -> [String]? {
-        var args = [kind,id,String(track.start),String(track.end),output]
-        if picture.mask != nil {
-            guard let rect = picture.coordinates, ["video","silent"].contains(kind) else { return nil }
-            args += ["--mask",rect]
-        }
-        return args
+    func arguments(_ output:String) -> [String] {
+        [kind,id,String(track.start),String(track.end),output]
     }
     func choose() -> (args:[String],path:String,copy:Bool)? {
         NSApp.activate(ignoringOtherApps:true)
@@ -299,7 +239,7 @@ private func clockLabel(_ ms:Int) -> String {
         let name = URL(fileURLWithPath:id).deletingPathExtension().lastPathComponent
         save.nameFieldStringValue = name+"-clip"+(kind=="audio" ? ".wav" : kind=="clip" ? "" : ".mp4")
         save.title = kind=="clip" ? label("새 폴더에 저장","Save to New Folder") : label("새 파일로 저장","Save New File")
-        guard save.runModal() == .OK, let path = save.url?.path, let args = arguments(path) else { return nil }
-        return (args,path,result == .alertSecondButtonReturn)
+        guard save.runModal() == .OK, let path = save.url?.path else { return nil }
+        return (arguments(path),path,result == .alertSecondButtonReturn)
     }
 }

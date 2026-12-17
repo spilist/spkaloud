@@ -143,3 +143,14 @@ def main (args : List String) : IO Unit := do
     IO.println "pub fn complete(duration: u64, expected: u64, actual: u64) -> bool {"
     IO.println ("    " ++ valid ++ "\n}")
   | _ => throw (IO.userError "expected swift or rust")
+
+theorem nestedCut (ms lo hi a b : Nat)
+    (valid : validWindow And (· ≤ ·) (· < ·) a b (hi - lo)) :
+    (inInterval And (· ≤ ·) (· < ·) ms lo hi ∧
+      inInterval And (· ≤ ·) (· < ·) (offset (· - ·) ms lo) a b ↔
+      inInterval And (· ≤ ·) (· < ·) ms (lo + a) (lo + b)) ∧
+    offset (· - ·) (offset (· - ·) ms lo) a = offset (· - ·) ms (lo + a) := by
+  unfold validWindow at valid
+  unfold inInterval offset
+  dsimp only
+  exact ⟨by omega, Nat.sub_sub ms lo a⟩

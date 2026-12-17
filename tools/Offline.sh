@@ -20,7 +20,7 @@ offline "$cli" moments latest | grep -q '"host"'
 offline "$cli" around latest 1958 --out "$out/incident" | grep -q 'closePreview'
 test -s "$out/incident/voice.wav" && test -s "$out/incident/2000.png"
 if grep -F "$SPKA_HOME" "$out/incident/evidence.json"; then exit 1; fi
-offline "$cli" video latest 1700 2300 "$out/clip.mp4" --mask 0,0,0.25,0.25
+offline "$cli" video latest 1700 2300 "$out/clip.mp4"
 offline "$cli" frame "$out/clip.mp4" 200 "$out/preview.png"
 test -s "$out/preview.png"
 echo "Reviewed and exported the sample with IP sockets denied."

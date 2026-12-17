@@ -65,6 +65,10 @@ fn main() -> Result<()> {
         session::request(value)
     };
     match args.as_slice() {
+        ["--version"] => {
+            println!("spka {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         ["home"] => {
             fs::create_dir_all(&root)?;
             println!("{}", json!({"home":root.canonicalize()?}));
@@ -133,7 +137,6 @@ fn main() -> Result<()> {
             from,
             to,
             dest,
-            options @ ..,
         ] => review::export(
             &root,
             id,
@@ -141,11 +144,6 @@ fn main() -> Result<()> {
             review::time(from)?,
             review::time(to)?,
             dest.as_ref(),
-            match options {
-                [] => None,
-                ["--mask", rect] if matches!(*kind, "video" | "silent") => Some(*rect),
-                _ => bail!("Expected --mask x,y,width,height on video or silent"),
-            },
         ),
         ["frame", id, ms, dest] => review::frame(
             &review::inspect(&root, id)?,
@@ -154,20 +152,31 @@ fn main() -> Result<()> {
         ),
         [] | ["--help"] => {
             println!(
-                "spka start [--screen-only] [--pick app|window|display|region | --app NAME | --window ID | --display ID | --region x,y,w,h]
-     Default: choose a window, microphone on. Use --display main for the whole screen.
-spka status | event ID KIND JSON | stop ID
-spka menu | home | actions [on|off] | latest | list | inspect ID|latest
-spka overview ID|latest [SHEET.png] | events ID|latest [START END]
-spka frame ID|latest TIME FILE.png | audio ID|latest START END FILE.wav
-spka clip INPUT START END NEW_FOLDER
-spka video|silent INPUT START END FILE.mp4 [--mask x,y,width,height]
-     Normalized rectangle from top left. Video includes sound, silent excludes it. Both omit events.
-spka recent | recover ID NEW_FILE.mp4
-spka moments INPUT [START END] | around INPUT TIME [--out NEW_FOLDER]
-spka compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
-     Review commands also accept local .mp4 or .mov files in place of IDs.
-     Times in milliseconds or M:SS.mmm. End is exclusive."
+                "spka — record spoken feedback and check a fix
+
+Record
+  spka menu
+  spka start [--screen-only] [--pick app|window|display|region]
+  spka status | event ID KIND JSON | stop ID
+  Default: pick a window with the microphone on. For a known target replace --pick with
+  --app NAME | --window ID | --display ID|main | --region x,y,w,h
+
+Find the moment
+  spka inspect INPUT
+  spka moments INPUT [START END] | overview INPUT [SHEET.png]
+  spka around INPUT TIME [--out NEW_FOLDER] | events INPUT [START END]
+  spka compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
+
+Save only what you need
+  spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav
+  spka clip INPUT START END NEW_FOLDER    Movie and available events, reusable as INPUT
+  spka video|silent INPUT START END FILE.mp4    No events, silent also omits sound
+
+Manage
+  spka home | actions [on|off] | latest | recent | list | recover ID NEW_FILE.mp4 | --version
+
+INPUT: ID, latest, recording or clip folder, or a local MP4 or MOV without events.
+Times in milliseconds or M:SS.mmm. End is exclusive."
             );
             Ok(())
         }

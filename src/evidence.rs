@@ -205,7 +205,7 @@ fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
             }
             evidence["frames"] = json!(names);
             if s["microphone"] == true {
-                review::write_media(s, "audio", lo, hi, &dir.join("voice.wav"), None)?;
+                review::write_media(s, "audio", lo, hi, &dir.join("voice.wav"))?;
                 evidence["audio"] = json!("voice.wav");
             }
             std::fs::write(

@@ -24,7 +24,7 @@ fn timestamp(ms: u64) -> Result<String> {
     ))
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     const MASK: &[u8] = b"0000-00-00-00-00-00-000";
     id.len() == MASK.len()
         && id.bytes().zip(MASK).all(|(c, &m)| match m {

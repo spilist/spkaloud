@@ -44,15 +44,17 @@ Refresh == /\ candidate' \in Available
            /\ UNCHANGED <<chosen, exported, copied>>
 Choose == /\ Idle /\ chosen = "none" /\ candidate \in Available
           /\ chosen' = candidate /\ UNCHANGED <<candidate, exported, copied>>
-Export == /\ chosen # "none" /\ exported = "none" /\ exported' \in Available
+Export == /\ copied = "none" /\ chosen # "none" /\ exported = "none" /\ exported' \in Available
           /\ UNCHANGED <<candidate, chosen, copied>>
 Copy == /\ Idle /\ chosen # "none" /\ exported = chosen
         /\ copied' = exported /\ UNCHANGED <<candidate, chosen, exported>>
+Original == /\ Idle /\ visible /\ candidate = "current" /\ chosen = "none"
+            /\ chosen' = candidate /\ copied' = candidate /\ UNCHANGED <<candidate, exported>>
 Next == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)
         \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED <<selection, handoff>>)
-        \/ ((Refresh \/ Choose \/ Export \/ Copy) /\ UNCHANGED <<phase, selection, archive>>)
+        \/ ((Refresh \/ Choose \/ Export \/ Copy \/ Original) /\ UNCHANGED <<phase, selection, archive>>)
 Spec == Init /\ [][Next]_vars
-Safe == /\ (copied # "none" => (copied = chosen /\ copied = exported /\ copied \in Available))
+Safe == /\ (copied # "none" => (copied = chosen /\ (copied = exported \/ (copied = "current" /\ exported = "none" /\ visible)) /\ copied \in Available))
         /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
         /\ ((review /\ started) => approved)
         /\ (phase = "waiting" => (~started /\ ~approved /\ saved = 0 /\ ~media))

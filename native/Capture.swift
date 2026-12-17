@@ -30,7 +30,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: width, AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: 320000,
+                AVVideoAverageBitRateKey: 900000,
                 AVVideoExpectedSourceFrameRateKey: 10,
                 AVVideoMaxKeyFrameIntervalDurationKey: 4,
                 AVVideoAllowFrameReorderingKey: false
@@ -145,8 +145,8 @@ struct Capture {
                 guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
                 try await Media(args[1]).overview(width,duration,args.count == 5 ? args[4] : nil)
             case "clip", "audio", "video", "silent":
-                guard (5...6).contains(args.count), let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
-                try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]),args.count == 6 ? args[5] : nil)
+                guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
+                try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]))
             default: throw Failure("Use spka")
             }
         } catch { captureExit(error) }
@@ -178,7 +178,7 @@ struct Capture {
         let options = SCStreamConfiguration()
         let size = target.size
         try check(size.width >= 2 && size.height >= 2, "Empty selection")
-        let scale = min(1, 1440 / size.width, 2160 / size.height)
+        let scale = min(CGFloat(target.filter.pointPixelScale), 2560 / size.width, 2160 / size.height)
         options.width = max(2,Int(size.width * scale) / 2 * 2)
         options.height = max(2,Int(size.height * scale) / 2 * 2)
         if scopeName == "region" {

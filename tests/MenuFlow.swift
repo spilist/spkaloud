@@ -66,6 +66,12 @@ import AppKit
             _ = await find(label("녹화 검토…","Review Recording…"))
             let (history,index) = await find(recent)
             let selection = history.items[index].submenu!.items.first!.representedObject as! Recent
+            await click(label("원본 검토 요청 복사","Copy Original Review Request"))
+            for _ in 0..<100 where delegate.pasteboard.string(forType:.string) == nil {
+                try? await Task.sleep(for:.milliseconds(20))
+            }
+            precondition(delegate.pasteboard.string(forType:.string)?.hasSuffix("/"+selection.id) == true)
+            delegate.pasteboard.clearContents()
             let cli = Process()
             cli.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
             cli.arguments = ["timeline",selection.id]
@@ -89,7 +95,7 @@ import AppKit
             track.mouseDown(with:mouse(.leftMouseDown,1))
             track.mouseDragged(with:mouse(.leftMouseDragged,0.7))
             let destination = ProcessInfo.processInfo.environment["SPKA_HOME"]!+"/excerpt.mp4"
-            let result = picker.arguments(destination)!
+            let result = picker.arguments(destination)
             precondition(result == ["video",selection.id,"1000","3500",destination])
             precondition(picker.type.numberOfItems == 4)
             precondition(delegate.pasteboard.string(forType:.string) == nil)

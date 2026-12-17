@@ -58,6 +58,38 @@ pub fn analyze(operation: &str, video: &str, args: &[String]) -> Result<Value> {
 
 pub fn read(root: &Path, id: &str) -> Result<Value> {
     let file = Path::new(id);
+    if id != "latest" && !archive::valid_id(id) && file.is_dir() {
+        let dir = file.canonicalize()?;
+        let name = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .context("Invalid directory")?;
+        let mut summary = if archive::valid_id(name) || dir.join("manifest.json").try_exists()? {
+            ensure!(
+                archive::valid_id(name),
+                "Expected original recording folder name"
+            );
+            read(dir.parent().context("Missing parent")?, name)?
+        } else {
+            let movie = dir.join("recording.mp4");
+            ensure!(
+                movie.symlink_metadata()?.is_file(),
+                "Expected a regular recording.mp4"
+            );
+            let mut summary = read(root, movie.to_str().context("Invalid movie path")?)?;
+            let events = dir.join("events.jsonl");
+            if events.try_exists()? {
+                ensure!(
+                    events.symlink_metadata()?.is_file(),
+                    "Expected a regular events.jsonl"
+                );
+                summary["eventLog"] = json!(events);
+            }
+            summary
+        };
+        summary["id"] = json!(dir);
+        return Ok(summary);
+    }
     if file
         .extension()
         .and_then(|s| s.to_str())
@@ -253,7 +285,7 @@ pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {
     let duration = inspect(root, input)?["durationMs"]
         .as_u64()
         .context("No playable fragment")?;
-    export(root, input, "video", 0, duration, output, None)
+    export(root, input, "video", 0, duration, output)
 }
 
 pub fn export(
@@ -263,7 +295,6 @@ pub fn export(
     from: u64,
     to: u64,
     destination: &Path,
-    mask: Option<&str>,
 ) -> Result<()> {
     let summary = inspect(root, id)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
@@ -278,7 +309,7 @@ pub fn export(
     );
     stage(destination, |staging| {
         let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
-        if kind == "clip" && summary["external"] != true {
+        if kind == "clip" && (summary["eventLog"].is_string() || summary["external"] != true) {
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
                 row["ms"] = policy::offset(ms, from).into();
@@ -287,7 +318,7 @@ pub fn export(
             })?;
             log.sync_all()?;
         }
-        write_media(&summary, kind, from, to, &media, mask)?;
+        write_media(&summary, kind, from, to, &media)?;
         Ok(if kind == "clip" {
             staging.to_owned()
         } else {
@@ -318,21 +349,13 @@ pub fn stage(
     result
 }
 
-pub fn write_media(
-    summary: &Value,
-    kind: &str,
-    from: u64,
-    to: u64,
-    media: &Path,
-    mask: Option<&str>,
-) -> Result<()> {
+pub fn write_media(summary: &Value, kind: &str, from: u64, to: u64, media: &Path) -> Result<()> {
     ensure!(
         crate::native()?
             .arg(kind)
             .arg(summary["video"].as_str().unwrap())
             .args([from.to_string(), to.to_string()])
             .arg(media)
-            .args(mask)
             .status()?
             .success(),
         "Export failed"

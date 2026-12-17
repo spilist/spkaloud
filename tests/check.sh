@@ -12,7 +12,7 @@ cli=target/test/spka
     target/release/spka overview latest "$out/overview.png" | grep '"firstActionMs":1958'
     test -s "$out/overview.png"
     target/release/spka clip latest 0:01.958 2121 "$out/clip"
-    test "$(wc -l < "$out/clip/events.jsonl")" -eq 1
+    target/release/spka events "$out/clip" | cmp - "$out/clip/events.jsonl"
     grep '"ms":0' "$out/clip/events.jsonl" | grep closePreview
     if grep session "$out/clip/events.jsonl"; then exit 1; fi
     ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$out/clip/recording.mp4" | awk -F, '$2 < .161 || $2 > .165 {exit 1} END {if (NR!=2) exit 1}'
@@ -38,12 +38,8 @@ cli=target/test/spka
         awk '/max_volume:/ {silent=($(NF-1) < -80)} /YAVG=/ {split($NF,a,"="); frames++; if (a[2]<15.95 || a[2]>16.05) bad=1} /YMAX=/ {split($NF,a,"="); peaks++; if (a[2]>20) bad=1} END {exit !(frames && peaks==frames && silent && !bad)}'
     test ! -e "$out/middle/selected.wav"
     movie="$dir/recording.mp4"
-    target/release/spka silent "$movie" 0 950 "$out/redacted.mp4" --mask 0,0,0.5,0.5
-    test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/redacted.mp4")" = video
-    ffmpeg -nostdin -loglevel error -i "$out/redacted.mp4" -vf 'scale=2:2:flags=neighbor' -pix_fmt gray -f rawvideo - |
-        od -An -v -tu1 | awk '{for(i=1;i<=NF;i++) if(n++%4==0 ? $i>=10 : $i<=245) bad=1} END {exit !(n>0 && !bad)}'
-    if target/release/spka video "$movie" 0 700 "$out/invalid.mp4" --mask invalid; then exit 1; fi
-    test ! -e "$out/invalid.mp4"
+    target/release/spka silent "$movie" 0 950 "$out/silent.mp4"
+    test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/silent.mp4")" = video
     target/release/spka moments "$movie" | grep '"ms":1000'
     target/release/spka compare latest "$movie" 1000 0:01 | grep '"alignment":"explicit times"'
 )

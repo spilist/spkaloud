@@ -268,7 +268,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         &dir,
         &partial,
         json!({
-            "changes":changes, "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
+            "version":env!("CARGO_PKG_VERSION"), "changes":changes, "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
             "audio": (mode=="mic").then_some(audio), "peakDbFS": peak,
             "scope": target, "input": input, "inputUnavailable": unavailable,
             "events": counts.summary(), "eventBytes": log.metadata()?.len()

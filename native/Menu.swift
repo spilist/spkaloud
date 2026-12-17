@@ -64,6 +64,7 @@ struct Response: Decodable {
         mic && [.denied,.restricted].contains(AVCaptureDevice.authorizationStatus(for:.audio))
         #endif
     }
+    private var copyEntry: NSMenuItem?
     private var lastEntry: NSMenuItem?
     private var busy = false
     private var owned = false
@@ -347,6 +348,7 @@ struct Response: Decodable {
         menu.removeAllItems()
         micEntry = nil
         actionEntry = nil
+        copyEntry = nil
         lastEntry = nil
         warning = nil
         recentEntry = nil
@@ -400,6 +402,7 @@ struct Response: Decodable {
         }
         menu.addItem(.separator())
         if phase == .idle {
+            copyEntry = add(label("원본 검토 요청 복사","Copy Original Review Request"),#selector(copyOriginal))
             lastEntry = add(label("녹화 검토…","Review Recording…"),#selector(openLast))
             recentEntry = add(label("최근 녹화","Recent Recordings"))
             recentEntry?.isHidden = true
@@ -412,6 +415,8 @@ struct Response: Decodable {
 
     private func describeLast() {
         for row in menu.items where row.action == #selector(start(_:)) { row.isEnabled = !setting && !exporting }
+        copyEntry?.isHidden = reviewable == nil
+        copyEntry?.isEnabled = !exporting
         lastEntry?.isHidden = reviewable == nil
         lastEntry?.isEnabled = !exporting
         lastEntry?.subtitle = nil
@@ -481,10 +486,24 @@ struct Response: Decodable {
         if let id = reviewable?.id { reviewFile(id) }
     }
 
+    @objc private func copyOriginal() {
+        guard let id = reviewable?.id, !exporting else { return }
+        exporting = true
+        describeLast()
+        Task {
+            defer { exporting = false; describeLast() }
+            do {
+                guard let entry = try await run(["inspect",id]), entry.id == id,
+                      reviewable?.id == id, let path = entry.video else { return }
+                copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path)
+            } catch { alert(error.localizedDescription) }
+        }
+    }
+
     private func copyRequest(_ output:String) {
         let request = label(
             "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
-            "Review only this local excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. After a fix, reproduce the interaction and compare.")
+            "Review only this local recording or excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. After a fix, reproduce the interaction and compare.")
         pasteboard.clearContents()
         if !pasteboard.setString(request+"\n"+output,forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
