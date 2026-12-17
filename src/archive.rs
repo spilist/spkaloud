@@ -75,10 +75,18 @@ pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
     }
     ensure!(valid_id(id), "Invalid recording ID");
     let dir = root.join(id);
-    let summary: Value = serde_json::from_reader(
-        File::open(dir.join("manifest.json")).context("Recording missing or incomplete")?,
-    )?;
+    let summary = manifest(&dir)?;
     ensure!(summary["id"] == id, "Recording ID mismatch");
+    Ok((dir, summary))
+}
+
+pub fn manifest(dir: &Path) -> Result<Value> {
+    let path = dir.join("manifest.json");
+    ensure!(
+        path.symlink_metadata().is_ok_and(|m| m.is_file()),
+        "Recording missing or incomplete"
+    );
+    let summary: Value = serde_json::from_reader(File::open(path)?)?;
     let file = dir.join("recording.mp4").symlink_metadata()?;
     ensure!(
         file.is_file()
@@ -89,7 +97,7 @@ pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
             ),
         "Recording missing or incomplete"
     );
-    Ok((dir, summary))
+    Ok(summary)
 }
 
 fn ids(root: &Path) -> Result<Vec<String>> {

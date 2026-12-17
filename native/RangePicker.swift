@@ -127,7 +127,7 @@ private func clockLabel(_ ms:Int) -> String {
         let w = min(800,screen.width-48), h = min(w*9/16,screen.height-264)
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:w,height:h+176),styleMask:[.titled,.closable],backing:.buffered,defer:false)
         super.init()
-        panel.title = URL(fileURLWithPath:path).lastPathComponent == "recording.mp4" ? id : URL(fileURLWithPath:path).lastPathComponent
+        panel.title = URL(fileURLWithPath:id).lastPathComponent
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false

@@ -9,6 +9,10 @@ pub fn neighborhood(ms: u64, radius: u64, duration: u64) -> (u64, u64) {
     )
 }
 
+pub fn keep_event_field(field: &str) -> bool {
+    field != "session"
+}
+
 pub fn offset(ms: u64, from: u64) -> u64 {
     ms.saturating_sub(from)
 }

@@ -406,7 +406,7 @@ struct Response: Decodable {
             lastEntry = add(label("녹화 검토…","Review Recording…"),#selector(openLast))
             recentEntry = add(label("최근 녹화","Recent Recordings"))
             recentEntry?.isHidden = true
-            _ = add(label("동영상 열기…","Open Movie…"),#selector(openMovie))
+            _ = add(label("영상 또는 폴더 열기…","Open Movie or Folder…"),#selector(openRecording))
             describeLast()
         }
         _ = add(label("녹화 폴더 열기","Show Recordings"),#selector(folder))
@@ -474,10 +474,16 @@ struct Response: Decodable {
         }
     }
 
-    @objc private func openMovie() {
-        guard phase == .idle && !exporting else { return }
+    static func recordingPanel() -> NSOpenPanel {
         let open = NSOpenPanel()
-        open.allowedContentTypes = [.mpeg4Movie,.quickTimeMovie]
+        open.canChooseDirectories = true
+        open.allowedContentTypes = [.mpeg4Movie,.quickTimeMovie,.folder]
+        return open
+    }
+
+    @objc private func openRecording() {
+        guard phase == .idle && !exporting else { return }
+        let open = Self.recordingPanel()
         guard open.runModal() == .OK, let file = open.url else { return }
         reviewFile(file.resolvingSymlinksInPath().path)
     }

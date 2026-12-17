@@ -13,7 +13,8 @@ cli=target/test/spka
     test -s "$out/overview.png"
     target/release/spka clip latest 0:01.958 2121 "$out/clip"
     target/release/spka events "$out/clip" | cmp - "$out/clip/events.jsonl"
-    grep '"ms":0' "$out/clip/events.jsonl" | grep closePreview
+    target/release/spka compare latest "$out/clip" | grep '"alignment":"closePreview"' | grep '"ms":0'
+    if target/release/spka events "$out/clip/recording.mp4"; then exit 1; fi
     if grep session "$out/clip/events.jsonl"; then exit 1; fi
     ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$out/clip/recording.mp4" | awk -F, '$2 < .161 || $2 > .165 {exit 1} END {if (NR!=2) exit 1}'
     target/release/spka video latest 1000 4000 "$out/static-end.mp4"
@@ -31,12 +32,13 @@ cli=target/test/spka
     dir="$SPKA_HOME/$id"
     mkdir -p "$dir"
     ffmpeg -nostdin -loglevel error -f lavfi -i "color=white:s=320x180:r=10:d=3,drawbox=color=black:t=fill:enable='between(t,1,1.99)'" -f lavfi -i 'sine=frequency=900:sample_rate=48000:duration=3' -af "volume=enable='between(t,0.96,1.99)':volume=0" -c:v libx264 -c:a aac -shortest "$dir/recording.mp4"
-    touch "$dir/events.jsonl"
+    echo '{"ms":1200,"kind":"move","data":null}' > "$dir/events.jsonl"
     printf '{"id":"%s","bytes":%s,"durationMs":3000,"microphone":true}' "$id" "$(stat -f%z "$dir/recording.mp4")" > "$dir/manifest.json"
     target/release/spka clip latest 1000 2000 "$out/middle"
     ffmpeg -nostdin -ignore_editlist 1 -i "$out/middle/recording.mp4" -vf signalstats,metadata=print -af volumedetect -f null - 2>&1 |
         awk '/max_volume:/ {silent=($(NF-1) < -80)} /YAVG=/ {split($NF,a,"="); frames++; if (a[2]<15.95 || a[2]>16.05) bad=1} /YMAX=/ {split($NF,a,"="); peaks++; if (a[2]>20) bad=1} END {exit !(frames && peaks==frames && silent && !bad)}'
     test ! -e "$out/middle/selected.wav"
+    target/release/spka compare "$dir" "$out/middle" | grep '"alignment":"move"' | grep '"ms":200'
     movie="$dir/recording.mp4"
     target/release/spka silent "$movie" 0 950 "$out/silent.mp4"
     test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/silent.mp4")" = video

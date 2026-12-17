@@ -75,14 +75,17 @@ import ScreenCaptureKit
         let url = URL(fileURLWithPath: CommandLine.arguments[2])
         let source = AVURLAsset(url: URL(fileURLWithPath: ProcessInfo.processInfo.environment["FIXTURE"]!))
         let reader = try AVAssetReader(asset: source)
-        let v = AVAssetReaderTrackOutput(track: try await source.loadTracks(withMediaType: .video)[0],
+        let track = try await source.loadTracks(withMediaType: .video)[0]
+        let size = try await track.load(.naturalSize)
+        let length = try await source.load(.duration)
+        let v = AVAssetReaderTrackOutput(track: track,
             outputSettings: [kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
         let a = AVAssetReaderTrackOutput(track: try await source.loadTracks(withMediaType: .audio)[0],
             outputSettings: [AVFormatIDKey:kAudioFormatLinearPCM])
         reader.add(v)
         reader.add(a)
         try check(reader.startReading(),"Reader failed")
-        let sink = try Recorder(url,640,360,CommandLine.arguments[3] == "mic",permit:permit)
+        let sink = try Recorder(url,Int(size.width),Int(size.height),CommandLine.arguments[3] == "mic",permit:permit)
         let clock = ContinuousClock()
         let begin = clock.now
         var announced = false
@@ -90,7 +93,7 @@ import ScreenCaptureKit
         while let audio = a.copyNextSampleBuffer() {
             try await clock.sleep(until:begin.advanced(by:.seconds(audio.presentationTimeStamp.seconds)))
             while let frame = video, frame.presentationTimeStamp <= audio.presentationTimeStamp {
-                if frame.presentationTimeStamp.seconds < 3 { sink.ingest(frame,true) }
+                if frame.presentationTimeStamp.seconds < length.seconds - 2 { sink.ingest(frame,true) }
                 video = v.copyNextSampleBuffer()
             }
             sink.ingest(audio,false)
@@ -115,6 +118,6 @@ import ScreenCaptureKit
         }
         if ProcessInfo.processInfo.environment["SYSTEM_STOP"] == nil { _ = readLine() }
         if ProcessInfo.processInfo.environment["FAIL"] != nil { exit(1) }
-        try await sink.finish(CMTime(seconds:5,preferredTimescale:600))
+        try await sink.finish(length)
     }
 }

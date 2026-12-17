@@ -16,9 +16,13 @@ pub struct Counts {
     host: u64,
 }
 
+pub fn is_host(event: &Value) -> bool {
+    event.get("data").is_some()
+}
+
 impl Counts {
-    pub fn record(&mut self, event: &Value, host: bool) {
-        if host {
+    pub fn record(&mut self, event: &Value) {
+        if is_host(event) {
             self.host += 1;
         } else if event.get("x").is_none() {
             self.commands += 1;
@@ -58,26 +62,25 @@ pub fn analyze(operation: &str, video: &str, args: &[String]) -> Result<Value> {
 
 pub fn read(root: &Path, id: &str) -> Result<Value> {
     let file = Path::new(id);
-    if id != "latest" && !archive::valid_id(id) && file.is_dir() {
-        let dir = file.canonicalize()?;
-        let name = dir
-            .file_name()
-            .and_then(|n| n.to_str())
-            .context("Invalid directory")?;
-        let mut summary = if archive::valid_id(name) || dir.join("manifest.json").try_exists()? {
-            ensure!(
-                archive::valid_id(name),
-                "Expected original recording folder name"
-            );
-            read(dir.parent().context("Missing parent")?, name)?
+    if id == "latest" || archive::valid_id(id) {
+        let (dir, summary) = archive::open(root, id)?;
+        return recording(&dir.canonicalize()?, summary);
+    }
+    let path = file
+        .canonicalize()
+        .context("Recording or movie not found")?;
+    if path.is_dir() {
+        let mut summary = if path.join("manifest.json").try_exists()?
+            || path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .is_some_and(archive::valid_id)
+                && root.canonicalize().is_ok_and(|r| path.parent() == Some(&r))
+        {
+            recording(&path, archive::manifest(&path)?)?
         } else {
-            let movie = dir.join("recording.mp4");
-            ensure!(
-                movie.symlink_metadata()?.is_file(),
-                "Expected a regular recording.mp4"
-            );
-            let mut summary = read(root, movie.to_str().context("Invalid movie path")?)?;
-            let events = dir.join("events.jsonl");
+            let mut summary = movie(&path.join("recording.mp4"))?;
+            let events = path.join("events.jsonl");
             if events.try_exists()? {
                 ensure!(
                     events.symlink_metadata()?.is_file(),
@@ -87,26 +90,33 @@ pub fn read(root: &Path, id: &str) -> Result<Value> {
             }
             summary
         };
-        summary["id"] = json!(dir);
+        summary["id"] = json!(path);
         return Ok(summary);
     }
-    if file
-        .extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("mov"))
-    {
-        let file = file.canonicalize()?;
-        ensure!(file.is_file(), "Choose a local video file");
-        let name = file.to_str().context("Invalid file name")?;
-        let mut summary = analyze("probe", name, &[])?;
-        summary["id"] = json!(name);
-        summary["video"] = json!(name);
-        summary["external"] = json!(true);
-        summary["notes"] = json!(["externalMovie"]);
-        return Ok(summary);
-    }
-    let (dir, mut summary) = archive::open(root, id)?;
-    let dir = dir.canonicalize()?;
+    ensure!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("mov")),
+        "Choose an MP4, MOV or recording folder"
+    );
+    movie(&path)
+}
+
+fn movie(file: &Path) -> Result<Value> {
+    ensure!(
+        file.symlink_metadata()?.is_file(),
+        "Choose a local video file"
+    );
+    let name = file.to_str().context("Invalid file name")?;
+    let mut summary = analyze("probe", name, &[])?;
+    summary["id"] = json!(name);
+    summary["video"] = json!(name);
+    summary["external"] = json!(true);
+    summary["notes"] = json!(["externalMovie"]);
+    Ok(summary)
+}
+
+fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
     let events = dir.join("events.jsonl");
     summary["eventLog"] = Value::Null;
     let mut notes = Vec::new();
@@ -243,6 +253,7 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
         visit(&summary, 0, duration, |row, ms| {
             let bin = &mut bins[(ms / width) as usize];
             let key = match row["kind"].as_str() {
+                _ if is_host(&row) => "actions",
                 Some("move" | "release") => return Ok(()),
                 Some("drag") => "dragSamples",
                 _ => "actions",
@@ -313,7 +324,9 @@ pub fn export(
             let mut log = File::create_new(staging.join("events.jsonl"))?;
             visit(&summary, from, to, |mut row, ms| {
                 row["ms"] = policy::offset(ms, from).into();
-                row.as_object_mut().unwrap().remove("session");
+                row.as_object_mut()
+                    .unwrap()
+                    .retain(|field, _| policy::keep_event_field(field));
                 Ok(writeln!(log, "{row}")?)
             })?;
             log.sync_all()?;

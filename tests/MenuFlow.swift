@@ -22,6 +22,8 @@ import AppKit
                 fflush(stdout)
                 menu.performActionForItem(at:index)
             }
+            let open = Menu.recordingPanel()
+            precondition(open.canChooseDirectories && open.canChooseFiles && open.allowedContentTypes.contains(.folder))
             let actions = label("조작 기록","Interactions")
             let microphone = label("마이크","Microphone")
             let recent = label("최근 녹화","Recent Recordings")

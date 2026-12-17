@@ -15,7 +15,7 @@ fn actions(summary: &Value, lo: u64, hi: u64, mut accept: impl FnMut(&Value, u64
         return Ok(());
     }
     review::visit(summary, lo, hi, |row, ms| {
-        if !matches!(row["kind"].as_str(), Some("move" | "release")) {
+        if review::is_host(&row) || !matches!(row["kind"].as_str(), Some("move" | "release")) {
             accept(&row, ms)
         }
         Ok(())
@@ -64,7 +64,7 @@ pub fn timeline(root: &Path, id: &str) -> Result<()> {
     let mut ticks = Vec::new();
     let mut drag = None;
     actions(&summary, 0, end, |row, ms| {
-        let kind = if row.get("session").is_some() {
+        let kind = if review::is_host(row) {
             "host"
         } else {
             row["kind"].as_str().unwrap_or("event")
@@ -98,7 +98,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     let mut click = None;
     actions(&s, lo, hi, |row, ms| {
         let (kind, score) = match row["kind"].as_str() {
-            _ if row.get("session").is_some() => ("host", 3500),
+            _ if review::is_host(row) => ("host", 3500),
             Some("click" | "doubleClick" | "rightClick") => {
                 let rapid = click.is_some_and(|t| ms < t + 600);
                 click = Some(ms);
@@ -174,6 +174,9 @@ fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
         count += 1;
         if ticks.len() < 32 {
             let mut item = json!({"ms":ms,"kind":row["kind"]});
+            if review::is_host(row) {
+                item["host"] = true.into();
+            }
             for key in ["action", "x", "y"] {
                 if let Some(field) = row.get(key) {
                     item[key] = field.clone()
@@ -243,7 +246,7 @@ pub fn around(root: &Path, id: &str, at: u64, dest: Option<&Path>) -> Result<()>
 fn anchors(s: &Value) -> Result<BTreeMap<String, Vec<u64>>> {
     let mut result = BTreeMap::<String, Vec<u64>>::new();
     actions(s, 0, duration(s)?, |row, ms| {
-        if row.get("session").is_some()
+        if review::is_host(row)
             && let Some(kind) = row["kind"].as_str()
         {
             result.entry(kind.to_owned()).or_default().push(ms)

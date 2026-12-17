@@ -156,7 +156,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         if durable {
             log.sync_data()?;
         }
-        counts.record(&event, durable);
+        counts.record(&event);
         Ok(event)
     };
     if fs::symlink_metadata(SOCKET).is_ok() {
@@ -235,7 +235,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             waiting = Some(peer);
             break;
         }
-        if !event["kind"].is_string() {
+        if !event["kind"].is_string() || !crate::review::is_host(&event) {
             continue;
         }
         let event = append(event, true)?;

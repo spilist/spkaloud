@@ -98,6 +98,22 @@ theorem containsFocus (ms radius duration : Nat) (inside : ms < duration) (posit
   simp only [neighborhood]
   omega
 
+def keepEventField {K B : Type} (different : K → String → B) (key : K) :=
+  different key "session"
+
+def cutField {V : Type} (row : String → Option V) (key : String) :=
+  if keepEventField (fun a b => decide (a ≠ b)) key then row key else none
+
+theorem preservesHostAndKind {V : Type} (row : String → Option V) :
+    cutField row "data" = row "data" ∧ cutField row "kind" = row "kind" ∧
+    cutField row "session" = none := by
+  exact ⟨rfl, rfl, rfl⟩
+
+theorem cutAgain {V : Type} (row : String → Option V) (key : String) :
+    cutField (cutField row) key = cutField row key := by
+  unfold cutField
+  split <;> rfl
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -127,6 +143,9 @@ def main (args : List String) : IO Unit := do
       (fun a b => s!"{a}.min({b})") "ms" "radius" "duration"
     IO.println "pub fn neighborhood(ms: u64, radius: u64, duration: u64) -> (u64, u64) {"
     IO.println ("    (\n        " ++ span.1 ++ ",\n        " ++ span.2 ++ ",\n    )\n}\n")
+    let keep := keepEventField (fun a b => a ++ " != " ++ reprStr b) "field"
+    IO.println "pub fn keep_event_field(field: &str) -> bool {"
+    IO.println ("    " ++ keep ++ "\n}\n")
     let relative := offset (fun a b : String => s!"{a}.saturating_sub({b})") "ms" "from"
     IO.println "pub fn offset(ms: u64, from: u64) -> u64 {"
     IO.println ("    " ++ relative ++ "\n}\n")
