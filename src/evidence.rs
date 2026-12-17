@@ -397,6 +397,78 @@ pub fn around(root: &Path, id: &str, at: u64, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
+pub fn requests(root: &Path, id: &str, range: &[&str]) -> Result<()> {
+    let s = review::read(root, id)?;
+    let (lo, hi) = bounds(range, duration(&s)?)?;
+    ensure!(s["eventLog"].is_string(), "No event log for this input");
+    let mut groups = BTreeMap::<String, Vec<Value>>::new();
+    let mut unlinked = 0;
+    review::visit(&s, lo, hi, |row, ms| {
+        if !review::is_host(&row) {
+            return Ok(());
+        }
+        let Some(
+            kind @ ("request.sent" | "reply.received" | "proposal.ready" | "change.applied"
+            | "change.confirmed" | "change.failed"),
+        ) = row["kind"].as_str()
+        else {
+            return Ok(());
+        };
+        let token = |key: &str| {
+            row["data"][key].as_str().filter(|v| {
+                !v.is_empty()
+                    && v.len() <= 64
+                    && v.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            })
+        };
+        let Some(request) = token("request") else {
+            unlinked += 1;
+            return Ok(());
+        };
+        let mut fact = json!({"kind":kind,"ms":ms});
+        if kind == "change.applied" || kind == "change.confirmed" {
+            let Some(revision) = token("revision") else {
+                unlinked += 1;
+                groups.entry(request.to_owned()).or_default().push(fact);
+                return Ok(());
+            };
+            fact["revision"] = revision.into();
+        }
+        groups.entry(request.to_owned()).or_default().push(fact);
+        Ok(())
+    })?;
+    let mut requests = Vec::new();
+    for (request, events) in groups {
+        let mut sent = 0;
+        let mut applied = None;
+        let mut confirmed = false;
+        for event in &events {
+            match event["kind"].as_str() {
+                Some("request.sent") => sent += 1,
+                Some("change.applied") if sent == 1 => {
+                    applied = event.get("revision");
+                    confirmed = false;
+                }
+                Some("change.confirmed") if applied == Some(&event["revision"]) => confirmed = true,
+                Some("change.failed") => {
+                    applied = None;
+                    confirmed = false;
+                }
+                _ => (),
+            }
+        }
+        let status = policy::outcome(sent == 1, applied.is_some(), confirmed);
+        requests.push(json!({"request":request,"status":status,"events":events}));
+    }
+    requests.sort_by_key(|r| r["events"][0]["ms"].as_u64());
+    println!(
+        "{}",
+        json!({"rangeMs":[lo,hi],"unlinked":unlinked,"requests":requests})
+    );
+    Ok(())
+}
+
 fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, String), Vec<u64>>> {
     let mut result = BTreeMap::<(String, String), Vec<u64>>::new();
     actions(s, 0, duration(s)?, |row, ms| {
@@ -508,6 +580,16 @@ fn seal(dir: &Path, page: &Value) -> Result<Value> {
     Ok(json!(format!("{:x}", hash.finalize())))
 }
 
+fn mark_padding(page: &mut Value, padded: Value) {
+    if padded
+        .as_array()
+        .is_some_and(|ranges| ranges.len() == 1 && ranges[0] == page["contextMs"])
+    {
+        page["audio"] = Value::Null;
+    }
+    page["paddedMs"] = padded;
+}
+
 fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
     let path = dest.join("page.json");
     ensure!(
@@ -521,6 +603,7 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
         bin["frame"] = window["frame"].clone();
     }
     page["windows"] = bins.into();
+    mark_padding(page, saved["paddedMs"].clone());
     page["sha256"] = seal(dest, page)?;
     ensure!(saved == *page, "Page damaged or inputs changed");
     Ok(())
@@ -531,6 +614,10 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
         _ => (args, None),
     };
+    let (args, all) = match args {
+        [rest @ .., "--all"] => (rest, true),
+        _ => (args, false),
+    };
     let (range, at) = match args {
         [rest @ .., "--at", ms] => (rest, Some(review::time(ms)?)),
         _ => (args, None),
@@ -538,100 +625,138 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     let s = review::read(root, id)?;
     let end = duration(&s)?;
     let (lo, hi) = bounds(range, end)?;
-    let cursor = at.unwrap_or(lo);
+    let mut cursor = at.unwrap_or(lo);
     ensure!(
         policy::in_interval(cursor, lo, hi),
         "Page outside selected interval"
     );
-    let (from, next, to) = policy::page(cursor, lo, hi);
-    let mut command = vec![
-        json!("review"),
-        s["id"].clone(),
-        json!(lo.to_string()),
-        json!(hi.to_string()),
-        json!("--at"),
-        json!(next.to_string()),
-    ];
-    let mut page = json!({"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
+    let mut renderer = review::Renderer::default();
+    let pinned = source(&s)?;
     if let Some(dir) = output {
-        page["source"] = source(&s)?;
-        bind(dir, &page["source"])?;
-        page["sheet"] = "sheet.png".into();
-        if s["microphone"] == true {
-            page["audio"] = "voice.wav".into();
+        bind(dir, &pinned)?;
+    }
+    loop {
+        let (from, next, to) = policy::page(cursor, lo, hi);
+        let mut command = vec![
+            json!("review"),
+            s["id"].clone(),
+            json!(lo.to_string()),
+            json!(hi.to_string()),
+            json!("--at"),
+            json!(next.to_string()),
+        ];
+        let mut page = json!({"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
+        if let Some(gaps) = s["gapsMs"].as_array() {
+            let missing: Vec<_> = gaps
+                .iter()
+                .filter_map(|gap| {
+                    let a = gap[0].as_u64()?.max(from);
+                    let b = gap[1].as_u64()?.min(to);
+                    (a < b).then_some([a, b])
+                })
+                .collect();
+            page["captureGapsMs"] = json!(missing);
+        } else if s["notes"]
+            .as_array()
+            .is_some_and(|notes| notes.contains(&json!("micGap")))
+        {
+            page["recordingGapLocationUnknown"] = true.into();
         }
-        let bins = review::preview(&s, from, to)?;
-        let plan = Sha256::digest(serde_json::to_vec(&(&page, &bins))?);
-        let key = format!("{plan:x}");
-        let dest = dir.join(format!("{cursor}-{next}-{}", &key[..16]));
-        let reused = dest.try_exists()?;
-        if reused {
-            restore(&dest, &mut page, bins)
-                .context("Cannot reuse this page. Preserve it and choose a new directory")?;
-            ensure!(source(&s)? == page["source"], "Movie changed during review");
-        } else {
-            review::stage(&dest, |tmp| {
-                page["windows"] = with_voice(&s, tmp, from, to, || {
-                    review::render(&s, from, to, Some(&tmp.join("sheet.png")), bins)
-                })?
-                .into();
-                ensure!(
-                    source(&s)? == page["source"],
-                    "Movie changed during extraction"
-                );
-                page["sha256"] = seal(tmp, &page)?;
-                fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;
-                Ok(tmp.to_owned())
-            })?;
-        }
-        page["reused"] = reused.into();
-        for key in ["sheet", "audio"] {
-            if let Some(file) = page[key].as_str() {
-                page[key] = json!(dest.join(file));
+        if let Some(dir) = output {
+            page["source"] = pinned.clone();
+            page["format"] = "review-16k-3".into();
+            page["sheet"] = "sheet.png".into();
+            if s["microphone"] == true {
+                page["audio"] = "voice.wav".into();
             }
-        }
-        page["manifest"] = json!(dest.join("page.json"));
-        command.extend([json!("--out"), json!(dir)]);
-    } else {
-        page["windows"] = json!(review::preview(&s, from, to)?);
-        page["export"] = json!([
-            "review",
-            s["id"],
-            lo.to_string(),
-            hi.to_string(),
-            "--at",
-            cursor.to_string(),
-            "--out",
-            "NEW_DIR"
-        ]);
-    }
-    if s["eventLog"].is_string() {
-        page["events"] = json!(["events", s["id"], from.to_string(), to.to_string()]);
-    }
-    let mut stamps: Vec<_> = page["windows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|w| w["annotationMs"].as_array().unwrap())
-        .filter_map(Value::as_u64)
-        .filter(|ms| policy::in_interval(*ms, cursor, next))
-        .collect();
-    stamps.sort_unstable();
-    stamps.dedup();
-    page["annotations"] = json!(
-        stamps
-            .into_iter()
-            .map(|ms| json!([
-                "around",
+            let bins = review::preview(&s, from, to)?;
+            let plan = Sha256::digest(serde_json::to_vec(&(&page, &bins))?);
+            let key = format!("{plan:x}");
+            let dest = dir.join(format!("{cursor}-{next}-{}", &key[..16]));
+            let reused = dest.try_exists()?;
+            if reused {
+                restore(&dest, &mut page, bins)
+                    .context("Cannot reuse this page. Preserve it and choose a new directory")?;
+                ensure!(source(&s)? == page["source"], "Movie changed during review");
+            } else {
+                review::stage(&dest, |tmp| {
+                    let mut bins = bins;
+                    let voice = (s["microphone"] == true).then(|| tmp.join("voice.wav"));
+                    let padded = renderer.render(
+                        &s,
+                        &mut bins,
+                        Some(&tmp.join("sheet.png")),
+                        voice.as_deref(),
+                    )?;
+                    mark_padding(&mut page, padded);
+                    if let Some(wav) = voice
+                        && page["audio"].is_null()
+                    {
+                        fs::remove_file(wav)?;
+                    }
+                    page["windows"] = bins.into();
+                    ensure!(
+                        source(&s)? == page["source"],
+                        "Movie changed during extraction"
+                    );
+                    page["sha256"] = seal(tmp, &page)?;
+                    fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;
+                    Ok(tmp.to_owned())
+                })?;
+            }
+            page["reused"] = reused.into();
+            for key in ["sheet", "audio"] {
+                if let Some(file) = page[key].as_str() {
+                    page[key] = json!(dest.join(file));
+                }
+            }
+            page["manifest"] = json!(dest.join("page.json"));
+            command.extend([json!("--out"), json!(dir)]);
+        } else {
+            page["windows"] = json!(review::preview(&s, from, to)?);
+            page["export"] = json!([
+                "review",
                 s["id"],
-                ms.to_string(),
                 lo.to_string(),
-                hi.to_string()
-            ]))
-            .collect::<Vec<_>>()
-    );
-    page["id"] = s["id"].clone();
-    page["next"] = json!((next < hi).then_some(command));
-    println!("{page}");
-    Ok(())
+                hi.to_string(),
+                "--at",
+                cursor.to_string(),
+                "--out",
+                "NEW_DIR"
+            ]);
+        }
+        if s["eventLog"].is_string() {
+            page["events"] = json!(["events", s["id"], from.to_string(), to.to_string()]);
+        }
+        let mut stamps: Vec<_> = page["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|w| w["annotationMs"].as_array().unwrap())
+            .filter_map(Value::as_u64)
+            .filter(|ms| policy::in_interval(*ms, cursor, next))
+            .collect();
+        stamps.sort_unstable();
+        stamps.dedup();
+        page["annotations"] = json!(
+            stamps
+                .into_iter()
+                .map(|ms| json!([
+                    "around",
+                    s["id"],
+                    ms.to_string(),
+                    lo.to_string(),
+                    hi.to_string()
+                ]))
+                .collect::<Vec<_>>()
+        );
+        page["id"] = s["id"].clone();
+        page["next"] = json!((next < hi).then_some(command));
+        use std::io::Write;
+        writeln!(std::io::stdout().lock(), "{page}")?;
+        if !all || next == hi {
+            return Ok(());
+        }
+        cursor = next;
+    }
 }

@@ -2,6 +2,10 @@ func rewindNote(_ ms:Int) -> Int {
     max(0, ms - 5000)
 }
 
+func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {
+    same && !marked && !acted
+}
+
 func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {
     (window || app && foreign)
 }

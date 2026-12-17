@@ -5,6 +5,7 @@ use std::{
     fs::{self, File},
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::Path,
+    process::{Child, Stdio},
 };
 
 #[derive(Default)]
@@ -153,6 +154,7 @@ fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
         .remove("audio")
         .unwrap_or_default();
     if summary["microphone"] == true {
+        summary["gapsMs"] = sound["gapsMs"].take();
         if sound["gapMs"].as_u64().unwrap_or(0) >= 500 {
             notes.push("micGap");
         }
@@ -282,7 +284,8 @@ pub fn visit(
 pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
     let summary = read(root, id)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
-    let bins = windows(&summary, 0, duration, sheet.map(Path::new))?;
+    let mut bins = preview(&summary, 0, duration)?;
+    Renderer::default().render(&summary, &mut bins, sheet.map(Path::new), None)?;
     println!(
         "{}",
         json!({"id":summary["id"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
@@ -352,43 +355,63 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
     Ok(bins)
 }
 
-pub fn windows(summary: &Value, from: u64, to: u64, sheet: Option<&Path>) -> Result<Vec<Value>> {
-    render(summary, from, to, sheet, preview(summary, from, to)?)
+#[derive(Default)]
+pub struct Renderer(Option<Child>);
+
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        if let Some(child) = self.0.as_mut() {
+            drop(child.stdin.take());
+            let _ = child.wait();
+        }
+    }
 }
 
-pub fn render(
-    summary: &Value,
-    from: u64,
-    to: u64,
-    sheet: Option<&Path>,
-    mut bins: Vec<Value>,
-) -> Result<Vec<Value>> {
-    let width = window_width(from, to);
-    let mut cmd = crate::native()?;
-    cmd.arg("overview")
-        .arg(summary["video"].as_str().unwrap())
-        .arg(width.to_string())
-        .arg(from.to_string())
-        .arg(to.to_string())
-        .arg(serde_json::to_string(
-            &bins
-                .iter()
-                .map(|bin| {
-                    json!({"ms":bin["sampleMs"],"marks":bin["annotationMs"].as_array().unwrap().len()})
+impl Renderer {
+    pub fn render(
+        &mut self,
+        summary: &Value,
+        bins: &mut [Value],
+        sheet: Option<&Path>,
+        voice: Option<&Path>,
+    ) -> Result<Value> {
+        let from = bins.first().context("Empty review")?["fromMs"]
+            .as_u64()
+            .unwrap();
+        let to = bins.last().unwrap()["toMs"].as_u64().unwrap();
+        let samples: Vec<_> = bins
+            .iter()
+            .map(|bin| {
+                json!({
+                    "ms":bin["sampleMs"],"marks":bin["annotationMs"].as_array().unwrap().len(),
+                    "acted":bin["firstActionMs"].is_number()
                 })
-                .collect::<Vec<_>>(),
-        )?);
-    if let Some(path) = sheet {
-        cmd.arg(path);
+            })
+            .collect();
+        let plan = json!({"width":window_width(from,to),"from":from,"to":to,"sheet":sheet,"voice":voice,"samples":samples});
+        if self.0.is_none() {
+            self.0 = Some(
+                crate::native()?
+                    .arg("review")
+                    .arg(summary["video"].as_str().context("Missing movie")?)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()?,
+            );
+        }
+        let child = self.0.as_mut().unwrap();
+        writeln!(child.stdin.as_mut().unwrap(), "{plan}")?;
+        let mut line = String::new();
+        BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut line)?;
+        let mut result: Value =
+            serde_json::from_str(&line).context("Media helper could not render this interval")?;
+        let frames = result["frames"].as_array().context("Missing frames")?;
+        ensure!(bins.len() == frames.len(), "Incomplete overview");
+        for (bin, frame) in bins.iter_mut().zip(frames) {
+            bin["frame"] = frame.clone();
+        }
+        Ok(result["paddedMs"].take())
     }
-    let result = cmd.stderr(std::process::Stdio::inherit()).output()?;
-    ensure!(result.status.success(), "Cannot read preview frames");
-    let frames: Vec<Value> = serde_json::from_slice(&result.stdout)?;
-    ensure!(bins.len() == frames.len(), "Incomplete overview");
-    for (bin, frame) in bins.iter_mut().zip(frames) {
-        bin["frame"] = frame;
-    }
-    Ok(bins)
 }
 
 pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {

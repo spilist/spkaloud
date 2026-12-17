@@ -162,6 +162,22 @@ theorem resumePartition (cursor lo hi t : Nat) (a : lo ≤ cursor) (b : cursor <
   simp only [page] at *
   omega
 
+def outcome {B : Type} (choose : B → String → String → String) (single applied confirmed : B) :=
+  choose single (choose applied (choose confirmed "confirmed" "applied") "unverified") "ambiguous"
+
+theorem confirmationRequiresApplication (single applied confirmed : Bool) :
+    outcome (fun c y n => if c then y else n) single applied confirmed = "confirmed" ↔
+      single = true ∧ applied = true ∧ confirmed = true := by
+  cases single <;> cases applied <;> cases confirmed <;> decide
+
+def foldSample {B : Type} (both : B → B → B) (neg : B → B) (same marked acted : B) :=
+  both same (both (neg marked) (neg acted))
+
+theorem foldOnlyDuplicates (same marked acted : Bool)
+    (h : foldSample (· && ·) (!·) same marked acted = true) :
+    same = true ∧ marked = false ∧ acted = false := by
+  simpa [foldSample] using h
+
 def explicitNote {B : Type} (both : B → B → B) (neg : B → B) (host marked : B) :=
   both (neg host) marked
 
@@ -218,6 +234,9 @@ def main (args : List String) : IO Unit := do
     let back := rewind (fun a b : String => s!"max(0, {a} - {b})") "ms" "5000"
     IO.println "func rewindNote(_ ms:Int) -> Int {"
     IO.println ("    " ++ back ++ "\n}\n")
+    let fold := foldSample both (fun a => "!" ++ a) "same" "marked" "acted"
+    IO.println "func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {"
+    IO.println ("    " ++ fold ++ "\n}\n")
     let badge := badgeSafe both either "window" "app" "foreign"
     IO.println "func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {"
     IO.println ("    " ++ badge ++ "\n}\n")
@@ -241,6 +260,13 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
+    let choice := fun (c y n : String) =>
+      "if " ++ c ++ " {\n        " ++ y ++ "\n    } else {\n        " ++ n ++ "\n    }"
+    let branch := fun (c y n : String) =>
+      if y.startsWith "if " then choice c (y.replace "\n" "\n    ") (reprStr n)
+      else "if " ++ c ++ " { " ++ reprStr y ++ " } else { " ++ reprStr n ++ " }"
+    IO.println "pub fn outcome(single: bool, applied: bool, confirmed: bool) -> &'static str {"
+    IO.println ("    " ++ outcome branch "single" "applied" "confirmed" ++ "\n}\n")
     let stamp := projectTime (fun a b : String => s!"{a}.saturating_sub({b})")
       (fun a b => s!"{a}.min({b})") "ms" "origin" "stop"
     IO.println "pub fn project_time(ms: u64, origin: u64, stop: u64) -> u64 {"

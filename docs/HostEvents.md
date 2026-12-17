@@ -28,6 +28,21 @@ Confirm that a stale ID fails and the host stays usable without spka.
 For spka compare, use one unique shared kind and JSON data pair across
 authorized test runs, or pass explicit times. Never send content for matching.
 
+## Check outcomes
+
+Run `spka events ID --requests` or `spka events ID START END --requests`. The projection uses only the selected interval in log order. Send one `request.sent` per unique request. Follow it with `reply.received` or `proposal.ready` when applicable. Send `change.applied` only after commit. Send `change.confirmed` only for explicit confirmation of that revision. `change.failed` clears the previous application.
+
+Include `data.request` on each fact and `data.revision` on application and confirmation. Use 1–64 ASCII letters, digits, dots, underscores or hyphens. Assign separate request IDs to independent changes. The command reports unlinked facts separately.
+
+| Status | Evidence in this interval |
+|---|---|
+| ambiguous | Missing or repeated request start |
+| unverified | No current recorded application, even if a reply arrived |
+| applied | Application reported, matching confirmation absent |
+| confirmed | Host reported confirmation after applying the same revision |
+
+A host report cannot demonstrate that the UI changed as intended. Compare the frames. An empty result does not establish that no requests occurred.
+
 ## Try alignment offline
 
 From the repository root, use the synthetic sample twice to test matching.

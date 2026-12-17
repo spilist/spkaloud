@@ -6,6 +6,28 @@ cli=target/test/spka
     out="$SPKA_HOME"
     export SPKA_HOME="$PWD/docs/sample"
     target/release/spka inspect latest | grep '"host":3' | grep '"notes":\[\]'
+    mkdir "$out/review"
+    ffmpeg -nostdin -v error -f lavfi -i color=black:s=320x180:d=65:r=2 -itsoffset 2 -f lavfi -i anullsrc=r=48000:cl=mono:d=2 -c:v libx264 -c:a aac "$out/review/recording.mp4"
+    cat > "$out/review/events.jsonl" <<'EOF'
+{"kind":"request.sent","ms":10,"data":{"request":"a"}}
+{"kind":"reply.received","ms":20,"data":{"request":"a"}}
+{"kind":"request.sent","ms":30,"data":{"request":"b"}}
+{"kind":"change.applied","ms":40,"data":{"request":"b","revision":"v2"}}
+{"kind":"change.confirmed","ms":50,"data":{"request":"b","revision":"v1"}}
+{"kind":"change.confirmed","ms":60,"data":{"request":"b","revision":"v2"}}
+EOF
+    target/release/spka events "$out/review" 0 60 --requests | grep '"status":"unverified"' | grep '"status":"applied"'
+    target/release/spka events "$out/review" --requests | grep '"status":"confirmed"'
+    target/release/spka review "$out/review" --all --out "$out/pages" > "$out/results"
+    python3 - "$out/results" <<'PYTHON'
+import json,sys,wave
+a,b=map(json.loads,open(sys.argv[1]))
+assert a["pageMs"]==[0,60000] and b["pageMs"]==[60000,65000]
+assert a["paddedMs"][0][0]==0 and 1900<a["paddedMs"][0][1]<=2000
+assert b["audio"] is None and b["paddedMs"]==[b["contextMs"]]
+assert wave.open(a["audio"]).getframerate()==16000
+assert {w["frame"]["cell"] for w in b["windows"]}=={0}
+PYTHON
     target/release/spka events latest 1800 2200 | grep closePreview
     target/release/spka moments latest 1900 2100 | grep '"next":\["around".*"1958","1900","2100"'
     target/release/spka around latest 1958 1900 2100 --out "$out/narrow" | grep '"frames":\["1900.png","1958.png","2000.png","2099.png"'

@@ -7,6 +7,7 @@ struct Meter {
 
     init(intervalMs:Int = 1000) { interval = Double(intervalMs)/1000 }
     private var through = 0.0
+    private var gaps = [[Int]]()
     private var gap = 0.0
     private var hot = 0.0
     private var longestHot = 0.0
@@ -21,8 +22,11 @@ struct Meter {
     var levels:[Int?] { peaks.map { $0.map(Self.decibels) } }
 
     func summary(_ duration:Double) throws -> String {
+        var missing = gaps
+        if duration-through >= 0.05 { missing.append([Int(through*1000),Int(duration*1000)]) }
         let data = try JSONSerialization.data(withJSONObject:[
             "seconds":levels,
+            "gapsMs":missing,
             "gapMs":Int(max(gap,duration-through)*1000),
             "hotMs":Int(longestHot*1000)
         ] as [String:Any])
@@ -42,7 +46,10 @@ struct Meter {
         let duration = Double(sample.numSamples)/format.mSampleRate
         guard time.isFinite, time >= 0, duration.isFinite, duration > 0 else { return }
         gap = max(gap,time-through)
-        if time-through > 0.05 { hot = 0 }
+        if time-through >= 0.05 {
+            gaps.append([Int(through*1000),Int(time*1000)])
+            hot = 0
+        }
         through = max(through,time+duration)
         var peak:Float = -1
         let float = format.mFormatFlags & kAudioFormatFlagIsFloat != 0

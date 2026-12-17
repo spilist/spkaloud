@@ -129,6 +129,7 @@ fn main() -> Result<()> {
             println!("{}", review::inspect(&root, id)?);
             Ok(())
         }
+        ["events", id, range @ .., "--requests"] => evidence::requests(&root, id, range),
         ["events", id, from, to] => {
             review::events(&root, id, review::time(from)?, review::time(to)?)
         }
@@ -159,8 +160,10 @@ fn main() -> Result<()> {
         }
         ["review"] | ["review", "--help"] => {
             println!(
-                "spka review INPUT [START END] [--at TIME] [--out DIR]
-Preview one minute. Add --out for a timestamped sheet and matching audio when available.
+                "spka review INPUT [START END] [--at TIME] [--all] [--out DIR]
+Preview one minute. --all streams one JSON line per page through the end of the range.
+Add --out for a sheet and optional review WAV up to 16 kHz. Use audio for original rate.
+paddedMs and captureGapsMs are missing evidence. Repeated pictures share a cell.
 Each annotations entry opens one marked time via spka around. Follow next until null. pageMs covers new time, contextMs includes
 up to two seconds of overlap on each side within START END. Audio begins at contextMs[0].
 Use a fresh folder per recording. Retry the same command to reuse verified pages.
@@ -212,8 +215,8 @@ Record
 Find the moment
   spka inspect INPUT | open INPUT [TIME]
   spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
-  spka review INPUT [START END] [--at TIME] [--out DIR]    One minute at a time
-  spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END]
+  spka review INPUT [START END] [--at TIME] [--all] [--out DIR]    One minute at a time
+  spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END] [--requests]
   spka compare BEFORE AFTER [--event KIND | TIME_BEFORE TIME_AFTER]
 
 Save only what you need

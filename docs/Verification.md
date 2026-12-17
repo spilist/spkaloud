@@ -48,6 +48,8 @@ A 133-second loop of the public synthetic sample was restricted to 1.5–130 sec
 
 In a temporary local install, corrupting the staged CLI failed strict signature verification and left the old tree intact. A valid swap removed an obsolete file. A second identical install retained the same directory inode and the shell link resolved to the embedded CLI. These checks exercise the local Mac filesystem. They do not model power loss, competing installers or Homebrew upgrades.
 
+Lean generates the Swift rule for grouping identical samples and the Rust classification of host outcomes. Confirmation requires one request, a reported application and a matching confirmation. Parsing, event order, revision matching, image equality and host truthfulness remain runtime assumptions. A synthetic clip checks a delayed silent track, a fully missing page, collapsed identical frames, and a confirmation for the wrong revision followed by a matching one. The recording model covers host acknowledgement and publication ordering. It does not prove media decoding or application outcomes.
+
 ## Release review
 
 Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.

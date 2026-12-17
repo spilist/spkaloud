@@ -5,6 +5,16 @@ import CoreImage
 struct SheetSample:Decodable {
     let ms:Int64?
     let marks:Int
+    let acted:Bool
+}
+
+struct ReviewPlan:Decodable {
+    let width:Int64
+    let from:Int64
+    let to:Int64
+    let samples:[SheetSample]
+    let sheet:String?
+    let voice:String?
 }
 
 struct Media {
@@ -17,7 +27,7 @@ struct Media {
     func export(_ kind:String, _ start:Int64, _ end:Int64, _ file:URL) async throws {
         let range = CMTimeRange(start:CMTime(value:start,timescale:1000),end:CMTime(value:end,timescale:1000))
         try check(start >= 0 && end > start,"Invalid time range")
-        if kind == "audio" { return try await audio(range,file) }
+        if kind == "audio" { _ = try await audio(range,file); return }
         let composition = AVMutableComposition()
         guard let source = try await asset.loadTracks(withMediaType:.video).first,
               let video = composition.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid) else { throw Failure("Missing screen track") }
@@ -27,7 +37,7 @@ struct Media {
         let tracks = try await asset.loadTracks(withMediaType:.audio)
         let hasAudio = kind != "silent" && !tracks.isEmpty
         let selected = CMTimeRange(start:.zero,duration:range.duration)
-        if hasAudio { try await audio(range,wav) }
+        if hasAudio { _ = try await audio(range,wav) }
         let sound = AVURLAsset(url:wav)
         defer { withExtendedLifetime(sound) {} }
         if hasAudio {
@@ -61,20 +71,21 @@ struct Media {
         FileHandle.standardOutput.write(try JSONEncoder().encode(meter.levels))
     }
 
-    private func audioReader() async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat) {
+    private func audioReader(review:Bool = false) async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat) {
         guard let track = try await asset.loadTracks(withMediaType:.audio).first else { throw Failure("No microphone track") }
         let reader = try AVAssetReader(asset:asset)
         guard let desc = try await track.load(.formatDescriptions).first,
               let rate = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mSampleRate,
               rate >= 1000, rate <= 384000, rate.rounded() == rate,
-              let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported audio format") }
+              let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:review ? min(16000,rate) : rate,channels:1,interleaved:true) else { throw Failure("Unsupported audio format") }
         let source = AVAssetReaderTrackOutput(track:track,outputSettings:format.settings)
         reader.add(source)
         return (reader,source,format)
     }
 
-    private func audio(_ range:CMTimeRange, _ file:URL) async throws {
-        let (reader,source,format) = try await audioReader()
+    private func audio(_ range:CMTimeRange, _ file:URL, review:Bool = false) async throws -> [[Int64]] {
+        let (reader,source,format) = try await audioReader(review:review)
+        var gaps = [[Int64]]()
         let scale = CMTimeScale(format.sampleRate)
         let start = range.start.convertScale(scale,method:.roundTowardPositiveInfinity)
         let end = range.end.convertScale(scale,method:.roundTowardPositiveInfinity)
@@ -85,6 +96,9 @@ struct Media {
         let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:8192)!
         let samples = buffer.int16ChannelData![0]
         func pad(to end:Int64) throws {
+            if review && output.framePosition < end {
+                gaps.append([(start.value+output.framePosition)*1000/Int64(scale),((start.value+end)*1000+Int64(scale)-1)/Int64(scale)])
+            }
             while output.framePosition < end {
                 buffer.frameLength = AVAudioFrameCount(min(8192,end-output.framePosition))
                 memset(samples,0,Int(buffer.frameLength)*2)
@@ -106,11 +120,47 @@ struct Media {
                 written = true
             }
         }
-        try check(reader.status == .completed && written,"No readable audio in this interval")
+        try check(reader.status == .completed && (written || review),"No readable audio in this interval")
         try pad(to:limit)
+        guard review, let track = try await asset.loadTracks(withMediaType:.audio).first else { return gaps }
+        let lo = range.start.convertScale(1000,method:.roundTowardZero).value
+        let hi = range.end.convertScale(1000,method:.roundTowardZero).value
+        for segment in try await track.load(.segments) where segment.isEmpty {
+            let span = segment.timeMapping.target
+            let a = max(lo,span.start.convertScale(1000,method:.roundTowardNegativeInfinity).value)
+            let b = min(hi,span.end.convertScale(1000,method:.roundTowardPositiveInfinity).value)
+            if a < b { gaps.append([a,b]) }
+        }
+        var merged = [[Int64]]()
+        for gap in gaps.sorted(by:{ $0[0] < $1[0] }) {
+            let a = max(lo,gap[0]), b = min(hi,gap[1])
+            guard a < b else { continue }
+            if let last = merged.last, a <= last[1] {
+                merged[merged.count-1][1] = max(last[1],b)
+            } else { merged.append([a,b]) }
+        }
+        return merged
     }
 
-    @MainActor func overview(_ width:Int64, _ from:Int64, _ end:Int64, _ samples:[SheetSample], _ sheet:String?) async throws {
+    private func voice(_ plan:ReviewPlan) async throws -> [[Int64]] {
+        guard let path = plan.voice else { return [] }
+        let range = CMTimeRange(start:CMTime(value:plan.from,timescale:1000),end:CMTime(value:plan.to,timescale:1000))
+        return try await audio(range,URL(fileURLWithPath:path),review:true)
+    }
+
+    @MainActor func review() async throws {
+        while let line = readLine() {
+            let plan = try JSONDecoder().decode(ReviewPlan.self,from:Data(line.utf8))
+            async let gaps = voice(plan)
+            let frames = try await overview(plan.width,plan.from,plan.to,plan.samples,plan.sheet)
+            let result:[String:Any] = ["frames":frames,"paddedMs":try await gaps]
+            var data = try JSONSerialization.data(withJSONObject:result)
+            data.append(10)
+            try FileHandle.standardOutput.write(contentsOf:data)
+        }
+    }
+
+    @MainActor private func overview(_ width:Int64, _ from:Int64, _ end:Int64, _ samples:[SheetSample], _ sheet:String?) async throws -> [[String:Any]] {
         try check(width > 0 && from >= 0 && end > from && (end-from-1)/width < 12 && samples.count == Int((end-from-1)/width)+1,"Invalid overview")
         let source = AVAssetImageGenerator(asset:asset)
         source.appliesPreferredTrackTransform = true
@@ -134,9 +184,19 @@ struct Media {
             }
             if let best { frames.append(best) }
         }
-        if let sheet { try Self.draw(frames,samples,URL(fileURLWithPath:sheet)) }
-        let data = try JSONSerialization.data(withJSONObject:frames.map { ["ms":$0.0,"change":Int64($0.2)] })
-        FileHandle.standardOutput.write(data)
+        var visible = [Int]()
+        var result = [[String:Any]]()
+        var last:Data?
+        for (i,frame) in frames.enumerated() {
+            let pixels = frame.1.dataProvider?.data as Data?
+            let same = pixels != nil && pixels == last
+            let shown = !foldSample(same:same,marked:samples[i].marks>0,acted:samples[i].acted)
+            if shown { visible.append(i) }
+            result.append(["ms":frame.0,"change":frame.2,"shown":shown,"cell":visible.count-1])
+            last = pixels
+        }
+        if let sheet { try Self.draw(frames,samples,visible,URL(fileURLWithPath:sheet)) }
+        return result
     }
 
     private static func luminance(_ image:CGImage) throws -> [UInt8] {
@@ -145,9 +205,9 @@ struct Media {
         return Array(UnsafeBufferPointer(start:ctx.data!.assumingMemoryBound(to:UInt8.self),count:576))
     }
 
-    @MainActor private static func draw(_ frames:[(Int64,CGImage,Int)],_ samples:[SheetSample],_ url:URL) throws {
-        let columns = min(3,frames.count)
-        let rows = (frames.count+columns-1)/columns
+    @MainActor private static func draw(_ frames:[(Int64,CGImage,Int)],_ samples:[SheetSample],_ visible:[Int],_ url:URL) throws {
+        let columns = min(3,visible.count)
+        let rows = (visible.count+columns-1)/columns
         let width = 332*columns+12, height = 216*rows+12
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:width,pixelsHigh:height,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0),
               let context = NSGraphicsContext(bitmapImageRep:bitmap) else { throw Failure("Preview unavailable") }
@@ -156,16 +216,21 @@ struct Media {
         NSGraphicsContext.current = context
         NSColor.white.setFill()
         NSRect(x:0,y:0,width:width,height:height).fill()
-        for (i,(ms,image,_)) in frames.enumerated() {
+        for (i,index) in visible.enumerated() {
+            let (ms,image,_) = frames[index]
+            let repeats = (i+1 < visible.count ? visible[i+1] : frames.count)-index
             let x = 12+i%columns*332, y = height-12-i/columns*216
             context.cgContext.draw(image,in:CGRect(x:x+(320-image.width)/2,y:y-90-image.height/2,width:image.width,height:image.height))
             let stamp = String(format:"%02lld:%02lld.%03lld",ms/60000,ms/1000%60,ms%1000)
-            if samples[i].marks > 0 {
+            if samples[index].marks > 0 {
                 NSColor(red:0.74,green:0.30,blue:0.03,alpha:1).setFill()
                 NSRect(x:x+126,y:y-196,width:9,height:9).fill()
-                let count = samples[i].marks
+                let count = samples[index].marks
                 let title = label("메모 " + String(count),count == 1 ? "1 note" : String(count) + " notes")
                 (title as NSString).draw(at:NSPoint(x:x+141,y:y-200),withAttributes:[.font:NSFont.systemFont(ofSize:14,weight:.medium),.foregroundColor:NSColor.black])
+            }
+            if repeats > 1 {
+                ("×\(repeats)" as NSString).draw(at:NSPoint(x:x+275,y:y-200),withAttributes:[.font:NSFont.systemFont(ofSize:14,weight:.medium),.foregroundColor:NSColor.darkGray])
             }
             (stamp as NSString).draw(at:NSPoint(x:x,y:y-200),withAttributes:[.font:NSFont.monospacedDigitSystemFont(ofSize:14,weight:.medium),.foregroundColor:NSColor.black])
         }

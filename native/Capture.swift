@@ -156,10 +156,7 @@ struct Capture {
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
                 try await Media(args[1]).scan(start,end)
             case "frame" where args.count >= 4: try await frames(args)
-            case "overview" where (6...7).contains(args.count):
-                guard let width = Int64(args[2]), let start = Int64(args[3]), let end = Int64(args[4]) else { throw Failure("Invalid preview") }
-                let samples = try JSONDecoder().decode([SheetSample].self,from:Data(args[5].utf8))
-                try await Media(args[1]).overview(width,start,end,samples,args.count == 7 ? args[6] : nil)
+            case "review" where args.count == 2: try await Media(args[1]).review()
             case "clip", "audio", "video", "silent":
                 guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
                 try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]))

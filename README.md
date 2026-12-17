@@ -132,7 +132,9 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 **Resume after an interruption.** Read `rangeMs` and `nextAtMs` in the last `page.json`. Use the original input and bounds, for example `spka review "$ID" --at 60000 --out pages`. A null offset ends extraction. Report only what you actually saw and heard.
 
-**Source build after 0.2.0.** Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). Changed page plans get a separate folder. A different movie or damaged page requires a fresh destination.
+**Source build after 0.2.0.** Use `spka review "$ID" --all --out pages` to process the authorized range in one run. Expect one JSON line per page. A × count groups identical sampled pictures. The review WAV uses up to 16 kHz. Check `paddedMs` and `captureGapsMs` for missing sound. Use `spka audio` for the original rate. With a [connected host](docs/HostEvents.md), `spka events "$ID" --requests` separates replies, applied changes and confirmations.
+
+Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). Changed page plans get a separate folder. A different movie or damaged page requires a fresh destination.
 
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 
