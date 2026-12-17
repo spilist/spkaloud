@@ -154,11 +154,38 @@ theorem pageProgress (cursor lo hi : Nat) (a : lo ≤ cursor) (b : cursor < hi) 
   simp only [page]
   omega
 
+def explicitNote {B : Type} (both : B → B → B) (neg : B → B) (host marked : B) :=
+  both (neg host) marked
+
+theorem retainNotes (events : List (Bool × Bool)) (limit : Nat) :
+    let keep := fun e : Bool × Bool => explicitNote (· && ·) (!·) e.1 e.2
+    (events.filter keep ++ ((events.filter fun e => !keep e).take limit)).filter keep =
+      events.filter (fun e => !e.1 && e.2) := by
+  intro keep
+  rw [List.filter_append]
+  have empty : ((events.filter fun e => !keep e).take limit).filter keep = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro e h
+    simpa using (List.mem_filter.mp (List.mem_of_mem_take h)).2
+  rw [empty, List.append_nil, List.filter_filter]
+  simp [keep, explicitNote]
+
+def rewind {N : Type} (sub : N → N → N) (atMs delay : N) := sub atMs delay
+
+theorem rewindWithin (ms delay : Nat) :
+    let begin := rewind (· - ·) ms delay
+    begin ≤ ms ∧ ms - begin = min delay ms := by
+  simp only [rewind]
+  omega
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
   match args with
   | ["swift"] =>
+    let back := rewind (fun a b : String => s!"max(0, {a} - {b})") "ms" "5000"
+    IO.println "func rewindNote(_ ms:Int) -> Int {"
+    IO.println ("    " ++ back ++ "\n}\n")
     let menu := phase (fun b a c => s!"({b} ? {a} : {c})") "busy" "active" ".preparing" ".saving" ".recording" ".idle"
     IO.println "enum MenuPhase { case preparing, saving, recording, idle }"
     IO.println "func menuPhase(busy: Bool, active: Bool) -> MenuPhase {"
@@ -179,6 +206,12 @@ def main (args : List String) : IO Unit := do
     IO.println "\nfunc pointerArea<T>(app: Bool, window: Bool, screen: T?, verified: @autoclosure () -> T?) -> T? {"
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
+    let note := explicitNote both (fun a => "!" ++ a) "host" "marked"
+    IO.println "pub fn explicit_note(host: bool, marked: bool) -> bool {"
+    IO.println ("    " ++ note ++ "\n}\n")
+    let back := rewind (fun a b : String => s!"{a}.saturating_sub({b})") "ms" "5000"
+    IO.println "pub fn rewind_note(ms: u64) -> u64 {"
+    IO.println ("    " ++ back ++ "\n}\n")
     let p := page (fun a b : String => s!"{a}.saturating_sub({b})") (fun a b => s!"{a}.saturating_add({b})")
       (fun a b => s!"{a}.min({b})") (fun a b => s!"{a}.max({b})") "cursor" "lo" "hi" "60000" "2000"
     IO.println "pub fn page(cursor: u64, lo: u64, hi: u64) -> (u64, u64, u64) {"

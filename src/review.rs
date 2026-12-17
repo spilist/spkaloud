@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
@@ -65,7 +65,7 @@ pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     if let Some(time) = archive::strongest_change(&result) {
         result["strongestChangeMs"] = time.into();
     }
-    for field in ["levels", "changes"] {
+    for field in ["levels", "changes", "eventBlocks"] {
         result.as_object_mut().unwrap().remove(field);
     }
     result["coverage"] = coverage(&result);
@@ -218,7 +218,7 @@ pub fn time(text: &str) -> Result<u64> {
 }
 
 pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
-    let summary = inspect(root, id)?;
+    let summary = read(root, id)?;
     let mut out = std::io::stdout().lock();
     visit(&summary, from, to, |row, _| Ok(writeln!(out, "{row}")?))
 }
@@ -233,7 +233,26 @@ pub fn visit(
     let path = summary["eventLog"]
         .as_str()
         .context("Event log missing or changed")?;
-    for line in BufReader::new(File::open(path)?).lines() {
+    let mut file = File::open(path)?;
+    let len = file.metadata()?.len();
+    let mut first = 0;
+    let mut last = len;
+    if let Some(blocks) = summary["eventBlocks"].as_array().filter(|b| b.len() > 1) {
+        let mut hits = blocks.iter().enumerate().filter(|(_, b)| {
+            b[1].as_u64().unwrap_or(0) < to && b[2].as_u64().unwrap_or(u64::MAX) >= from
+        });
+        let Some((i, block)) = hits.next() else {
+            return Ok(());
+        };
+        first = block[0].as_u64().context("Missing event offset")?;
+        let end = hits.next_back().map_or(i, |(n, _)| n) + 1;
+        if let Some(next) = blocks.get(end) {
+            last = next[0].as_u64().context("Missing event offset")?;
+        }
+        ensure!(first < last && last <= len, "Invalid event index");
+        file.seek(SeekFrom::Start(first))?;
+    }
+    for line in BufReader::new(file.take(last - first)).lines() {
         let row: Value = serde_json::from_str(&line?)?;
         let ms = row["ms"].as_u64().context("Invalid event time")?;
         if policy::in_interval(ms, from, to) {
@@ -281,10 +300,14 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
                     );
                 }
             }
-            if row["signalSeconds"].as_u64().is_some_and(|n|n>=2)
-                && let Some(changes)=summary["changes"].as_array()
-                && !changes.iter().any(|p|p[0].as_u64().is_some_and(|ms|policy::in_interval(ms,start,end))) {
-                row["audioWithoutIndexedChange"]=true.into();
+            if let Some(changes)=summary["changes"].as_array() {
+                let first=changes.partition_point(|p| p[0].as_u64().unwrap_or(0)<start);
+                let best=changes[first..].iter().take_while(|p|p[0].as_u64().is_some_and(|ms|ms<end))
+                    .max_by_key(|p|p[1].as_u64());
+                if best.is_none() && row["signalSeconds"].as_u64().is_some_and(|n|n>=2) {
+                    row["audioWithoutIndexedChange"]=true.into();
+                }
+                row["sampleMs"]=best.map_or(start+(end-start)/2,|p| (p[0].as_u64().unwrap()+80).min(end-1)).into();
             }
             row
         })
@@ -292,6 +315,9 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
     if summary["eventLog"].is_string() {
         visit(summary, from, to, |row, ms| {
             let bin = &mut bins[((ms - from) / width) as usize];
+            if policy::explicit_note(is_host(&row), row["kind"] == "annotation") {
+                bin["sampleMs"] = ms.into();
+            }
             let key = match row["kind"].as_str() {
                 _ if is_host(&row) => "actions",
                 Some("move" | "release") => return Ok(()),
@@ -316,7 +342,10 @@ pub fn windows(summary: &Value, from: u64, to: u64, sheet: Option<&Path>) -> Res
         .arg(summary["video"].as_str().unwrap())
         .arg(width.to_string())
         .arg(from.to_string())
-        .arg(to.to_string());
+        .arg(to.to_string())
+        .arg(serde_json::to_string(
+            &bins.iter().map(|bin| &bin["sampleMs"]).collect::<Vec<_>>(),
+        )?);
     if let Some(path) = sheet {
         cmd.arg(path);
     }

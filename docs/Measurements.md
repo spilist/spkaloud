@@ -10,6 +10,12 @@ With the five-second sample as SPKA_HOME input, run `spka around latest 1958 --o
 
 An hour of synthetic index entries at one equal-score candidate per second previously returned 24 timestamps between 0 and 23 seconds. The new selection reached all twelve five-minute windows. This measures index selection only.
 
+### Indexed review
+
+On one Mac, a 60-second 640 × 360 H.264 testsrc2 movie at 8 fps took a median of 1.68 s for a 12-frame sheet without an index and 0.56 s with a synthetic change every 500 ms. Five alternating pairs included CLI startup and PNG writing. Both paths stayed within each window. The frames differ, so this only measures cost.
+
+Thirty one-minute planning requests over a synthetic 60,000-row log took a median of 1.24 s without an offset index and 0.86 s with 48 blocks. Three sweeps per condition returned the same windows including late-arriving notes. The timer includes process startup and excludes media export. Load and cache were uncontrolled.
+
 ## Reproduce
 
 Run in a graphical Mac login. In addition to the [build prerequisites](../README.md#install), install [Lean via elan](https://lean-lang.org/install/) for the version pinned in `lean-toolchain`, the Rust components `rustfmt` and `clippy`, and FFmpeg with ffprobe and libx264. The optional model check needs Java and [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases). Use an absolute path to the jar.

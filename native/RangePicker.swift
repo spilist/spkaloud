@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct Tick: Decodable {
     let ms:Int
     let kind:String
+    let name:String?
     let rect:[Double]?
     let untilMs:Int?
     let text:String?
@@ -99,11 +100,16 @@ private func clockLabel(_ ms:Int) -> String {
 
     private func rebuild() {
         var points:[Int:Tick] = [:]
+        visibleTicks.removeAll(keepingCapacity:true)
         for tick in ticks where (origin..<origin+span).contains(tick.ms) {
-            let col = Int(x(tick.ms)/4)
-            if points[col] == nil || points[col]?.kind == "drag" || tick.kind == "annotation" || (tick.kind == "host" && points[col]?.kind != "annotation") { points[col] = tick }
+            if tick.kind == "annotation" {
+                visibleTicks.append(tick)
+                continue
+            }
+            let col = Int(x(tick.ms)/4)*2 + (tick.kind == "host" ? 1 : 0)
+            if points[col] == nil || points[col]?.kind == "drag" { points[col] = tick }
         }
-        visibleTicks = points.values.sorted { $0.ms < $1.ms }
+        visibleTicks += points.values
         visibleChanges = Array(Set(changes.compactMap { change in
             guard change.count == 2, (origin..<origin+span).contains(change[0]) else { return nil }
             return Int(x(change[0]))
@@ -147,11 +153,24 @@ private func clockLabel(_ ms:Int) -> String {
         addTrackingArea(NSTrackingArea(rect:.zero,options:[.activeInKeyWindow,.inVisibleRect,.mouseMoved,.mouseEnteredAndExited],owner:self,userInfo:nil))
     }
 
-    override func mouseMoved(with event:NSEvent) {
-        let px = convert(event.locationInWindow,from:nil).x
-        hover?(max(0,min(duration-1,point(px))),px)
+    private func hit(_ p:NSPoint) -> Tick? {
+        guard abs(p.y-15)<7 else { return nil }
+        let matches = visibleTicks.filter { abs(x($0.ms)-p.x)<=6 }
+        func distance(_ tick:Tick) -> CGFloat {
+            abs(x(tick.ms)-p.x) + (tick.kind == "annotation" ? 0 : tick.kind == "host" ? 7 : 14)
+        }
+        return matches.min { distance($0)<distance($1) }
     }
-    override func mouseExited(with event:NSEvent) { hover?(nil,0) }
+
+    var baseHint:String?
+    override func mouseMoved(with event:NSEvent) {
+        let p = convert(event.locationInWindow,from:nil)
+        let tick = hit(p)
+        let ms = tick?.ms ?? max(0,min(duration-1,point(p.x)))
+        toolTip = (tick?.name ?? tick?.text).map { clockLabel(ms)+" · "+$0 } ?? baseHint
+        hover?(ms,p.x)
+    }
+    override func mouseExited(with event:NSEvent) { toolTip = baseHint; hover?(nil,0) }
 
     override func draw(_ rect:NSRect) {
         NSColor.controlAccentColor.withAlphaComponent(0.1).setFill()
@@ -171,6 +190,7 @@ private func clockLabel(_ ms:Int) -> String {
         for tick in visibleTicks where tick.kind != "annotation" {
             let point = x(tick.ms)
             if tick.kind == "drag" { NSRect(x:point,y:13,width:2,height:4).fill() }
+            else if tick.kind == "host" { NSRect(x:point-1,y:10,width:2,height:10).fill() }
             else { NSBezierPath(ovalIn:NSRect(x:point-2.5,y:12,width:5,height:5)).fill() }
         }
         for ms in [start,end] { NSBezierPath(roundedRect:NSRect(x:x(ms)-4,y:0,width:8,height:bounds.height),xRadius:3,yRadius:3).fill() }
@@ -188,8 +208,7 @@ private func clockLabel(_ ms:Int) -> String {
         let p = convert(event.locationInWindow,from:nil)
         let a = abs(x(start)-p.x), b = abs(x(end)-p.x)
         handle = min(a,b) <= 8 ? (a < b ? -1 : 1) : 0
-        if abs(p.y-15) < 7,
-           let tick = visibleTicks.min(by:{abs(x($0.ms)-p.x)<abs(x($1.ms)-p.x)}), abs(x(tick.ms)-p.x) <= 7,
+        if let tick = hit(p),
            handle == 0 || tick.kind == "annotation" {
             handle = 0
             select(tick.ms)
@@ -259,6 +278,7 @@ private func clockLabel(_ ms:Int) -> String {
         picture.wantsLayer = true
         picture.layer = AVPlayerLayer(player:player)
         track.toolTip = label("두 손가락으로 확대 · 좌우 스크롤로 이동 · I와 O로 구간 설정","Pinch to zoom · Scroll sideways to pan · I and O set bounds")
+        track.baseHint = track.toolTip
         picture.frame = NSRect(x:0,y:176,width:w,height:h)
         track.frame = NSRect(x:12,y:113,width:w-24,height:52)
         func button(_ b:NSButton,_ title:String,_ action:Selector,_ key:String = "") -> NSButton {
@@ -289,7 +309,26 @@ private func clockLabel(_ ms:Int) -> String {
             stack.frame = NSRect(x:16,y:y,width:w-32,height:30)
             return stack
         }
-        let transport = row([play,time,NSView(),reset],77)
+        var controls:[NSView] = [play,time,NSView()]
+        if !notes.isEmpty {
+            let jumps = NSPopUpButton(frame:.zero,pullsDown:true)
+            jumps.addItem(withTitle:label("메모 ","Notes ")+String(notes.count))
+            for (index,note) in notes.enumerated() {
+                let text = note.text?.prefix(36) ?? ""
+                let title = clockLabel(note.ms)+(text.isEmpty ? "" : "   "+text)
+                let item = NSMenuItem(title:title,action:#selector(jump(_:)),keyEquivalent:"")
+                item.tag = index
+                item.target = self
+                jumps.menu?.addItem(item)
+            }
+            jumps.widthAnchor.constraint(equalToConstant:104).isActive = true
+            controls.append(jumps)
+            let back = button(NSButton(),"",#selector(replay))
+            back.image = NSImage(systemSymbolName:"gobackward.5",accessibilityDescription:label("5초 전부터 재생","Play from 5 seconds earlier"))
+            back.toolTip = label("5초 전부터 재생","Play from 5 seconds earlier")
+            controls.append(back)
+        }
+        let transport = row(controls+[reset],77)
         let actions = row([type,NSView(),copy,save],12)
         detail.frame = NSRect(x:18,y:50,width:w-36,height:20)
         for view in [picture,track,transport,detail,actions] { panel.contentView?.addSubview(view) }
@@ -377,6 +416,15 @@ private func clockLabel(_ ms:Int) -> String {
         player.pause()
         player.seek(to:stamp(track.cursor),toleranceBefore:.zero,toleranceAfter:.zero)
         refresh()
+    }
+    @objc private func jump(_ sender:NSMenuItem) {
+        track.select(notes[sender.tag].ms)
+        panel.makeFirstResponder(track)
+    }
+    @objc private func replay() {
+        let ms = max(track.start,rewindNote(min(track.end,track.cursor)))
+        track.select(ms)
+        toggle()
     }
     @objc private func all() { track.zoom(0,at:0); track.start = 0; track.end = track.duration; track.select(0) }
     @objc func toggle() {

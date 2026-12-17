@@ -150,11 +150,24 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         None
     };
     let mut counts = crate::review::Counts::default();
+    let mut blocks: Vec<[u64; 3]> = Vec::new();
+    let mut offset = 0;
     let mut append = |mut event: Value, durable: bool| -> Result<Value> {
         if durable || event["kind"] != "annotation" {
             event["ms"] = timeline::elapsed(start, now()?).into();
         }
-        writeln!(log, "{event}")?;
+        let mut line = serde_json::to_vec(&event)?;
+        line.push(b'\n');
+        log.write_all(&line)?;
+        let ms = event["ms"].as_u64().context("Missing event time")?;
+        match blocks.last_mut() {
+            Some([begin, low, high]) if offset - *begin < 65536 => {
+                *low = (*low).min(ms);
+                *high = (*high).max(ms);
+            }
+            _ => blocks.push([offset, ms, ms]),
+        }
+        offset += line.len() as u64;
         if durable || event["kind"] == "annotation" {
             log.sync_data()?;
         }
@@ -286,7 +299,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
             "version":env!("CARGO_PKG_VERSION"), "changes":changes, "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
             "audio": (mode=="mic").then_some(audio), "peakDbFS": peak,
             "scope": target, "input": input, "inputUnavailable": unavailable,
-            "events": counts.summary(), "eventBytes": log.metadata()?.len()
+            "events": counts.summary(), "eventBlocks":blocks, "eventBytes": log.metadata()?.len()
         }),
     )?;
     if let Some(file) = &mut diagnostics {

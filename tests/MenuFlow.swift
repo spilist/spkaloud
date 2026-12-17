@@ -107,7 +107,10 @@ import AppKit
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
                 track.hover?(nil,0)
                 precondition(summary.ticks?.first(where:{ $0.kind == "annotation" })?.text == "여기")
-                track.select(1250)
+                let controls = panel.contentView!.subviews.compactMap { $0 as? NSStackView }.flatMap { $0.arrangedSubviews }
+                let menu = controls.compactMap { $0 as? NSPopUpButton }.first(where: { $0.pullsDown })!.menu!
+                menu.performActionForItem(at:1)
+                precondition(track.cursor == 1250)
                 let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
                 for _ in 0..<60 where caption.isHidden {
                     try? await Task.sleep(for:.milliseconds(50))

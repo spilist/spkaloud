@@ -22,6 +22,8 @@ struct Response: Decodable {
     let notes: [String]?
     let level: Int?
     let savedAnnotationMs:Int?
+    let peakDbFS:Int?
+    let events:[String:Int]?
     let id: String?
     let microphone: Bool?
     let scope: String?
@@ -383,7 +385,7 @@ struct Response: Decodable {
         guard let button = item.button else { return }
         guard active != nil else {
             button.title = ""
-            button.image = problem == nil ? Mark.idle : NSImage(systemSymbolName:"exclamationmark.triangle",accessibilityDescription:problem?.localizedDescription)
+            button.image = problem == nil && (reviewable?.notes ?? []).isEmpty ? Mark.idle : NSImage(systemSymbolName:"exclamationmark.triangle",accessibilityDescription:problem?.localizedDescription ?? button.toolTip)
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
@@ -408,6 +410,9 @@ struct Response: Decodable {
         if let message {
             button.toolTip = message
             button.image = NSImage(systemSymbolName:"exclamationmark.triangle.fill",accessibilityDescription:message)
+        } else if marking {
+            button.toolTip = label("메모 준비 중…","Preparing note…")
+            button.image = NSImage(systemSymbolName:"pencil.tip",accessibilityDescription:button.toolTip)
         } else if now < savedUntil {
             let saved = label("메모 저장됨","Note saved")
             button.toolTip = saved
@@ -524,10 +529,17 @@ struct Response: Decodable {
             formatter.doesRelativeDateFormatting = true
             formatter.dateStyle = .short
             formatter.timeStyle = .short
+            var facts:[String] = []
+            if let recording = reviewable {
+                if recording.microphone == false { facts.append(label("마이크 꺼짐","Mic off")) }
+                else if let db = recording.peakDbFS, db >= -50 { facts.append(label("마이크 입력 감지","Mic signal detected")) }
+                if let count = recording.events?["annotations"], count>0 { facts.append(label("메모 ","Notes ")+String(count)) }
+            }
             let length = reviewable?.durationMs.map { String(format:"%d:%02d",$0/60000,$0/1000%60) }
-            lastEntry?.subtitle = ([formatter.string(from:date)] + [length].compactMap{$0} + notes).joined(separator:" · ")
+            lastEntry?.subtitle = ([formatter.string(from:date)] + [length].compactMap{$0} + notes + facts).joined(separator:" · ")
             if phase == .idle {
-                item.button?.toolTip = ([label("녹화 저장됨","Recording saved")] + [length].compactMap{$0} + notes).joined(separator:" · ")
+                let peak = reviewable?.peakDbFS.map { label("최대 ","Peak ")+String($0)+" dBFS" }
+                item.button?.toolTip = ([label("녹화 저장됨","Recording saved")] + [length,peak].compactMap{$0} + notes + facts).joined(separator:" · ")
             }
         }
     }
@@ -696,8 +708,9 @@ struct Response: Decodable {
     @objc private func annotate() {
         guard phase == .recording, let id = active?.id, !marking else { return }
         marking = true
+        tick()
         Task {
-            defer { marking = false }
+            defer { marking = false; tick() }
             do { _ = try await run(["annotate",id]) }
             catch { alert(error.localizedDescription) }
         }

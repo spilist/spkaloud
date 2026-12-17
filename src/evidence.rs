@@ -10,6 +10,10 @@ fn duration(summary: &Value) -> Result<u64> {
         .context("No readable duration")
 }
 
+fn note(row: &Value) -> bool {
+    policy::explicit_note(review::is_host(row), row["kind"] == "annotation")
+}
+
 fn actions(summary: &Value, lo: u64, hi: u64, mut accept: impl FnMut(&Value, u64)) -> Result<()> {
     if !summary["eventLog"].is_string() {
         return Ok(());
@@ -79,14 +83,17 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
             }
             drag = Some(ms);
         }
-        ticks.push(if kind == "annotation" {
+        ticks.push(if note(row) {
             row.clone()
+        } else if review::is_host(row) {
+            json!({"ms":ms,"kind":kind,"name":row["kind"]})
         } else {
             json!({"ms":ms,"kind":kind})
         });
     })?;
     ticks.sort_by_key(|v| v["ms"].as_u64());
-    summary["ticks"] = json!(ticks);
+    summary.as_object_mut().unwrap().remove("eventBlocks");
+    summary["ticks"] = ticks.into();
     Ok(summary)
 }
 
@@ -108,8 +115,13 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     for [ms, score] in changes(&s, lo, hi)? {
         cues.push((ms, "visual", score.min(2000)));
     }
+    let mut explicit = Vec::new();
     let mut click = None;
     actions(&s, lo, hi, |row, ms| {
+        if note(row) {
+            explicit.push((ms, json!({"ms":ms,"signals":["annotation"],"samples":1})));
+            return;
+        }
         let (kind, score) = match row["kind"].as_str() {
             _ if review::is_host(row) => ("host", 3500),
             Some("click" | "doubleClick" | "rightClick") => {
@@ -121,7 +133,6 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
                     ("click", 2200)
                 }
             }
-            Some("annotation") => ("annotation", 30000),
             Some("drag") => ("drag", 2100),
             Some("command") if row["action"] == "undo" => ("undo", 5500),
             Some("typing" | "scroll") => ("input", 400),
@@ -165,8 +176,8 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
             json!({"ms":ms,"signals":reasons.keys().collect::<Vec<_>>(),"samples":burst.len()}),
         ));
     }
-    let total = rows.len();
-    if total > 24 {
+    let total = rows.len() + explicit.len();
+    if rows.len() > 24 {
         let width = (hi - lo).div_ceil(12);
         let mut count = [0usize; 12];
         rows.sort_by_key(|r| std::cmp::Reverse(r.0));
@@ -175,9 +186,15 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
             row.2 = *bucket;
             *bucket += 1;
         }
-        rows.sort_by_key(|r| (r.0 < 30000, r.2 != 0, std::cmp::Reverse(r.0), r.2));
+        rows.sort_by_key(|r| (r.2 != 0, std::cmp::Reverse(r.0), r.2));
         rows.truncate(24);
     }
+    let annotations = explicit.len();
+    rows.extend(
+        explicit
+            .into_iter()
+            .map(|(ms, item)| (u64::MAX, ms, 0, item)),
+    );
     let best = rows.iter().max_by_key(|r| r.0).map(|r| r.1);
     rows.sort_by_key(|r| r.1);
     let mut gaps = Vec::new();
@@ -194,7 +211,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"sampled":true, "outsideDefaultWindowsMs":gaps,"sequential":["review",s["id"],lo.to_string(),hi.to_string()],
+        json!({"sampled":true,"annotations":annotations, "outsideDefaultWindowsMs":gaps,"sequential":["review",s["id"],lo.to_string(),hi.to_string()],
         "id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
         "moments":rows.into_iter().map(|r|r.3).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
         "coverage":review::coverage(&s),
@@ -217,11 +234,13 @@ fn context(
         "Time outside selected interval"
     );
     let (mut lo, mut hi) = policy::neighborhood(at, 1500, end, start, stop);
+    let mut held = None;
     if s["eventLog"].is_string() && s["events"]["annotations"].as_u64() != Some(0) {
         actions(s, at, at + 1, |row, _| {
-            if row["kind"] == "annotation" && !review::is_host(row) {
-                lo = at.saturating_sub(5000).max(start);
+            if note(row) {
+                lo = policy::rewind_note(at).max(start);
                 let until = row["untilMs"].as_u64().unwrap_or(at).max(at);
+                held = Some(until.min(stop - 1));
                 hi = until.saturating_add(1500).min(stop);
             }
         })?;
@@ -231,7 +250,7 @@ fn context(
     let mut count = 0;
     actions(s, lo, hi, |row, ms| {
         count += 1;
-        if ticks.len() < 32 || (!review::is_host(row) && row["kind"] == "annotation") {
+        if ticks.len() < 32 || note(row) {
             let mut item = json!({"ms":ms,"kind":row["kind"]});
             if review::is_host(row) {
                 item["host"] = true.into();
@@ -255,6 +274,14 @@ fn context(
         result,
         (result + 300).min(hi - 1),
     ];
+    if let Some(until) = held {
+        let prior = changes
+            .iter()
+            .rev()
+            .find(|p| p[0] < at)
+            .map_or(lo, |p| p[0].saturating_sub(150).max(lo));
+        times = vec![lo, prior, at, (until + 300).min(hi - 1)];
+    }
     times.dedup();
     let available = s["eventLog"].is_string();
     let mut evidence = json!({"ms":at,"fromMs":lo,"toMs":hi,"actions":available.then_some(ticks),"actionCount":available.then_some(count),
@@ -325,11 +352,12 @@ pub fn around(root: &Path, id: &str, at: u64, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn anchors(s: &Value) -> Result<BTreeMap<(String, String), Vec<u64>>> {
+fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, String), Vec<u64>>> {
     let mut result = BTreeMap::<(String, String), Vec<u64>>::new();
     actions(s, 0, duration(s)?, |row, ms| {
         if review::is_host(row)
             && let Some(kind) = row["kind"].as_str()
+            && requested.is_none_or(|name| name == kind)
         {
             result
                 .entry((kind.to_owned(), row["data"].to_string()))
@@ -343,15 +371,18 @@ fn anchors(s: &Value) -> Result<BTreeMap<(String, String), Vec<u64>>> {
 pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     let before = review::read(root, a)?;
     let after = review::read(root, b)?;
-    let (first, second, alignment) = if let [x, y] = args {
+    let (first, second, alignment) = if let [x, y] = args
+        && *x != "--event"
+    {
         (
             review::time(x)?,
             review::time(y)?,
             "explicit times".to_string(),
         )
     } else {
-        let other = anchors(&after)?;
-        let matches = anchors(&before)?
+        let requested = args.get(1).copied();
+        let other = anchors(&after, requested)?;
+        let matches = anchors(&before, requested)?
             .into_iter()
             .filter_map(|(kind, times)| {
                 let ([x], [y]) = (times.as_slice(), other.get(&kind)?.as_slice()) else {
@@ -362,7 +393,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             .collect::<Vec<_>>();
         ensure!(
             matches.len() == 1,
-            "Need one unique shared event with matching kind and data. Pass TIME_BEFORE TIME_AFTER"
+            "Need one unique shared event with matching kind and data. Pass --event KIND or TIME_BEFORE TIME_AFTER"
         );
         matches.into_iter().next().unwrap()
     };

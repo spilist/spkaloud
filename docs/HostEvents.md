@@ -27,3 +27,32 @@ check spka events ID. A host row has a data field even when its value is null.
 Confirm that a stale ID fails and the host stays usable without spka.
 For spka compare, use one unique shared kind and JSON data pair across
 authorized test runs, or pass explicit times. Never send content for matching.
+
+## Try alignment offline
+
+From the repository root, use the synthetic sample twice to test matching.
+No recording or connection to a running app is required.
+
+```sh
+SPKA_HOME="$PWD/docs/sample" spka compare latest latest --event closePreview
+```
+
+Both sides should identify 1958 ms. For a real comparison, pass the two
+specific recording IDs. Use a shared synthetic scenario key for repeatable
+fixtures. Real session-local IDs may differ. If the key differs or repeats,
+supply two observed times instead. Check the frames after the event.
+
+A host can invoke the same executable directly from Rust. Run this on the
+host's bounded worker after the user has agreed to the connection. Build the
+payload from allowlisted values with a JSON encoder for variable data.
+
+```rust
+fn applied(cli: &std::path::Path, session: &str) -> std::io::Result<std::process::Output> {
+    std::process::Command::new(cli)
+        .args(["event", session, "change.applied", r#"{"request":"r7","item":"i3"}"#])
+        .output()
+}
+```
+
+Check both the process result and exit status. Parse stdout only on success.
+Keep the app usable if the recorder has closed.

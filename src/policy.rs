@@ -1,3 +1,11 @@
+pub fn explicit_note(host: bool, marked: bool) -> bool {
+    !host && marked
+}
+
+pub fn rewind_note(ms: u64) -> u64 {
+    ms.saturating_sub(5000)
+}
+
 pub fn page(cursor: u64, lo: u64, hi: u64) -> (u64, u64, u64) {
     (
         lo.max(cursor.saturating_sub(2000)),

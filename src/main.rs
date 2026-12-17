@@ -211,7 +211,7 @@ Find the moment
   spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
   spka review INPUT [START END] [--at TIME] [--out DIR]    One minute at a time
   spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END]
-  spka compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
+  spka compare BEFORE AFTER [--event KIND | TIME_BEFORE TIME_AFTER]
 
 Save only what you need
   spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav

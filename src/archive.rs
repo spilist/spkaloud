@@ -128,6 +128,7 @@ fn receipt(mut summary: Value) -> Value {
     if let Some(record) = summary.as_object_mut() {
         record.remove("audio");
         record.remove("changes");
+        record.remove("eventBlocks");
     }
     summary
 }
