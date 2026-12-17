@@ -69,6 +69,8 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 - **Voice** · The menu icon responds to microphone level. During a menu recording, look for a warning after 30 seconds of very low input or when less than 256 MiB is free. System audio is excluded. With Reduce Motion or a CLI-initiated recording, the icon stays still.
 - **Interactions** · Optional on macOS 15.2+. Logs pointer actions and, for apps and windows, selected commands and typing activity. Automatic events omit typed characters and clipboard contents. The movie may still show private documents or notifications.
 
+The development and installed apps have separate Input Monitoring permissions. On source builds after 0.2.0 choose **Interactions → Request Access for This App…**. If no prompt appears, use **Show This App in Finder**, allow that copy in System Settings and relaunch it. During recording, `input: off` in `spka status` means that session has no interaction log.
+
 ## Review the feedback
 
 After stopping, choose **Copy Original Review Request** and paste into a local agent. The request points to the recording folder including its events.

@@ -29,6 +29,7 @@ struct Response: Decodable {
     let microphone: Bool?
     let scope: String?
     let input: String?
+    let inputUnavailable:Bool?
     let elapsedMs: Int?
 }
 
@@ -209,13 +210,15 @@ struct Response: Decodable {
         actionEntry?.title = label("조작 기록","Interactions") + (actions?.configured == false ? "…" : "")
         actionEntry?.state = blocked ? .mixed : (enabled ? .on : .off)
         actionEntry?.isEnabled = actions?.supported == true && !setting
-        actionEntry?.subtitle = blocked ? label("입력 모니터링 접근 불가","Input Monitoring unavailable") : nil
+        let appName = Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String ?? "spkaloud"
+        actionEntry?.subtitle = blocked ? label("\(appName) · 입력 모니터링 필요","\(appName) · Input Monitoring required") : nil
         if let entry = actionEntry {
             if blocked && entry.submenu == nil {
                 let warning = NSImage(systemSymbolName:"exclamationmark.triangle.fill",accessibilityDescription:entry.subtitle)
                 entry.mixedStateImage = warning?.withSymbolConfiguration(.init(paletteColors:[.systemOrange]))
                 let options = NSMenu()
                 for (title,selector) in [
+                    (label("이 앱에 권한 요청…","Request Access for This App…"),#selector(requestInput)),
                     (label("시스템 설정 열기…","Open System Settings…"),#selector(inputSettings)),
                     (label("Finder에서 이 앱 보기","Show This App in Finder"),#selector(revealApp)),
                     (label("조작 기록 끄기","Turn Off Interactions"),#selector(review))
@@ -464,7 +467,8 @@ struct Response: Decodable {
             let name = active.scope.flatMap(Target.init(rawValue:))?.name ?? "spkaloud"
             let mic = active.microphone == true ? label("마이크 켜짐","Mic On") : label("마이크 꺼짐","Mic Off")
             let inputs = ["commands":label("조작 기록","Interactions"),"pointer":label("포인터만","Pointer Only")]
-            let input = inputs[active.input ?? ""] ?? label("조작 기록 꺼짐","Interactions Off")
+            let input = active.inputUnavailable == true ? label("조작 기록 불가","Interactions Unavailable") :
+                inputs[active.input ?? ""] ?? label("조작 기록 꺼짐","Interactions Off")
             let summary = [name,mic,input].joined(separator:" · ")
             menu.addItem(.sectionHeader(title:summary))
             item.button?.toolTip = summary
@@ -774,6 +778,8 @@ struct Response: Decodable {
     @objc private func permissionSettings() {
         openPrivacy(problem == .microphone ? "Microphone" : "ScreenCapture")
     }
+
+    @objc private func requestInput() { readSettings("on") }
 
     @objc private func inputSettings() { openPrivacy("ListenEvent") }
 

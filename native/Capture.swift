@@ -252,7 +252,8 @@ struct Capture {
         let input = activity?.start() ?? "off"
         defer { activity?.stop() }
         let outside = badgeSafe(window:scopeName == "window",app:scopeName == "app",foreign:foreign)
-        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input,outside ? "badge" : "none")
+        let blocked = input == "off" && InteractionSettings.enabled && InteractionSettings.supported
+        print("ready",Int(sink.queue.sync {sink.first!.seconds} * 1000),input,outside ? "badge" : "none",blocked ? "unavailable" : "")
         fflush(stdout)
         let stop = DispatchSemaphore(value: 0)
         let mark = DispatchSemaphore(value:0)

@@ -31,12 +31,16 @@ import AppKit
                 _ = await find(microphone,state:.off)
                 let (menu,index) = await find(actions,state:.mixed)
                 let row = menu.items[index]
-                precondition(row.subtitle == label("입력 모니터링 접근 불가","Input Monitoring unavailable"))
+                precondition(row.subtitle == label("spkaloud · 입력 모니터링 필요","spkaloud · Input Monitoring required"))
                 precondition(row.mixedStateImage != nil)
                 precondition(!menu.items.contains { $0.title.contains(label("입력 모니터링","Input Monitoring")) })
                 _ = await find(recent)
                 precondition(!menu.items.contains { !$0.isHidden && $0.title == label("녹화 검토…","Review Recording…") })
                 let options = row.submenu!
+                let retry = options.indexOfItem(withTitle:label("이 앱에 권한 요청…","Request Access for This App…"))
+                precondition(retry >= 0)
+                options.performActionForItem(at:retry)
+                _ = await find(actions,state:.mixed)
                 let disable = options.indexOfItem(withTitle:label("조작 기록 끄기","Turn Off Interactions"))
                 precondition(disable >= 0)
                 options.performActionForItem(at:disable)

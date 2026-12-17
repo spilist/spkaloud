@@ -12,6 +12,9 @@ cp target/spkaloud.icns "$contents/Resources/"
 cp target/release/{spka,spka-capture,spkaloud} "$contents/MacOS/"
 cp native/App.plist "$contents/Info.plist"
 plutil -replace CFBundleIdentifier -string "$id" "$contents/Info.plist"
+if [[ $id == *.dev ]]; then
+    plutil -insert CFBundleDisplayName -string "spkaloud Dev" "$contents/Info.plist"
+fi
 if [[ $debug == 1 ]]; then
     plutil -insert LSEnvironment -json '{"SPKA_DEBUG":"1"}' "$contents/Info.plist"
 fi

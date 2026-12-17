@@ -120,7 +120,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         let _ = writeln!(
             file,
             "{}",
-            json!({"stage":"ready","scope":target,"input":input,"microphone":mode=="mic"})
+            json!({"stage":"ready","scope":target,"input":input,"inputUnavailable":unavailable,"microphone":mode=="mic"})
         );
     }
     let debug = diagnostics.is_some();
@@ -192,7 +192,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2]) -> Result<()> 
         "Recording ({mode}) — {} — Ctrl+C to finish",
         dir.canonicalize()?.display()
     );
-    let state = json!({"elapsedMs":timeline::elapsed(start,now()?), "id":dir,"input":input,"microphone":mode=="mic","scope":target,"badge":flags.contains(&"badge")});
+    let state = json!({"elapsedMs":timeline::elapsed(start,now()?), "id":dir,"input":input,"inputUnavailable":unavailable,"microphone":mode=="mic","scope":target,"badge":flags.contains(&"badge")});
     println!("{state}");
     std::io::stdout().flush()?;
     let mut waiting = None;
