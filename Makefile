@@ -8,7 +8,7 @@ CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift nati
 APP := target/build/spkaloud.app
 DEV_IDENTITY = $(shell /usr/bin/security find-identity -v -p codesigning | awk '/"Apple Development:/ { id=$$2; n++ } END { print (n==1 ? id : "-") }')
 SIGN_IDENTITY ?= $(if $(filter app,$@),$(DEV_IDENTITY),-)
-DEV_APP := target/local/spkaloud.app
+DEV_APP := target/local/spkaloud Dev.app
 app: APP := $(DEV_APP)
 app: ID := com.spilist.spkaloud.dev
 bundle: ID := com.spilist.spkaloud

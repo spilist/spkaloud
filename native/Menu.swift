@@ -154,7 +154,7 @@ struct Response: Decodable {
             refresh()
         }
         render()
-        readSettings()
+        readSettings(CommandLine.arguments.dropFirst().first == "--request-input" ? "on" : nil)
     }
 
     func menuWillOpen(_ menu:NSMenu) {
