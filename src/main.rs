@@ -55,7 +55,16 @@ fn main() -> Result<()> {
         libc::umask(0o077);
     }
     let args: Vec<_> = env::args().skip(1).collect();
-    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    let mut args: Vec<_> = args.iter().map(String::as_str).collect();
+    let crop = match args.as_slice() {
+        ["overview" | "review" | "around" | "frame", _, "--crop", ..] => {
+            ensure!(args.len() > 3, "Expected --crop pick or --crop X,Y,W,H");
+            let rect = args[3];
+            args.drain(2..4);
+            Some(rect)
+        }
+        _ => None,
+    };
     let root = match env::var_os("SPKA_HOME") {
         Some(p) => PathBuf::from(p),
         None => PathBuf::from(env::var_os("HOME").context("HOME missing")?).join("Movies/spkaloud"),
@@ -160,11 +169,13 @@ fn main() -> Result<()> {
         }
         ["review"] | ["review", "--help"] => {
             println!(
-                "spka review INPUT [START END] [--at TIME] [--all] [--out DIR]
+                "spka review INPUT [--crop pick|X,Y,W,H] [START END] [--at TIME] [--all] [--out DIR]
+Place --crop after INPUT for review, overview, around or frame. Drag on the recorded
+frame or supply left,top,width,height in 0–10000 units. Cropping changes images only.
 Preview one minute. --all streams one JSON line per page through the end of the range.
 Add --out for a sheet and optional review WAV up to 16 kHz. Use audio for original rate.
 paddedMs and captureGapsMs are missing evidence. Repeated pictures share a cell.
-Each annotations entry opens one marked time via spka around. Follow next until null. pageMs covers new time, contextMs includes
+Follow annotations to spka around. There, exact revisits the note and context covers the lead-in and result. Follow next until null. pageMs covers new time, contextMs includes
 up to two seconds of overlap on each side within START END. Audio begins at contextMs[0].
 Use a fresh folder per recording. Retry the same command to reuse verified pages.
 Resume with source.id from page.json (original path for files), rangeMs and --at nextAtMs.
@@ -172,14 +183,14 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             );
             Ok(())
         }
-        ["review", id, rest @ ..] => evidence::page(&root, id, rest),
-        ["around", id, at, rest @ ..] => evidence::around(&root, id, review::time(at)?, rest),
+        ["review", id, rest @ ..] => evidence::page(&root, id, rest, crop),
+        ["around", id, at, rest @ ..] => evidence::around(&root, id, review::time(at)?, rest, crop),
         ["compare", before, after] | ["compare", before, after, _, _] => {
             evidence::compare(&root, before, after, &args[3..])
         }
         ["events", id] => review::events(&root, id, 0, u64::MAX),
         ["overview", id, rest @ ..] if rest.len() <= 1 => {
-            review::overview(&root, id, rest.first().copied())
+            review::overview(&root, id, rest.first().copied(), crop)
         }
         [
             kind @ ("audio" | "clip" | "video" | "silent"),
@@ -195,11 +206,12 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             review::time(to)?,
             dest.as_ref(),
         ),
-        ["frame", id, ms, dest] => review::frame(
-            &review::inspect(&root, id)?,
-            review::time(ms)?,
-            dest.as_ref(),
-        ),
+        ["frame", id, ms, dest] => {
+            let mut s = review::read(&root, id)?;
+            let at = review::time(ms)?;
+            review::select(&mut s, at, crop)?;
+            review::frames(&s, &[(at, dest.into())], None)
+        }
         [] | ["--help"] => {
             println!(
                 "spka — record spoken feedback and check a fix
@@ -215,7 +227,7 @@ Record
 Find the moment
   spka inspect INPUT | open INPUT [TIME]
   spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
-  spka review INPUT [START END] [--at TIME] [--all] [--out DIR]    One minute at a time
+  spka review INPUT [--crop pick|X,Y,W,H] [START END] [--at TIME] [--all] [--out DIR]    One minute at a time
   spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END] [--requests]
   spka compare BEFORE AFTER [--event KIND | TIME_BEFORE TIME_AFTER]
 
@@ -227,6 +239,7 @@ Save only what you need
 Manage
   spka home | actions [on|off] | latest | recent | list | recover ID NEW_FILE.mp4 | --version
 
+To zoom in, put --crop pick after INPUT for review, overview, around or frame.
 INPUT: ID, latest, recording or clip folder, or a local MP4 or MOV without events.
 Times in milliseconds or M:SS.mmm. End is exclusive."
             );

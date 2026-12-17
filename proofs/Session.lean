@@ -124,6 +124,14 @@ theorem scopeOnlyNarrows (lo hi atMs radius duration : Nat)
   simp only [clipped, neighborhood]
   omega
 
+theorem noteContext (lo hi mark finish duration : Nat)
+    (inside : lo ≤ mark ∧ mark < hi ∧ mark ≤ finish ∧ finish ≤ hi ∧ hi ≤ duration) :
+    let first := clipped max min lo hi (neighborhood (· - ·) (· + ·) min mark 60000 duration)
+    let last := clipped max min lo hi (neighborhood (· - ·) (· + ·) min finish 60000 duration)
+    lo ≤ first.1 ∧ first.1 ≤ mark ∧ mark < last.2 ∧ finish ≤ last.2 ∧ last.2 ≤ hi := by
+  simp only [clipped, neighborhood]
+  omega
+
 def side (after : Bool) := if after then "after-" else "before-"
 
 theorem distinctSides (a b : String) : side false ++ a ≠ side true ++ b := by

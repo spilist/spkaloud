@@ -155,6 +155,9 @@ struct Capture {
             case "scan" where args.count == 4:
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
                 try await Media(args[1]).scan(start,end)
+            case "select" where args.count == 3:
+                guard let ms = Int(args[2]), ms >= 0 else { throw Failure("Invalid frame time") }
+                try await Media(args[1]).select(ms)
             case "frame" where args.count >= 4: try await frames(args)
             case "review" where args.count == 2: try await Media(args[1]).review()
             case "clip", "audio", "video", "silent":
@@ -166,18 +169,16 @@ struct Capture {
     }
 
     static func frames(_ args:[String]) async throws {
-        let source = AVAssetImageGenerator(asset:Media(args[1]).asset)
-        source.appliesPreferredTrackTransform = true
-        source.requestedTimeToleranceBefore = .zero
-        source.requestedTimeToleranceAfter = .zero
+        let source = Media(args[1]).generator()
         let crop = args.count >= 7 && args[2] == "--crop"
-        let begin = crop ? 5 : 2
+        let focus = args[2] == "--focus" ? try JSONDecoder().decode([Int].self,from:Data(args[3].utf8)) : nil
+        let begin = crop ? 5 : focus == nil ? 2 : 4
         try check((args.count-begin).isMultiple(of:2),"Invalid frame list")
         for i in stride(from:begin,to:args.count,by:2) {
             guard let ms = Int64(args[i]), ms >= 0 else { throw Failure("Invalid frame time") }
             let (image, _) = try await source.image(at:CMTime(value:ms,timescale:1000))
             try autoreleasepool {
-                try writeFrame(image,args[i+1])
+                try writeFrame(Media.focused(image,focus),args[i+1])
                 if crop && args[i] == args[3] {
                     let rects = try JSONDecoder().decode([[CGFloat]].self,from:Data(args[4].utf8))
                     let dir = URL(fileURLWithPath:args[i+1]).deletingLastPathComponent()

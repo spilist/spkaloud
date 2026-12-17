@@ -32,6 +32,7 @@ struct Annotation: Encodable {
     private var selected:Int
     private var earlier:NSImage?
     private let status:String
+    private let selecting:Bool
     private let left = NSButton()
     private let right = NSButton()
     private let ms:Int
@@ -48,7 +49,8 @@ struct Annotation: Encodable {
         NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
     }
 
-    init(_ frame:CGImage, on screen:NSScreen, ms:Int, opened:Double = ProcessInfo.processInfo.systemUptime, history:[EarlierFrame] = [], status:String) {
+    init(_ frame:CGImage, on screen:NSScreen, ms:Int, opened:Double = ProcessInfo.processInfo.systemUptime, history:[EarlierFrame] = [], status:String, selecting:Bool = false) {
+        self.selecting = selecting
         self.opened = opened
         self.history = history
         self.selected = history.count
@@ -113,7 +115,7 @@ struct Annotation: Encodable {
     private func updateHint() {
         let scene = selected == history.count ? label("지금","Now") : String(format:"−%.1fs",Double(ms-stamp)/1000)
         let prefix = history.isEmpty ? "" : scene + "   ·   "
-        hint.stringValue = prefix + label("드래그로 표시 · Esc 취소","Drag to mark · Esc cancels") + "   ·   " + status
+        hint.stringValue = selecting ? label("드래그로 검토 영역 선택 · Esc 취소","Drag to select the review area · Esc cancels") : prefix + label("드래그로 표시 · Esc 취소","Drag to mark · Esc cancels") + "   ·   " + status
         hint.sizeToFit()
         let width = min(max(1,bounds.width-104),hint.frame.width+24)
         hint.frame = CGRect(x:(bounds.width-width)/2,y:max(0,bounds.height-58),width:width,height:32)
@@ -180,6 +182,7 @@ struct Annotation: Encodable {
             box = .zero
             return
         }
+        if selecting { finish(""); return }
         let width = min(310,bounds.width)
         let x = box.maxX+8+width <= bounds.width ? box.maxX+8 : max(0,min(box.minX,bounds.width-width))
         let y = x > box.maxX ? box.minY : box.maxY+40 <= bounds.height ? box.maxY+8 : box.minY-40
@@ -201,15 +204,19 @@ struct Annotation: Encodable {
                 hint.isHidden = false
                 return true
             }
-            func unit(_ n:CGFloat,_ total:CGFloat) -> Int { Int((10000*n/total).rounded()) }
-            let x = unit(box.minX,bounds.width), y = unit(box.minY,bounds.height)
-            let w = unit(box.maxX,bounds.width)-x, h = unit(box.maxY,bounds.height)-y
-            guard w > 0, h > 0 else { return false }
-            let elapsed = Int((ProcessInfo.processInfo.systemUptime-opened)*1000)
-            close(Annotation(ms:stamp,markedMs:ms,untilMs:ms+elapsed,rect:[x,y,w,h],text:text))
+            finish(text)
         default: return false
         }
         return true
+    }
+
+    private func finish(_ text:String) {
+        func unit(_ n:CGFloat,_ total:CGFloat) -> Int { Int((10000*n/total).rounded()) }
+        let x = unit(box.minX,bounds.width), y = unit(box.minY,bounds.height)
+        let w = unit(box.maxX,bounds.width)-x, h = unit(box.maxY,bounds.height)-y
+        guard w > 0, h > 0 else { close(nil); return }
+        let elapsed = Int((ProcessInfo.processInfo.systemUptime-opened)*1000)
+        close(Annotation(ms:stamp,markedMs:ms,untilMs:ms+elapsed,rect:[x,y,w,h],text:text))
     }
 
     func close(_ result:Annotation?) {

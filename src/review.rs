@@ -142,6 +142,7 @@ fn movie(file: &Path) -> Result<Value> {
 }
 
 fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
+    summary["reviewCrop"] = Value::Null;
     let events = dir.join("events.jsonl");
     summary["eventLog"] = Value::Null;
     let mut notes = Vec::new();
@@ -281,14 +282,58 @@ pub fn visit(
     Ok(())
 }
 
-pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
-    let summary = read(root, id)?;
+pub fn select(s: &mut Value, at: u64, choice: Option<&str>) -> Result<()> {
+    let Some(choice) = choice else { return Ok(()) };
+    ensure!(
+        at < s["durationMs"].as_u64().context("Missing duration")?,
+        "Outside recording"
+    );
+    let rect: [u64; 4] = if choice == "pick" {
+        serde_json::from_value(analyze(
+            "select",
+            s["video"].as_str().context("Missing movie")?,
+            &[at.to_string()],
+        )?)?
+    } else {
+        serde_json::from_str(&format!("[{choice}]"))
+            .context("Expected --crop X,Y,W,H in units of 10000")?
+    };
+    let [x, y, w, h] = rect;
+    ensure!(
+        policy::valid_window(x, x.saturating_add(w), 10000)
+            && policy::valid_window(y, y.saturating_add(h), 10000),
+        "Crop outside image"
+    );
+    s["reviewCrop"] = json!(rect);
+    Ok(())
+}
+
+pub fn visual(s: &Value, kind: &str, tail: Value) -> Value {
+    let mut args = vec![json!(kind), s["id"].clone()];
+    if let Some(rect) = s["reviewCrop"].as_array() {
+        args.extend([
+            json!("--crop"),
+            json!(
+                rect.iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+        ]);
+    }
+    args.extend(tail.as_array().unwrap().iter().cloned());
+    Value::Array(args)
+}
+
+pub fn overview(root: &Path, id: &str, sheet: Option<&str>, crop: Option<&str>) -> Result<()> {
+    let mut summary = read(root, id)?;
+    select(&mut summary, 0, crop)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
     let mut bins = preview(&summary, 0, duration)?;
     Renderer::default().render(&summary, &mut bins, sheet.map(Path::new), None)?;
     println!(
         "{}",
-        json!({"id":summary["id"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
+        json!({"id":summary["id"],"crop":summary["reviewCrop"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
     );
     Ok(())
 }
@@ -299,13 +344,15 @@ fn window_width(from: u64, to: u64) -> u64 {
 
 pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
     let width = window_width(from, to);
-    let initial = summary["eventLog"].is_string().then_some(0);
+    let log = summary["eventLog"].is_string();
+    let initial =
+        (log && summary["input"] != "off" && summary["inputUnavailable"] != true).then_some(0);
     let mut bins: Vec<_> = (from..to)
         .step_by(width.try_into()?)
         .map(|start| {
             let end = start.saturating_add(width).min(to);
             let mut row =
-                json!({"fromMs":start,"toMs":end,"actions":initial,"annotationMs":[],"dragSamples":initial,"peakDbFS":null});
+                json!({"fromMs":start,"toMs":end,"actions":initial,"hostEvents":log.then_some(0),"annotationMs":[],"dragSamples":initial,"peakDbFS":null});
             if let Some(levels) = summary["levels"].as_array() {
                 let range = start.div_ceil(1000) as usize
                     ..end.div_ceil(1000).min(to / 1000).min(levels.len() as u64) as usize;
@@ -340,14 +387,15 @@ pub fn preview(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
                 bin["annotationMs"].as_array_mut().unwrap().push(ms.into());
             }
             let key = match row["kind"].as_str() {
-                _ if is_host(&row) => "actions",
+                _ if is_host(&row) => "hostEvents",
+                Some("annotation") => return Ok(()),
                 Some("move" | "release") => return Ok(()),
                 Some("drag") => "dragSamples",
                 _ => "actions",
             };
-            bin[key] = json!(bin[key].as_u64().unwrap() + 1);
-            if bin["firstActionMs"].as_u64().is_none_or(|first| ms < first) {
-                bin["firstActionMs"] = ms.into();
+            bin[key] = json!(bin[key].as_u64().unwrap_or(0) + 1);
+            if bin["firstEventMs"].as_u64().is_none_or(|first| ms < first) {
+                bin["firstEventMs"] = ms.into();
             }
             Ok(())
         })?;
@@ -384,11 +432,11 @@ impl Renderer {
             .map(|bin| {
                 json!({
                     "ms":bin["sampleMs"],"marks":bin["annotationMs"].as_array().unwrap().len(),
-                    "acted":bin["firstActionMs"].is_number()
+                    "acted":bin["firstEventMs"].is_number()
                 })
             })
             .collect();
-        let plan = json!({"width":window_width(from,to),"from":from,"to":to,"sheet":sheet,"voice":voice,"samples":samples});
+        let plan = json!({"width":window_width(from,to),"from":from,"to":to,"sheet":sheet,"voice":voice,"samples":samples,"crop":summary["reviewCrop"]});
         if self.0.is_none() {
             self.0 = Some(
                 crate::native()?
@@ -507,10 +555,6 @@ pub fn write_media(summary: &Value, kind: &str, from: u64, to: u64, media: &Path
     Ok(())
 }
 
-pub fn frame(summary: &Value, ms: u64, dest: &Path) -> Result<()> {
-    frames(summary, &[(ms, dest.to_owned())], None)
-}
-
 pub fn frames(
     summary: &Value,
     targets: &[(u64, std::path::PathBuf)],
@@ -520,7 +564,9 @@ pub fn frames(
     let mut cmd = crate::native()?;
     cmd.arg("frame")
         .arg(summary["video"].as_str().context("Missing video")?);
-    if let Some((ms, rect)) = crop {
+    if summary["reviewCrop"].is_array() {
+        cmd.arg("--focus").arg(summary["reviewCrop"].to_string());
+    } else if let Some((ms, rect)) = crop {
         cmd.arg("--crop")
             .arg(ms.to_string())
             .arg(serde_json::to_string(rect)?);

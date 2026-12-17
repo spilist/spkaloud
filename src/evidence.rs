@@ -270,6 +270,7 @@ fn context(
     }
     let changes = changes(s, lo, hi)?;
     let mut ticks = Vec::new();
+    let mut notes = BTreeMap::<u64, u64>::new();
     let mut count = 0;
     let mut automatic = 0;
     actions(s, lo, hi, |row, ms| {
@@ -279,10 +280,10 @@ fn context(
             item["host"] = true.into();
         } else {
             if !note(row) {
-                if automatic == 32 {
+                automatic += 1;
+                if automatic > 32 {
                     return;
                 }
-                automatic += 1;
             }
             for key in [
                 "action",
@@ -298,7 +299,17 @@ fn context(
                     item[key] = field.clone()
                 }
             }
-            review::project_note(&mut item, 0, hi);
+            if note(row) {
+                let until = row["untilMs"].as_u64().unwrap_or(ms).max(ms).min(stop);
+                notes
+                    .entry(ms)
+                    .and_modify(|last| *last = (*last).max(until))
+                    .or_insert(until);
+                item["source"] = "userNote".into();
+            } else {
+                item["source"] = "interaction".into();
+            }
+            review::project_note(&mut item, 0, stop);
         }
         ticks.push(item)
     })?;
@@ -323,8 +334,29 @@ fn context(
     }
     times.dedup();
     let available = s["eventLog"].is_string();
-    let mut evidence = json!({"omittedActions":count-ticks.len(),"ms":at,"fromMs":lo,"toMs":hi,"actions":available.then_some(ticks),"actionCount":available.then_some(count),
+    let observed = available && s["input"] != "off" && s["inputUnavailable"] != true;
+    let mut evidence = json!({"omittedActions":count-ticks.len(),"ms":at,"fromMs":lo,"toMs":hi,
+        "actions":available.then_some(ticks),"eventCount":available.then_some(count),"actionCount":observed.then_some(automatic),
         "coverage":review::coverage(s),"changes":changes});
+    let links = notes
+        .into_iter()
+        .map(|(ms, until)| {
+            let (a, _) = policy::neighborhood(ms, 60000, end, start, stop);
+            let (_, b) = policy::neighborhood(until, 60000, end, start, stop);
+            let exact = review::visual(
+                s,
+                "around",
+                json!([ms.to_string(), start.to_string(), stop.to_string()]),
+            );
+            let context = review::visual(
+                s,
+                "review",
+                json!([a.to_string(), b.to_string(), "--all", "--out", "NEW_DIR"]),
+            );
+            json!({"ms":ms,"untilMs":until,"exact":exact,"context":context})
+        })
+        .collect::<Vec<_>>();
+    evidence["crop"] = s["reviewCrop"].clone();
     if let Some(dest) = output {
         review::stage(dest, |dir| {
             let targets = times
@@ -338,7 +370,11 @@ fn context(
                 .filter(|r| r["ms"] == at && r["kind"] == "annotation" && r["host"] != true)
                 .filter_map(|r| r.get("rect"))
                 .collect();
-            let n = rects.len();
+            let n = if s["reviewCrop"].is_array() {
+                0
+            } else {
+                rects.len()
+            };
             with_voice(s, dir, lo, hi, || {
                 review::frames(s, &targets, (n > 0).then_some((at, rects.as_slice())))
             })?;
@@ -364,13 +400,21 @@ fn context(
             )?;
             Ok(dir.to_owned())
         })?;
+        evidence["annotations"] = json!(links);
         evidence["output"] = json!(dest);
         return Ok(evidence);
     }
+    evidence["annotations"] = json!(links);
     let id = &s["id"];
     let frames = times
         .iter()
-        .map(|ms| json!(["frame", id, ms.to_string(), format!("{prefix}{ms}.png")]))
+        .map(|ms| {
+            review::visual(
+                s,
+                "frame",
+                json!([ms.to_string(), format!("{prefix}{ms}.png")]),
+            )
+        })
         .collect::<Vec<_>>();
     evidence["id"] = id.clone();
     evidence["frames"] = json!(frames);
@@ -381,19 +425,31 @@ fn context(
         hi.to_string(),
         format!("{prefix}voice.wav")
     ])));
-    evidence["next"] = json!(["moments", id, lo.to_string(), hi.to_string()]);
+    evidence["next"] = if links.len() == 1 && links[0]["ms"] != at {
+        links[0]["exact"].clone()
+    } else if links.len() == 1 {
+        links[0]["context"].clone()
+    } else if s["reviewCrop"].is_array() {
+        review::visual(s, "review", json!([lo.to_string(), hi.to_string()]))
+    } else {
+        json!(["moments", id, lo.to_string(), hi.to_string()])
+    };
     Ok(evidence)
 }
 
-pub fn around(root: &Path, id: &str, at: u64, args: &[&str]) -> Result<()> {
+pub fn around(root: &Path, id: &str, at: u64, args: &[&str], crop: Option<&str>) -> Result<()> {
     let (range, dest) = match args {
         [bounds @ .., "--out", dir] => (bounds, Some(Path::new(dir))),
         _ => (args, None),
     };
-    println!(
-        "{}",
-        context(&review::read(root, id)?, at, range, "", dest)?
+    let mut s = review::read(root, id)?;
+    let (start, stop) = bounds(range, duration(&s)?)?;
+    ensure!(
+        policy::in_interval(at, start, stop),
+        "Time outside selected interval"
     );
+    review::select(&mut s, at, crop)?;
+    println!("{}", context(&s, at, range, "", dest)?);
     Ok(())
 }
 
@@ -535,7 +591,7 @@ fn source(s: &Value) -> Result<Value> {
         m.mtime_nsec() as u64,
     ];
     let key = Sha256::digest(stamp.map(u64::to_be_bytes).as_flattened());
-    let mut result = json!({"revision":format!("{key:x}")});
+    let mut result = json!({"revision":format!("{key:x}"),"crop":s["reviewCrop"]});
     if s["id"].as_str().is_some_and(crate::archive::valid_id) {
         result["id"] = s["id"].clone();
     }
@@ -609,7 +665,7 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
     Ok(())
 }
 
-pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
+pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<()> {
     let (args, output) = match args {
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
         _ => (args, None),
@@ -622,7 +678,7 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         [rest @ .., "--at", ms] => (rest, Some(review::time(ms)?)),
         _ => (args, None),
     };
-    let s = review::read(root, id)?;
+    let mut s = review::read(root, id)?;
     let end = duration(&s)?;
     let (lo, hi) = bounds(range, end)?;
     let mut cursor = at.unwrap_or(lo);
@@ -630,6 +686,7 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         policy::in_interval(cursor, lo, hi),
         "Page outside selected interval"
     );
+    review::select(&mut s, cursor, crop)?;
     let mut renderer = review::Renderer::default();
     let pinned = source(&s)?;
     if let Some(dir) = output {
@@ -638,14 +695,12 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     loop {
         let (from, next, to) = policy::page(cursor, lo, hi);
         let mut command = vec![
-            json!("review"),
-            s["id"].clone(),
             json!(lo.to_string()),
             json!(hi.to_string()),
             json!("--at"),
             json!(next.to_string()),
         ];
-        let mut page = json!({"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
+        let mut page = json!({"crop":s["reviewCrop"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
         if let Some(gaps) = s["gapsMs"].as_array() {
             let missing: Vec<_> = gaps
                 .iter()
@@ -714,16 +769,18 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
             command.extend([json!("--out"), json!(dir)]);
         } else {
             page["windows"] = json!(review::preview(&s, from, to)?);
-            page["export"] = json!([
+            page["export"] = review::visual(
+                &s,
                 "review",
-                s["id"],
-                lo.to_string(),
-                hi.to_string(),
-                "--at",
-                cursor.to_string(),
-                "--out",
-                "NEW_DIR"
-            ]);
+                json!([
+                    lo.to_string(),
+                    hi.to_string(),
+                    "--at",
+                    cursor.to_string(),
+                    "--out",
+                    "NEW_DIR"
+                ]),
+            );
         }
         if s["eventLog"].is_string() {
             page["events"] = json!(["events", s["id"], from.to_string(), to.to_string()]);
@@ -741,17 +798,16 @@ pub fn page(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         page["annotations"] = json!(
             stamps
                 .into_iter()
-                .map(|ms| json!([
+                .map(|ms| review::visual(
+                    &s,
                     "around",
-                    s["id"],
-                    ms.to_string(),
-                    lo.to_string(),
-                    hi.to_string()
-                ]))
+                    json!([ms.to_string(), lo.to_string(), hi.to_string()])
+                ))
                 .collect::<Vec<_>>()
         );
         page["id"] = s["id"].clone();
-        page["next"] = json!((next < hi).then_some(command));
+        page["next"] =
+            json!((next < hi).then(|| review::visual(&s, "review", Value::Array(command))));
         use std::io::Write;
         writeln!(std::io::stdout().lock(), "{page}")?;
         if !all || next == hi {

@@ -44,13 +44,13 @@ import ScreenCaptureKit
         precondition(left.isEnabled && !right.isEnabled)
         left.performClick(nil)
         precondition(!left.isEnabled && right.isEnabled)
-        func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat) -> NSEvent {
+        func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat,_ view:AnnotationView) -> NSEvent {
             let p = view.convert(CGPoint(x:x*view.bounds.width,y:y*view.bounds.height),to:nil)
             return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:view.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
         }
-        view.mouseDown(with:mouse(.leftMouseDown,0.75,0.8))
-        view.mouseDragged(with:mouse(.leftMouseDragged,0.3,0.4))
-        view.mouseUp(with:mouse(.leftMouseUp,0.25,0.2))
+        view.mouseDown(with:mouse(.leftMouseDown,0.75,0.8,view))
+        view.mouseDragged(with:mouse(.leftMouseDragged,0.3,0.4,view))
+        view.mouseUp(with:mouse(.leftMouseUp,0.25,0.2,view))
         let field = view.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable }!
         precondition(!field.isHidden && view.bounds.contains(field.frame))
         let editor = field.currentEditor() as! NSTextView
@@ -59,6 +59,12 @@ import ScreenCaptureKit
         view.cancelOperation(nil)
         precondition(result?.ms == 1250 && result?.markedMs == 2000)
         precondition(result?.rect == [2500,2000,5000,6000] && replies == 1)
+        let zoom = AnnotationView(frame,on:NSScreen.main!,ms:0,status:"",selecting:true)
+        var area:[Int]?
+        zoom.show(present:{ _ in }) { area=$0?.rect }
+        zoom.mouseDown(with:mouse(.leftMouseDown,0.75,0.8,zoom))
+        zoom.mouseUp(with:mouse(.leftMouseUp,0.25,0.2,zoom))
+        precondition(area == result?.rect)
         result!.emit()
     }
 

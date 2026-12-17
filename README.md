@@ -136,6 +136,10 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 **Source build after 0.2.0.** Use `spka review "$ID" --all --out pages` to process the authorized range in one run. Expect one JSON line per page. A × count groups identical sampled pictures. The review WAV uses up to 16 kHz. Check `paddedMs` and `captureGapsMs` for missing sound. Use `spka audio` for the original rate. With a [connected host](docs/HostEvents.md), `spka events "$ID" --requests` separates replies, applied changes and confirmations.
 
+**Focus on one area after recording.** In a source build after 0.2.0, run `spka review "$ID" --crop pick --all --out focused`. Drag across the recorded frame. Esc cancels. The rectangle stays fixed even when the window moves. The original, audio and event log stay unchanged. Check those separately before sharing.
+
+**Near a note?** Run `spka around "$ID" 03:25`. Each nearby note in `annotations` offers `exact` for the marked frame and `context` for up to a minute before and after the note. Replace `NEW_DIR` with a fresh folder. If interactions are off, a note about a shortcut is the person's account of it.
+
 Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). Changed page plans get a separate folder. A different movie or damaged page requires a fresh destination.
 
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means the log was unavailable. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.

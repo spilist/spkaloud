@@ -50,6 +50,8 @@ In a temporary local install, corrupting the staged CLI failed strict signature 
 
 Lean generates the Swift rule for grouping identical samples and the Rust classification of host outcomes. Confirmation requires one request, a reported application and a matching confirmation. Parsing, event order, revision matching, image equality and host truthfulness remain runtime assumptions. A synthetic clip checks a delayed silent track, a fully missing page, collapsed identical frames, and a confirmation for the wrong revision followed by a matching one. The recording model covers host acknowledgement and publication ordering. It does not prove media decoding or application outcomes.
 
+The Lean theorem `noteContext` bounds the wider interval from a note's selected frame through completion by the caller's limits. The fixture queries 207 ms late and verifies the exact and wider commands, a restricted interval, and rejection of an out-of-bounds crop. Synthetic reverse dragging checks the rectangle returned by the picker. Pixel conversion, window movement and permission to view the selected recording remain outside the proof.
+
 ## Release review
 
 Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.

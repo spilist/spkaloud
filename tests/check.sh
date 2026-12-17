@@ -16,6 +16,24 @@ cli=target/test/spka
 {"kind":"change.confirmed","ms":50,"data":{"request":"b","revision":"v1"}}
 {"kind":"change.confirmed","ms":60,"data":{"request":"b","revision":"v2"}}
 EOF
+    echo '{"kind":"annotation","ms":32793,"markedMs":32900,"untilMs":57445,"text":"Shortcut","rect":[0,0,1,1]}' >> "$out/review/events.jsonl"
+    target/release/spka around "$out/review" --crop 0,0,5000,5000 33000 > "$out/near"
+    python3 - "$out" <<'PYTHON'
+import json,pathlib,subprocess,sys
+out=pathlib.Path(sys.argv[1])
+near=json.loads((out/'near').read_text())
+def run(args):
+ return json.loads(subprocess.check_output(['target/release/spka',*args]))
+assert near['ms']==33000 and near['toMs']==34500
+assert near['actions'][0]['source']=='userNote' and near['actions'][0]['untilMs']==57445
+link,=near['annotations']
+assert near['next']==link['exact'] and link['context'][-5:]==['0','65000','--all','--out','NEW_DIR']
+exact=run(link['exact'])
+assert exact['ms']==32793 and exact['toMs']==58945 and exact['next']==link['context']
+assert exact['frames'][-1][2:5]==['--crop','0,0,5000,5000','57745']
+bound=run(['around',str(out/'review'),'33000','32000','35000'])
+assert bound['annotations'][0]['context'][2:4]==['32000','35000'] and bound['actions'][0]['truncated']
+PYTHON
     target/release/spka events "$out/review" 0 60 --requests | grep '"status":"unverified"' | grep '"status":"applied"'
     target/release/spka events "$out/review" --requests | grep '"status":"confirmed"'
     target/release/spka review "$out/review" --all --out "$out/pages" > "$out/results"
@@ -35,8 +53,12 @@ PYTHON
     target/release/spka overview "$SPKA_HOME"/*/recording.mp4 | grep '"actions":null'
     target/release/spka frame latest 1800 "$out/before.png"
     target/release/spka frame latest 2200 "$out/after.png"
-    target/release/spka overview latest "$out/overview.png" | grep '"firstActionMs":1958'
+    target/release/spka overview latest "$out/overview.png" | grep '"firstEventMs":1958' | grep '"hostEvents":1' | grep '"actions":null'
     test -s "$out/overview.png"
+    target/release/spka frame latest --crop 2500,2000,5000,6000 1800 "$out/zoom.png"
+    test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$out/zoom.png")" = 320,216
+    if target/release/spka review latest --crop 7500,0,5000,5000 --out "$out/wide"; then exit 1; fi
+    test ! -e "$out/wide"
     target/release/spka clip latest 0:01.958 2121 "$out/clip"
     target/release/spka events "$out/clip" | cmp - "$out/clip/events.jsonl"
     target/release/spka compare latest "$out/clip" | grep '"alignment":"closePreview"' | grep '"ms":0'
@@ -102,7 +124,7 @@ test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
 "$cli" around "$id" 1250 | grep '"untilMs"' | grep '"markedMs":2000' | grep '"fromMs":0'
 "$cli" clip "$id" 1000 2000 "$SPKA_HOME/cut"
 echo '{"kind":"annotation","ms":250,"markedMs":500,"untilMs":580,"rect":[0,0,0.25,0.25]}' >> "$SPKA_HOME/cut/events.jsonl"
-"$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"markedMs":1000' | grep '"ms":250,"rect":\[0.25,0.2,0.5,0.6\],"text":"여기"'
+"$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"markedMs":1000' | grep '"ms":250,"rect":\[0.25,0.2,0.5,0.6\],"source":"userNote","text":"여기"'
 test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region-1.png")" = 320,216
 test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region-2.png")" = 160,90
 file="$SPKA_HOME/$id/recording.mp4"

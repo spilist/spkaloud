@@ -15,6 +15,7 @@ struct ReviewPlan:Decodable {
     let samples:[SheetSample]
     let sheet:String?
     let voice:String?
+    let crop:[Int]?
 }
 
 struct Media {
@@ -22,6 +23,43 @@ struct Media {
 
     init(_ path:String) {
         asset = localMovie(path)
+    }
+
+    func generator() -> AVAssetImageGenerator {
+        let source = AVAssetImageGenerator(asset:asset)
+        source.appliesPreferredTrackTransform = true
+        source.requestedTimeToleranceBefore = .zero
+        source.requestedTimeToleranceAfter = .zero
+        return source
+    }
+
+    @MainActor func select(_ ms:Int) async throws {
+        let (image,_) = try await generator().image(at:CMTime(value:Int64(ms),timescale:1000))
+        guard let screen = AnnotationView.display else { throw Failure("No display") }
+        let chosen:Annotation? = await withCheckedContinuation { continuation in
+            let view = AnnotationView(image,on:screen,ms:ms,status:"",selecting:true)
+            view.show { continuation.resume(returning:$0) }
+        }
+        guard let chosen else { throw Failure("Selection cancelled") }
+        FileHandle.standardOutput.write(try JSONEncoder().encode(chosen.rect))
+    }
+
+    static func focused(_ image:CGImage, _ crop:[Int]?, thumbnail:Bool = false) throws -> CGImage {
+        guard let c = crop else { return image }
+        guard c.count == 4, c.allSatisfy({ (0...10000).contains($0) }),
+              c[0]+c[2] <= 10000, c[1]+c[3] <= 10000 else { throw Failure("Invalid crop") }
+        let x = (image.width*c[0]+9999)/10000, y = (image.height*c[1]+9999)/10000
+        let w = image.width*(c[0]+c[2])/10000-x, h = image.height*(c[1]+c[3])/10000-y
+        guard w>0, h>0, let part = image.cropping(to:CGRect(x:x,y:y,width:w,height:h)) else { throw Failure("Empty crop") }
+        guard thumbnail else { return part }
+        let scale = min(1,320/Double(w),180/Double(h))
+        let width = max(1,Int(Double(w)*scale)), height = max(1,Int(Double(h)*scale))
+        guard let ctx = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,
+            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { throw Failure("No preview buffer") }
+        ctx.interpolationQuality = .high
+        ctx.draw(part,in:CGRect(x:0,y:0,width:width,height:height))
+        guard let result = ctx.makeImage() else { throw Failure("No preview") }
+        return result
     }
 
     func export(_ kind:String, _ start:Int64, _ end:Int64, _ file:URL) async throws {
@@ -152,7 +190,7 @@ struct Media {
         while let line = readLine() {
             let plan = try JSONDecoder().decode(ReviewPlan.self,from:Data(line.utf8))
             async let gaps = voice(plan)
-            let frames = try await overview(plan.width,plan.from,plan.to,plan.samples,plan.sheet)
+            let frames = try await overview(plan.width,plan.from,plan.to,plan.samples,plan.sheet,plan.crop)
             let result:[String:Any] = ["frames":frames,"paddedMs":try await gaps]
             var data = try JSONSerialization.data(withJSONObject:result)
             data.append(10)
@@ -160,13 +198,10 @@ struct Media {
         }
     }
 
-    @MainActor private func overview(_ width:Int64, _ from:Int64, _ end:Int64, _ samples:[SheetSample], _ sheet:String?) async throws -> [[String:Any]] {
+    @MainActor private func overview(_ width:Int64, _ from:Int64, _ end:Int64, _ samples:[SheetSample], _ sheet:String?,_ crop:[Int]?) async throws -> [[String:Any]] {
         try check(width > 0 && from >= 0 && end > from && (end-from-1)/width < 12 && samples.count == Int((end-from-1)/width)+1,"Invalid overview")
-        let source = AVAssetImageGenerator(asset:asset)
-        source.appliesPreferredTrackTransform = true
-        source.maximumSize = CGSize(width:320,height:180)
-        source.requestedTimeToleranceBefore = .zero
-        source.requestedTimeToleranceAfter = .zero
+        let source = generator()
+        if crop == nil { source.maximumSize = CGSize(width:320,height:180) }
         var frames = [(Int64,CGImage,Int)]()
         var previous = [UInt8]()
         for start in stride(from:from,to:end,by:Int(width)) {
@@ -176,7 +211,8 @@ struct Media {
             for index in 0..<(sample == nil && span > 500 ? 4 : 1) {
                 let ms = sample ?? (start + span * Int64(index)/4)
                 try check(ms >= start && ms < start+span,"Frame outside preview")
-                let (image,_) = try await source.image(at:CMTime(value:ms,timescale:1000))
+                let (original,_) = try await source.image(at:CMTime(value:ms,timescale:1000))
+                let image = try Self.focused(original,crop,thumbnail:true)
                 let pixels = try Self.luminance(image)
                 let delta = zip(previous,pixels).reduce(0) { $0 + abs(Int($1.0)-Int($1.1)) }
                 if best == nil || delta > best!.2 { best = (ms,image,delta) }
