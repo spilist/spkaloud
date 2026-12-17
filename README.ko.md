@@ -16,17 +16,17 @@
 
 macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
 
-**Homebrew** · 이 가이드의 메모와 구간별 검토 기능은 `main`에 있습니다. 아래 명령은 최신 소스를 빌드합니다. `--HEAD`를 빼면 이전 안정판인 0.1.0이 설치됩니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 해당 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+**Homebrew**로 [안정판 0.2.0](https://github.com/spilist/spkaloud/releases/tag/v0.2.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
 brew trust --formula spilist/spkaloud/spkaloud
-brew install --HEAD spilist/spkaloud/spkaloud
+brew install spilist/spkaloud/spkaloud
 spka --version
 spka menu
 ```
 
-메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
+메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
 
 <details>
 <summary>Homebrew 없이 직접 빌드하기</summary>
