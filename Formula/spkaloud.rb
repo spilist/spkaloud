@@ -1,6 +1,7 @@
 class Spkaloud < Formula
   desc "Record and review local screen and microphone feedback"
   homepage "https://github.com/spilist/spkaloud"
+  url "https://github.com/spilist/spkaloud.git", using: :git, tag: "v0.1.0"
   license "MIT"
   head "https://github.com/spilist/spkaloud.git", using: :git, branch: "main"
 
@@ -18,6 +19,7 @@ class Spkaloud < Formula
   end
 
   test do
+    assert_match "spka #{version}", shell_output("#{bin}/spka --version") unless build.head?
     assert_match "spka start", shell_output("#{bin}/spka --help")
     system "/usr/bin/codesign", "--verify", "--deep", "--strict", libexec/"spkaloud.app"
   end

@@ -16,16 +16,17 @@ The app keeps recordings and events local. It copies instructions and a path to 
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds the latest main on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds the tagged release on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
 brew trust --formula spilist/spkaloud/spkaloud
-brew install --HEAD spilist/spkaloud/spkaloud
+brew install spilist/spkaloud/spkaloud
+spka --version
 spka menu
 ```
 
-Look for the speech bubble in the menu bar. Quit before running `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
+Look for the speech bubble in the menu bar. Quit before running `brew upgrade spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
 
 <details>
 <summary>Build without Homebrew</summary>
@@ -62,12 +63,12 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 
 After stopping, choose **Copy Original Review Request** and paste into a local agent. The request points to the recording folder including its events.
 
-For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie…** for a local MOV or MP4.
+For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie or Folder…** for a recording folder, an excerpt folder or a local MOV or MP4. Selecting a folder includes its events. Selecting only the movie skips them.
 
 ![Audio peaks, actions and a range from 0.9 to 3.6 seconds in the review window](docs/media/controls-en.png)
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
-2. Choose a movie with sound, silent video or just audio.
+2. Choose video with sound, silent video, audio alone or a movie with its events. Choices depend on the tracks available.
 3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice and may contain data supplied by other apps.
 
 > Find where I described a problem. Compare the screen before and after. Separate what I said from what you saw and what you inferred. Tell me if you couldn't hear the audio.
@@ -88,8 +89,12 @@ Check the picture and sound before sharing externally. You can attach MP4 in cli
   spka events latest 1800 2200
   spka frame latest 1800 before.png
   spka frame latest 2200 after.png
+  spka clip latest 1550 2000 cut
+  spka compare latest ./cut
 )
 ```
+
+The last command matches `closePreview` at 1.958 s in the recording to 0.408 s in the cut. Both inputs use the same review commands. This checks alignment. To verify a fix, compare with a second recording and inspect the resulting screen.
 
 [See the contact sheet produced by these commands](docs/media/overview.png)
 
@@ -142,15 +147,15 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 ## Measurements
 
-**Up to 2560 × 2160 at 10 fps**. Target rates of 900 kb/s for video and 48 kb/s for the mic imply about 7.1 MB/min. Actual size varies with content.
+**5.70 MB for a minute of scrolling text.** The recorder encoded a synthetic 2560 × 1440 desktop at 10 fps with a 48 kHz tone. No video drops were reported. Real size depends on motion, resolution and sound.
 
 | Measured on an Apple M1 Max | Result |
 |---|---:|
 | App, CLI, helper and icon | 1.56 MB |
 | Synthetic one-minute video with 200 ms popups | 20 of 20 sampled |
-| Scan time with a blinking distractor | 0.44 s |
-| CLI status median | 6.24 ms |
-| Host event write median | 8.18 ms |
+| Scan time with a blinking distractor | 1.49 s |
+| CLI status median | 3.63 ms |
+| Host event write median | 8.68 ms |
 
 The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. CLI medians cover 50 calls per command during one synthetic capture.
 

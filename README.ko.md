@@ -16,16 +16,17 @@
 
 macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
 
-**Homebrew** · 이 [포뮬러](Formula/spkaloud.rb)는 최신 main을 이 Mac에서 빌드합니다. 내용을 검토한 뒤 이 포뮬러에만 신뢰를 부여하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+**Homebrew** · 이 [포뮬러](Formula/spkaloud.rb)는 태그가 붙은 안정판을 이 Mac에서 빌드합니다. 내용을 검토한 뒤 이 포뮬러에만 신뢰를 부여하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
 brew trust --formula spilist/spkaloud/spkaloud
-brew install --HEAD spilist/spkaloud/spkaloud
+brew install spilist/spkaloud/spkaloud
+spka --version
 spka menu
 ```
 
-메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade --fetch-HEAD spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
+메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
 
 <details>
 <summary>Homebrew 없이 직접 빌드하기</summary>
@@ -62,12 +63,12 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 중지 후 **원본 검토 요청 복사**를 눌러 같은 Mac의 에이전트에 붙여 넣으세요. 영상과 조작 기록이 들어 있는 녹화 폴더를 가리킵니다.
 
-일부만 전달하려면 **녹화 검토…**를 여세요. **최근 녹화**에서 이전 회차를 고르거나 **동영상 열기…**로 다른 도구의 MOV·MP4도 볼 수 있습니다.
+일부만 전달하려면 **녹화 검토…**를 여세요. **최근 녹화**에서 이전 회차를 고르거나 **영상 또는 폴더 열기…**로 다른 녹화를 여세요. 폴더를 열면 조작 기록도 읽습니다. MOV·MP4 파일만 열면 영상과 소리만 읽습니다.
 
 ![음량과 조작을 보며 0.9초부터 3.6초까지 선택한 검토 창](docs/media/controls-ko.png)
 
 1. 파란 점을 눌러 조작 시점으로 이동하고 양쪽 손잡이로 구간을 고릅니다. 스페이스로 반복 재생하고 방향키로 0.1초씩 움직입니다. I와 O는 시작과 끝을 정합니다.
-2. 소리를 포함한 영상, 무음 영상, 소리만 저장할지 고르세요.
+2. 영상과 소리, 무음 영상, 소리만, 영상과 조작 기록 중에서 고르세요. 녹화에 포함된 항목만 표시됩니다.
 3. **저장 및 검토 요청 복사…** 후 같은 Mac의 에이전트에 붙여 넣으세요. 조작 기록은 별도로 선택해야 포함됩니다. 외부 앱이 보낸 데이터도 담길 수 있습니다.
 
 > 불편을 말한 곳의 직전과 직후를 비교해 줘. 말한 내용, 화면에서 본 사실, 추측을 구분하고 소리를 못 들었다면 알려 줘.
@@ -88,8 +89,12 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
   spka events latest 1800 2200
   spka frame latest 1800 before.png
   spka frame latest 2200 after.png
+  spka clip latest 1550 2000 cut
+  spka compare latest ./cut
 )
 ```
+
+마지막 명령은 원본 1.958초와 발췌본 0.408초의 `closePreview`를 같은 사건으로 연결합니다. 두 자료에 같은 검토 명령을 쓸 수 있습니다. 수정 여부를 확인할 때는 수정 후 녹화에서 같은 동작을 한 다음 화면까지 비교하세요.
 
 [이 명령으로 만든 대표 화면 보기](docs/media/overview.png)
 
@@ -142,15 +147,15 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 ## 성능
 
-**최대 2560 × 2160, 초당 10프레임** · 영상 900kbps와 마이크 48kbps의 목표 비트레이트를 합치면 분당 약 7.1MB입니다. 실제 용량은 화면에 따라 달라집니다.
+**글자가 스크롤되는 합성 화면 1분에 5.70MB** · 2560×1440, 초당 10프레임, 48kHz 합성음을 녹화했습니다. 인코더가 보고한 프레임 누락은 0건입니다. 실제 용량은 화면 변화와 해상도, 소리에 따라 달라집니다.
 
 | Apple M1 Max에서 측정한 항목 | 결과 |
 |---|---:|
 | 앱, CLI, 도우미, 아이콘 합계 | 1.56MB |
 | 0.2초짜리 팝업이 있는 합성 영상 1분 | 20건 중 20건 포착 |
-| 작은 표시가 깜빡일 때 같은 영상 분석 | 0.44초 |
-| CLI 상태 조회 중앙값 | 6.24ms |
-| 외부 앱 이벤트 저장 중앙값 | 8.18ms |
+| 작은 표시가 깜빡일 때 같은 영상 분석 | 1.49초 |
+| CLI 상태 조회 중앙값 | 3.63ms |
+| 외부 앱 이벤트 저장 중앙값 | 8.68ms |
 
 1280×720, 초당 10프레임에서 규칙적으로 반복한 한 종류의 팝업입니다. 실제 결함 발견율은 별도로 측정해야 합니다. CLI 수치는 합성 녹화 한 번에 각 명령을 50회씩 실행한 중앙값입니다.
 
