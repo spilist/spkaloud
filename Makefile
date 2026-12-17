@@ -24,7 +24,7 @@ install: bundle
 	if ps -ax -o comm= | grep -Fxq -e "$$app/Contents/MacOS/spkaloud" -e "$$app/Contents/MacOS/spka-capture" -e "$$bin"; then echo "Finish recording and quit spkaloud first." >&2; exit 1; fi; \
 	if test -d "$$app" && test "$(SIGN_IDENTITY)" = "-" && ! codesign -dv "$$app" 2>&1 | grep -q 'Signature=adhoc'; then echo "Use the original SIGN_IDENTITY to update this installation." >&2; exit 1; fi; \
 	mkdir -p "$$(dirname "$$app")" "$$(dirname "$$cli")"; \
-	ditto "$(APP)" "$$app"; codesign --verify --deep --strict "$$app"; \
+	bash tools/Publish.sh "$(APP)" "$$app"; \
 	test -L "$$cli" || ln -s "$$bin" "$$cli"; \
 	printf 'Installed %s\nCLI %s\n' "$$app" "$$cli"
 
@@ -43,7 +43,11 @@ binaries: target/release/spkaloud target/release/spka-capture target/spkaloud.ic
 	cargo build --release --locked
 	cp target/spkaloud.icns target/release/
 
-app bundle: binaries
+target/publish: tools/Publish.swift
+	mkdir -p target
+	xcrun swiftc $< -o $@
+
+app bundle: binaries target/publish
 	@if test "$@" = app && { pgrep -x spkaloud >/dev/null || ps -ax -o comm= | grep -Fxq "$(CURDIR)/$(APP)/Contents/MacOS/spka-capture"; }; then echo "Finish recording and quit spkaloud before updating." >&2; exit 1; fi
 	@bash tools/Bundle.sh "$(APP)" "$(ID)" "$(SIGN_IDENTITY)" "$(if $(filter app,$@),$(DEBUG),0)"
 

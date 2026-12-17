@@ -30,6 +30,4 @@ sign() {
 sign -i "$id.cli" "$contents/MacOS/spka"
 sign -i "$id.capture" "$contents/MacOS/spka-capture"
 sign "$app"
-codesign --verify --deep --strict "$app"
-ditto "$app" "$destination"
-codesign --verify --deep --strict "$destination"
+bash tools/Publish.sh "$app" "$destination"

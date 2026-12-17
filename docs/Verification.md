@@ -46,6 +46,8 @@ The Lean theorem `resumePartition` partitions the remaining half-open interval i
 
 A 133-second loop of the public synthetic sample was restricted to 1.5–130 seconds. A newer session became latest after page one. The original folder rejected that input and resumed twice using the saved library ID, bounds and next offset. Changing event timing in the first page produced a new first page, preserved the old one and reused the second. Seven paired runs on this Mac for the middle 60 seconds gave median wall times of 1,384 ms for a fresh folder and 42 ms for a verified retry. The comparison includes CLI startup and covers one synthetic movie with a warm filesystem cache. The offline check rejects damaged audio and cross-input reuse. The AppKit fixture verifies that copying an audio-only request never suggests opening the WAV as a video.
 
+In a temporary local install, corrupting the staged CLI failed strict signature verification and left the old tree intact. A valid swap removed an obsolete file. A second identical install retained the same directory inode and the shell link resolved to the embedded CLI. These checks exercise the local Mac filesystem. They do not model power loss, competing installers or Homebrew upgrades.
+
 ## Release review
 
 Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.

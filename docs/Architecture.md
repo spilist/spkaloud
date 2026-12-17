@@ -72,3 +72,7 @@ A single time parser accepts integer milliseconds or minutes and seconds. Events
 The CLI resolves the requested input and prepares the timeline before launching the review window with `spka open`. It sends the selected time and timeline via a pipe. No additional status item or global shortcut is registered. The recent menu defers thumbnail decoding until opened. The timeline merges visual changes, audio peaks and action dots into screen columns and rebuilds them when the viewport changes. A new hover cancels its predecessor.
 
 See [verification](Verification.md) for the executable rules and their limits.
+
+## Local bundle updates
+
+Both build and local installation stage the signed app beside its destination. The publisher verifies the staged copy and skips a byte-identical tree. Darwin publishes a new directory with RENAME_EXCL or swaps a replacement with RENAME_SWAP. The temporary directory then owns the previous bundle. The switch covers the app and its embedded CLI. Creating the initial shell link is a separate operation. Homebrew manages its own installation.
