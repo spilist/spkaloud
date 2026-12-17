@@ -138,7 +138,6 @@ struct Capture {
             case "actions" where args.count == 2:
                 try InteractionSettings.command(args[1])
             #if !FIXTURE
-            case "snapshot" where args.count == 2: try await AnnotationView.snapshot(args[1])
             case "capture" where args.count == 5 && ["mic","silent"].contains(args[2]): try await capture(URL(fileURLWithPath: args[1]),args[2] == "mic", args[3], args[4])
             #endif
             case "levels" where args.count == 3:

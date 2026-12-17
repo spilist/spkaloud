@@ -1,5 +1,4 @@
 import AppKit
-import ScreenCaptureKit
 
 struct Annotation: Encodable {
     let ms:Int
@@ -158,19 +157,5 @@ struct Annotation: Encodable {
         panel = nil
         if visible { previous?.activate() }
         done(result)
-    }
-
-    static func snapshot(_ path:String) async throws {
-        guard let screen = display, let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { throw CaptureIssue.display }
-        let target = try await Selection.resolve("--display",String(id))
-        let options = SCStreamConfiguration()
-        options.width = Int(target.size.width*screen.backingScaleFactor)
-        options.height = Int(target.size.height*screen.backingScaleFactor)
-        let image = try await SCScreenshotManager.captureImage(contentFilter:target.filter,configuration:options)
-        let view = AnnotationView(image,on:screen,ms:0,status:label("화면 전체 저장","Saves entire display"))
-        let note = await withCheckedContinuation { reply in view.show { reply.resume(returning:$0) } }
-        guard let note else { throw Cancelled() }
-        try writeFrame(image,path)
-        note.emit()
     }
 }

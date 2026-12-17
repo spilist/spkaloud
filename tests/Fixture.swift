@@ -24,39 +24,38 @@ import ScreenCaptureKit
         precondition(!app.permitsCommands([Surface(pid:1,id:3,bounds:a.bounds.offsetBy(dx:180,dy:0))],front:1))
     }
 
-    @MainActor static func main() async throws {
-        let args = CommandLine.arguments
-        if args.count == 3 && args[1] == "snapshot" {
-            _ = NSApplication.shared
-            let frame = CGContext(data:nil,width:640,height:360,bitsPerComponent:8,bytesPerRow:0,
-                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
-            let view = AnnotationView(frame,on:NSScreen.main!,ms:0,status:"")
-            var result:Annotation?
-            var replies = 0
-            view.show(present:{ _ in }) { result = $0; replies += 1 }
-            if ProcessInfo.processInfo.environment["CANCEL"] != nil {
-                view.cancelOperation(nil)
-                precondition(result == nil && replies == 1)
-                exit(2)
-            }
-            func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat) -> NSEvent {
-                let p = view.convert(CGPoint(x:x*view.bounds.width,y:y*view.bounds.height),to:nil)
-                return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:view.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
-            }
-            view.mouseDown(with:mouse(.leftMouseDown,0.75,0.8))
-            view.mouseDragged(with:mouse(.leftMouseDragged,0.3,0.4))
-            view.mouseUp(with:mouse(.leftMouseUp,0.25,0.2))
-            let field = view.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable }!
-            precondition(!field.isHidden && view.bounds.contains(field.frame))
-            let editor = NSTextView()
-            editor.string = "여기"
-            precondition(view.control(field,textView:editor,doCommandBy:#selector(NSResponder.insertNewline(_:))))
+    @MainActor static func annotate(cancel:Bool) {
+        _ = NSApplication.shared
+        let frame = CGContext(data:nil,width:640,height:360,bitsPerComponent:8,bytesPerRow:0,
+            space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!.makeImage()!
+        let view = AnnotationView(frame,on:NSScreen.main!,ms:1250,status:"")
+        var result:Annotation?
+        var replies = 0
+        view.show(present:{ _ in }) { result = $0; replies += 1 }
+        if cancel {
             view.cancelOperation(nil)
-            precondition(result?.rect == [2500,2000,5000,6000] && replies == 1)
-            try writeFrame(frame,args[2])
-            result!.emit()
+            precondition(result == nil && replies == 1)
             return
         }
+        func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat) -> NSEvent {
+            let p = view.convert(CGPoint(x:x*view.bounds.width,y:y*view.bounds.height),to:nil)
+            return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:view.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+        }
+        view.mouseDown(with:mouse(.leftMouseDown,0.75,0.8))
+        view.mouseDragged(with:mouse(.leftMouseDragged,0.3,0.4))
+        view.mouseUp(with:mouse(.leftMouseUp,0.25,0.2))
+        let field = view.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable }!
+        precondition(!field.isHidden && view.bounds.contains(field.frame))
+        let editor = field.currentEditor() as! NSTextView
+        editor.insertText("여기",replacementRange:NSRange(location:0,length:0))
+        editor.doCommand(by:#selector(NSResponder.insertNewline(_:)))
+        view.cancelOperation(nil)
+        precondition(result?.rect == [2500,2000,5000,6000] && replies == 1)
+        result!.emit()
+    }
+
+    @MainActor static func main() async throws {
+        let args = CommandLine.arguments
         guard args.count == 6 && args[1] == "capture" else { return await Capture.run() }
         if args[4] == "--pick" {
             let target = Target(rawValue:args[5])!
@@ -155,7 +154,7 @@ import ScreenCaptureKit
         }
         if ProcessInfo.processInfo.environment["SYSTEM_STOP"] == nil {
             while let command = readLine() {
-                if command == "annotate" { Annotation(ms:1250,rect:[500,1000,9500,2500],text:"여기").emit() }
+                if command == "annotate" { annotate(cancel:true); annotate(cancel:false) }
             }
         }
         if ProcessInfo.processInfo.environment["FAIL"] != nil { exit(1) }

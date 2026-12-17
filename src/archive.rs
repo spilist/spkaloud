@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn timestamp(ms: u64) -> Result<String> {
+fn timestamp(ms: u64) -> Result<String> {
     let seconds = (ms / 1000) as libc::time_t;
     let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
     let time = unsafe { libc::localtime_r(&seconds, local.as_mut_ptr()).as_ref() }

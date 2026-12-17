@@ -58,8 +58,6 @@ While recording, press **⌃⌥A** or choose **Annotate Frame…**. Drag a recta
 
 Click an orange square in review to see the rectangle and note. Choose **Movie + Events** to include them in an excerpt. Explicit notes are saved separately from the movie even with Interactions off.
 
-Outside a recording, **⌃⌥A** takes a still of the **entire display under the pointer**. Return saves the original `screen.png` and `events.jsonl` together and reveals the folder in Finder. The rectangle points to an area within the full image.
-
 ### First-run permissions
 
 ![Only screen access is required. Allow microphone for narration and Input Monitoring for clicks.](docs/media/permissions-en.png)
@@ -145,7 +143,6 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 | Action | Command |
 |---|---|
 | Mark the current frame | `spka annotate "$ID"` |
-| Annotate a full display without recording | `spka snapshot` |
 | Check the active session | `spka status` |
 | Attach a view change | `spka event "$ID" view '{"id":"settings"}'` |
 | End that session | `spka stop "$ID"` |

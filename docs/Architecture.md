@@ -15,7 +15,7 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |
 | [evidence.rs](../src/evidence.rs) | Candidate ranking, action alignment, media references and incident folders |
 | [Visual.swift](../native/Visual.swift) | One change detector for capture buffers and local movies |
-| [Annotation.swift](../native/Annotation.swift) | One frozen-image surface for a recorded frame and a standalone still |
+| [Annotation.swift](../native/Annotation.swift) | A frozen frame from the active recording |
 | [RangePicker.swift](../native/RangePicker.swift) | Player, timeline and the selected disclosure scope |
 | [Menu.swift](../native/Menu.swift) | Localized UI, shortcut, accessibility preferences and clipboard |
 | [Selection.swift](../native/Selection.swift) and [Start.swift](../native/Start.swift) | System picker, region geometry, permission prompts and confirmation |
@@ -35,9 +35,9 @@ A new attempt clears the live binding. The immediate review shortcut requires an
 
 ## Explicit feedback
 
-A recording accepts `annotate ID` through the same session check as stop. The reply acknowledges dispatch. The helper holds the last accepted picture and records the time it froze. Audio continues. The panel suppresses automatic activity and closes on cancellation, display change or stop. Screen samples through 100 ms after dismissal are skipped to avoid capturing the panel. The recorded picture holds still during that interval, so underlying changes can be missed.
+The menu registers both shortcuts only while recording and releases them on stop. A recording accepts `annotate ID` through the same session check as stop. The reply acknowledges dispatch. The helper holds the last accepted picture and records the time it froze. Audio continues. The panel suppresses automatic activity and closes on cancellation, display change or stop. Screen samples through 100 ms after dismissal are skipped to avoid capturing the panel. The recorded picture holds still during that interval, so underlying changes can be missed.
 
-Return sends a single explicit note. Rust checks both axes in ten-thousandths before publishing normalized coordinates, the original time and up to 4096 UTF-8 bytes of text. Host events can arrive during composition. The log is in commit order, so interval readers scan past later timestamps. Review sorts by event time. A standalone snapshot takes the same archive lock and publishes a full PNG and the same event at zero together in a timestamped `-note` folder. It never replaces the latest recording.
+Return sends a single explicit note. Rust checks both axes in ten-thousandths before publishing normalized coordinates, the original time and up to 4096 UTF-8 bytes of text. Host events can arrive during composition. The log is in commit order, so interval readers scan past later timestamps. Review sorts by event time.
 
 ## Optional host contract
 

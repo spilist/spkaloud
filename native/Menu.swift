@@ -119,12 +119,6 @@ struct Response: Decodable {
         item.button?.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
         item.menu = menu
         menu.delegate = self
-        #if !FIXTURE
-        if !NSWorkspace.shared.isVoiceOverEnabled {
-            RegisterEventHotKey(UInt32(kVK_ANSI_A),UInt32(controlKey | optionKey),
-                EventHotKeyID(signature:0x53504B41,id:2),GetApplicationEventTarget(),0,&noteKey)
-        }
-        #endif
         var key = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var hot = EventHotKeyID()
@@ -344,7 +338,7 @@ struct Response: Decodable {
         }
         active = response
         timer?.invalidate()
-        releaseStopKey()
+        releaseRecordingKeys()
         if response != nil {
             let ticker = Timer(timeInterval:1,repeats:true) { _ in
                 MainActor.assumeIsolated { (NSApp.delegate as? Menu)?.tick() }
@@ -353,20 +347,25 @@ struct Response: Decodable {
             timer = ticker
             #if !FIXTURE
             if !NSWorkspace.shared.isVoiceOverEnabled {
-                var key: EventHotKeyRef?
-                if RegisterEventHotKey(UInt32(kVK_ANSI_S),UInt32(controlKey | optionKey),
-                    EventHotKeyID(signature:0x53504B41,id:1),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&key) == noErr {
-                    stopKey = key
+                func register(_ code:Int,_ id:UInt32) -> EventHotKeyRef? {
+                    var key:EventHotKeyRef?
+                    let status = RegisterEventHotKey(UInt32(code),UInt32(controlKey | optionKey),
+                        EventHotKeyID(signature:0x53504B41,id:id),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&key)
+                    return status == noErr ? key : nil
                 }
+                stopKey = register(kVK_ANSI_S,1)
+                noteKey = register(kVK_ANSI_A,2)
             }
             #endif
         }
         render()
     }
 
-    private func releaseStopKey() {
+    private func releaseRecordingKeys() {
         if let stopKey { UnregisterEventHotKey(stopKey) }
+        if let noteKey { UnregisterEventHotKey(noteKey) }
         stopKey = nil
+        noteKey = nil
     }
 
     private func tick() {
@@ -419,13 +418,6 @@ struct Response: Decodable {
             entry.isEnabled = action != nil
             return entry
         }
-        func annotation(_ title:String) {
-            let entry = add(title,#selector(annotate))
-            if noteKey != nil {
-                entry.keyEquivalent = "a"
-                entry.keyEquivalentModifierMask = [.control,.option]
-            }
-        }
         item.button?.contentTintColor = active == nil ? nil : .systemRed
         item.button?.imagePosition = .imageLeading
         tick()
@@ -444,16 +436,18 @@ struct Response: Decodable {
             if owned && active.microphone == true { signal = add("") }
             warning = add("")
             tick()
-            annotation(label("화면에 표시…","Annotate Frame…"))
-            let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
-            stop.toolTip = build
-            if stopKey == nil && !NSWorkspace.shared.isVoiceOverEnabled {
-                stop.subtitle = label("⌃⌥S 사용 불가 · 여기서 중지하세요","⌃⌥S unavailable · Stop here")
+            func command(_ title:String,_ action:Selector,_ key:String,_ registered:Bool) -> NSMenuItem {
+                let entry = add(title,action)
+                if registered {
+                    entry.keyEquivalent = key
+                    entry.keyEquivalentModifierMask = [.control,.option]
+                } else if !NSWorkspace.shared.isVoiceOverEnabled {
+                    entry.subtitle = "⌃⌥" + key.uppercased() + label(" 사용 불가"," unavailable")
+                }
+                return entry
             }
-            if stopKey != nil {
-                stop.keyEquivalent = "s"
-                stop.keyEquivalentModifierMask = [.control,.option]
-            }
+            _ = command(label("이 장면에 메모…","Annotate Frame…"),#selector(annotate),"a",noteKey != nil)
+            command(label("녹화 중지","Stop Recording"),#selector(stop),"s",stopKey != nil).toolTip = build
         case .idle:
             item.button?.toolTip = problem?.localizedDescription ?? "spkaloud"
             if let problem {
@@ -468,8 +462,6 @@ struct Response: Decodable {
             for target in Target.allCases {
                 add(target.title,#selector(start(_:))).representedObject = target.rawValue
             }
-            menu.addItem(.separator())
-            annotation(label("화면 전체에 메모…","Annotate Display…"))
             menu.addItem(.separator())
             micEntry = add(label("마이크","Microphone"),#selector(toggle))
             actionEntry = add(label("조작 기록","Interactions"),#selector(review))
@@ -643,7 +635,7 @@ struct Response: Decodable {
     }
 
     @objc private func start(_ sender:NSMenuItem) {
-        guard !marking, !owned, !setting, !exporting, phase == .idle, let scope = sender.representedObject as? String else { return }
+        guard !owned, !setting, !exporting, phase == .idle, let scope = sender.representedObject as? String else { return }
         let selection = ["--pick",scope]
         if micBlocked {
             let dialog = appAlert(CaptureIssue.microphone.localizedDescription,label("이번 녹화만 마이크 없이 시작할 수 있습니다.","Record without a microphone for this session only."))
@@ -685,22 +677,18 @@ struct Response: Decodable {
     }
 
     @objc private func annotate() {
-        guard !marking, !busy, !exporting else { return }
-        let args = active?.id.map { ["annotate",$0] } ?? ["snapshot"]
+        guard phase == .recording, let id = active?.id, !marking else { return }
         marking = true
         Task {
             defer { marking = false }
-            do {
-                if let path = try await run(args)?.output {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:path)])
-                }
-            } catch { alert(error.localizedDescription) }
+            do { _ = try await run(["annotate",id]) }
+            catch { alert(error.localizedDescription) }
         }
     }
 
     @objc private func stop() {
         guard phase == .recording, let id = active?.id else { return }
-        releaseStopKey()
+        releaseRecordingKeys()
         busy = true
         render()
         Task {

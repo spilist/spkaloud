@@ -62,9 +62,10 @@ import AppKit
             let (failed,_) = await find(recent)
             precondition(!failed.items.contains { !$0.isHidden && $0.title == label("녹화 검토…","Review Recording…") })
             precondition(NSApp.modalWindow == nil)
+            precondition(!failed.items.contains { $0.action == NSSelectorFromString("annotate") })
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
-            await click(label("화면에 표시…","Annotate Frame…"))
+            await click(label("이 장면에 메모…","Annotate Frame…"))
             for _ in 0..<100 where delegate.marking { try? await Task.sleep(for:.milliseconds(20)) }
             precondition(!delegate.marking)
             await click(label("녹화 중지","Stop Recording"))

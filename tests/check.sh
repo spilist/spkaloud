@@ -78,8 +78,8 @@ id=$(ls "$SPKA_HOME" | head -1)
 test "$(wc -l < "$SPKA_HOME/$id/events.jsonl")" -eq 2
 "$cli" moments "$id" | grep annotation
 "$cli" clip "$id" 1000 2000 "$SPKA_HOME/cut"
-"$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"ms":250,"rect":\[0.05,0.1,0.95,0.25\],"text":"여기"'
-test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region.png")" = 608,90
+"$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"ms":250,"rect":\[0.25,0.2,0.5,0.6\],"text":"여기"'
+test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region.png")" = 320,216
 file="$SPKA_HOME/$id/recording.mp4"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
 ffprobe -v error -show_entries format_tags=major_brand -of csv=p=0 "$file" | grep -E '^(mp4[12]|iso[m0-9])'
@@ -138,10 +138,4 @@ if "$cli" inspect "$(basename "$silent")"; then exit 1; fi
 test "$last" != "$("$cli" latest)"
 mv "$silent/moved.mp4" "$silent/recording.mp4"
 REOPEN=1 MIC_DENIED=1 NO_PERMISSION=1 target/test/menu-flow
-CANCEL=1 "$cli" snapshot
-test -z "$(find "$SPKA_HOME" -name '*-note')"
-"$cli" snapshot
-note=$(find "$SPKA_HOME" -name '*-note')
-test -s "$note/screen.png"
-grep '"rect":\[0.25,0.2,0.5,0.6\],"text":"여기"' "$note/events.jsonl"
 rm -r "$SPKA_HOME"

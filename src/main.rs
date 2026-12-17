@@ -99,7 +99,6 @@ fn main() -> Result<()> {
             Ok(())
         }
         ["start", options @ ..] => start(root, options),
-        ["snapshot"] => session::snapshot(native()?, root),
         ["annotate", id] => send(json!({"session":id,"annotate":true})),
         ["stop", id] => send(json!({"session":id,"stop":true})),
         ["event", id, kind, data] => {
@@ -179,7 +178,6 @@ fn main() -> Result<()> {
 Record
   spka menu
   spka start [--screen-only] [--pick app|window|display|region]
-  spka snapshot                    annotate the entire display under the pointer
   spka status | annotate ID | event ID KIND JSON | stop ID
   Default: pick a window with the microphone on. For a known target replace --pick with
   --app NAME | --window ID | --display ID|main | --region x,y,w,h
