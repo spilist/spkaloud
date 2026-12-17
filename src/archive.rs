@@ -162,13 +162,31 @@ pub fn interrupted(root: &Path, id: &str) -> Result<PathBuf> {
     anyhow::bail!("No media left to recover")
 }
 
+pub fn strongest_change(s: &Value) -> Option<u64> {
+    let duration = s["durationMs"].as_u64()?;
+    s["changes"]
+        .as_array()?
+        .iter()
+        .filter_map(|row| {
+            let ms = row[0].as_u64()?;
+            (ms < duration).then_some((row[1].as_u64()?, ms))
+        })
+        .max()
+        .map(|(_, ms)| ms)
+}
+
 pub fn recent(root: &Path) -> Result<()> {
     let rows = ids(root)?
         .into_iter()
         .rev()
         .filter_map(|id| {
             if let Ok((_, s)) = open(root, &id) {
-                Some(json!({"id":id,"durationMs":s["durationMs"]}))
+                let ms = s["durationMs"].as_u64()?;
+                let preview = strongest_change(&s).unwrap_or(ms/2);
+                let levels = s["audio"]["seconds"].as_array().map(|samples|
+                    samples.chunks(samples.len().div_ceil(32).max(1))
+                        .map(|bin|bin.iter().filter_map(Value::as_i64).max()).collect::<Vec<_>>());
+                Some(json!({"id":id,"durationMs":ms,"scope":s["scope"],"levels":levels,"previewMs":preview}))
             } else {
                 interrupted(root, &id).ok().map(|_| json!({"id":id}))
             }

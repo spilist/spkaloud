@@ -7,6 +7,10 @@ cli=target/test/spka
     export SPKA_HOME="$PWD/docs/sample"
     target/release/spka inspect latest | grep '"host":3' | grep '"notes":\[\]'
     target/release/spka events latest 1800 2200 | grep closePreview
+    target/release/spka moments latest 1900 2100 | grep '"next":\["around".*"1958","1900","2100"'
+    target/release/spka around latest 1958 1900 2100 --out "$out/narrow" | grep '"frames":\["1900.png","1958.png","2000.png","2099.png"'
+    target/release/spka compare latest latest 1958 1958 | grep 'before-voice.wav' | grep 'after-voice.wav'
+    target/release/spka overview "$SPKA_HOME"/*/recording.mp4 | grep '"actions":null'
     target/release/spka frame latest 1800 "$out/before.png"
     target/release/spka frame latest 2200 "$out/after.png"
     target/release/spka overview latest "$out/overview.png" | grep '"firstActionMs":1958'

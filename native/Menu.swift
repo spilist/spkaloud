@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import Carbon.HIToolbox
 
 struct Response: Decodable {
+    let focusMs:Int?
     let intervalMs:Int?
     let levels:[Int?]?
     let ticks:[Tick]?
@@ -31,7 +32,7 @@ struct Response: Decodable {
 @main
 #endif
 @MainActor final class Menu: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    lazy var item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private let cli = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
     private var home: URL?
@@ -94,6 +95,19 @@ struct Response: Decodable {
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        if CommandLine.arguments.dropFirst().first == "--review" {
+            Task {
+                do {
+                    let summary = try JSONDecoder().decode(Response.self,from:FileHandle.standardInput.readDataToEndOfFile())
+                    try await present(summary)
+                    NSApp.terminate(nil)
+                } catch {
+                    alert(error.localizedDescription)
+                    exit(1)
+                }
+            }
+            return
+        }
         item.button?.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
         item.menu = menu
         menu.delegate = self
@@ -127,10 +141,26 @@ struct Response: Decodable {
     }
 
     func menuWillOpen(_ menu:NSMenu) {
+        if menu === recentEntry?.submenu {
+            guard let home else { return }
+            previews = Task {
+                for entry in menu.items where !entry.isAlternate {
+                    guard !Task.isCancelled else { return }
+                    if let row = entry.representedObject as? Recent, entry.image == nil {
+                        entry.image = await row.thumbnail(in:home)
+                    }
+                }
+            }
+            return
+        }
         if !owned && phase == .idle {
             readSettings()
             refreshLast()
         }
+    }
+
+    func menuDidClose(_ menu:NSMenu) {
+        if menu === recentEntry?.submenu { previews?.cancel() }
     }
 
     private func readSettings(_ change:String? = nil) {
@@ -205,14 +235,23 @@ struct Response: Decodable {
     private func refreshLast() {
         let expected = revision
         let candidate = observed
-        Task {
+        Task { [self] in
             let history = try? await run(["recent"])
             var entry:Response?
             if let candidate { entry = try? await run(["inspect",candidate]) }
             guard expected == revision && !owned && phase == .idle else { return }
             populate(history?.recent ?? [])
+            let newSave = entry != nil && self.latest == nil && candidate != nil
             latest = entry
             describeLast()
+            if newSave, reviewable != nil, let button = item.button {
+                let warning = !(entry?.notes ?? []).isEmpty
+                button.image = NSImage(systemSymbolName:warning ? "exclamationmark.triangle" : "checkmark.circle.fill",accessibilityDescription:button.toolTip)
+                DispatchQueue.main.asyncAfter(deadline:.now()+2) { [weak self] in
+                    guard let self, phase == .idle, reviewable?.id == candidate else { return }
+                    tick()
+                }
+            }
         }
     }
 
@@ -377,6 +416,9 @@ struct Response: Decodable {
             warning = add("")
             tick()
             let stop = add(label("녹화 중지","Stop Recording"),#selector(stop))
+            if stopKey == nil && !NSWorkspace.shared.isVoiceOverEnabled {
+                stop.subtitle = label("⌃⌥S 사용 불가 · 여기서 중지하세요","⌃⌥S unavailable · Stop here")
+            }
             if stopKey != nil {
                 stop.keyEquivalent = "s"
                 stop.keyEquivalentModifierMask = [.control,.option]
@@ -441,18 +483,38 @@ struct Response: Decodable {
             formatter.doesRelativeDateFormatting = true
             formatter.dateStyle = .short
             formatter.timeStyle = .short
-            lastEntry?.subtitle = ([formatter.string(from:date)] + notes).joined(separator:" · ")
+            let length = reviewable?.durationMs.map { String(format:"%d:%02d",$0/60000,$0/1000%60) }
+            lastEntry?.subtitle = ([formatter.string(from:date)] + [length].compactMap{$0} + notes).joined(separator:" · ")
+            if phase == .idle {
+                item.button?.toolTip = ([label("녹화 저장됨","Recording saved")] + [length].compactMap{$0} + notes).joined(separator:" · ")
+            }
         }
     }
 
+    private var previews:Task<Void,Never>?
+
     private func populate(_ rows:[Recent]) {
+        previews?.cancel()
         let list = NSMenu()
         for row in rows {
             let entry = list.addItem(withTitle:String(row.id.prefix(10))+"   "+row.id.dropFirst(11).prefix(8).replacingOccurrences(of:"-",with:":"),action:#selector(selectRecent(_:)),keyEquivalent:"")
             entry.target = self
             entry.representedObject = row
-            entry.subtitle = row.durationMs.map { String(format:"%d:%02d",$0/60000,$0/1000%60) } ?? label("복구 시도…","Attempt Recovery…")
+            guard let duration = row.durationMs else {
+                entry.subtitle = label("복구 시도…","Attempt Recovery…")
+                continue
+            }
+            let scope = row.scope.flatMap(Target.init(rawValue:))?.name
+            entry.subtitle = ([String(format:"%d:%02d",duration/60000,duration/1000%60)] + [scope].compactMap{$0}).joined(separator:" · ")
+            let copy = list.addItem(withTitle:label("원본 검토 요청 복사","Copy Original Review Request"),action:#selector(copyOriginal),keyEquivalent:"")
+            copy.subtitle = entry.title
+            copy.isAlternate = true
+            copy.keyEquivalentModifierMask = .option
+            copy.target = self
+            copy.representedObject = row
         }
+        list.delegate = self
+        recentEntry?.toolTip = label("⌥ 키를 누르면 원본 검토 요청을 복사합니다","Hold ⌥ to copy an original review request")
         recentEntry?.submenu = list
         recentEntry?.isEnabled = !rows.isEmpty
         recentEntry?.isHidden = rows.isEmpty
@@ -492,15 +554,16 @@ struct Response: Decodable {
         if let id = reviewable?.id { reviewFile(id) }
     }
 
-    @objc private func copyOriginal() {
-        guard let id = reviewable?.id, !exporting else { return }
+    @objc private func copyOriginal(_ sender:NSMenuItem) {
+        let chosen = (sender.representedObject as? Recent)?.id
+        guard let id = chosen ?? reviewable?.id, phase == .idle, !exporting else { return }
         exporting = true
         describeLast()
         Task {
             defer { exporting = false; describeLast() }
             do {
                 guard let entry = try await run(["inspect",id]), entry.id == id,
-                      reviewable?.id == id, let path = entry.video else { return }
+                      canReview(idle:phase == .idle,observed:chosen ?? reviewable?.id,saved:entry.id), let path = entry.video else { return }
                 copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path)
             } catch { alert(error.localizedDescription) }
         }
@@ -508,8 +571,8 @@ struct Response: Decodable {
 
     private func copyRequest(_ output:String) {
         let request = label(
-            "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
-            "Review only this local recording or excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. After a fix, reproduce the interaction and compare.")
+            "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. spka로 확인할 수 있으면 각 문제를 다시 열 명령도 알려 줘. 말한 내용과 전후 화면을 시각과 함께 정리하고, 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
+            "Review only this local recording or excerpt without uploading it. Check the voice and surrounding frames. Cite times and missing evidence. Include spka open commands for supported inputs. After a fix, reproduce the interaction and compare.")
         pasteboard.clearContents()
         if !pasteboard.setString(request+"\n"+output,forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
@@ -532,12 +595,17 @@ struct Response: Decodable {
             defer { exporting = false; describeLast() }
             do {
                 guard let summary = try await run(["timeline",id]),
-                      canReview(idle:phase == .idle,observed:id,saved:summary.id),
-                      let choice = RangePicker(summary)?.choose(), phase == .idle else { return }
-                if let output = try await save(id,choice) {
-                    NSWorkspace.shared.activateFileViewerSelecting([output])
-                }
+                      canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return }
+                try await present(summary)
             } catch { alert(error.localizedDescription) }
+        }
+    }
+
+    private func present(_ summary:Response) async throws {
+        guard let id = summary.id, let picker = RangePicker(summary) else { throw Failure("Recording unavailable") }
+        guard let choice = await picker.choose(), phase == .idle else { return }
+        if let output = try await save(id,choice) {
+            NSWorkspace.shared.activateFileViewerSelecting([output])
         }
     }
 

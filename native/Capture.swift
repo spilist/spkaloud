@@ -140,7 +140,7 @@ struct Capture {
             case "scan" where args.count == 4:
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }
                 try await Media(args[1]).scan(start,end)
-            case "frame" where args.count == 4 && Int64(args[2]) != nil: try await frame(URL(fileURLWithPath: args[1]),Int64(args[2])!,URL(fileURLWithPath: args[3]))
+            case "frame" where args.count >= 4 && args.count.isMultiple(of:2): try await frames(args)
             case "overview" where (4...5).contains(args.count):
                 guard let width = Int64(args[2]), let duration = Int64(args[3]) else { throw Failure("Invalid preview") }
                 try await Media(args[1]).overview(width,duration,args.count == 5 ? args[4] : nil)
@@ -152,14 +152,19 @@ struct Capture {
         } catch { captureExit(error) }
     }
 
-    static func frame(_ url: URL, _ ms: Int64, _ output: URL) async throws {
-        let source = AVAssetImageGenerator(asset:Media(url.path).asset)
+    static func frames(_ args:[String]) async throws {
+        let source = AVAssetImageGenerator(asset:Media(args[1]).asset)
         source.appliesPreferredTrackTransform = true
         source.requestedTimeToleranceBefore = .zero
         source.requestedTimeToleranceAfter = .zero
-        let (image, _) = try await source.image(at: CMTime(value: ms,timescale: 1000))
-        let bitmap = NSBitmapImageRep(cgImage: image)
-        try bitmap.representation(using: .png, properties: [:])!.write(to: output, options: .withoutOverwriting)
+        for i in stride(from:2,to:args.count,by:2) {
+            guard let ms = Int64(args[i]), ms >= 0 else { throw Failure("Invalid frame time") }
+            let (image, _) = try await source.image(at:CMTime(value:ms,timescale:1000))
+            try autoreleasepool {
+                guard let data = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else { throw Failure("Cannot encode frame") }
+                try data.write(to:URL(fileURLWithPath:args[i+1]),options:.withoutOverwriting)
+            }
+        }
     }
 
     #if !FIXTURE

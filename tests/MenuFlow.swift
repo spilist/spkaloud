@@ -74,6 +74,8 @@ import AppKit
             }
             precondition(delegate.pasteboard.string(forType:.string)?.hasSuffix("/"+selection.id) == true)
             delegate.pasteboard.clearContents()
+            let preview = await selection.thumbnail(in:URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!))
+            precondition(preview != nil)
             let cli = Process()
             cli.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
             cli.arguments = ["timeline",selection.id]
@@ -87,6 +89,24 @@ import AppKit
             let panel = picker.panel
             panel.contentView!.layoutSubtreeIfNeeded()
             let track = picker.track
+            track.zoom(2,at:track.bounds.midX)
+            precondition(track.span == 2500 && track.origin == 1250)
+            track.zoom(0,at:0)
+            let previewCheck = Task { @MainActor in
+                while !panel.isVisible { await Task.yield() }
+                track.hover?(500,70)
+                track.hover?(2200,160)
+                let image = panel.contentView!.subviews.compactMap { $0 as? NSImageView }.first!
+                for _ in 0..<60 where image.isHidden {
+                    try? await Task.sleep(for:.milliseconds(50))
+                }
+                precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
+                track.hover?(nil,0)
+                panel.performClose(nil)
+            }
+            let closed = await picker.choose()
+            await previewCheck.value
+            precondition(closed == nil)
             let range = track.bounds.width-16
             @MainActor func mouse(_ type:NSEvent.EventType,_ fraction:CGFloat) -> NSEvent {
                 let p = track.convert(CGPoint(x:8+range*fraction,y:40),to:nil)

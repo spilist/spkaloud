@@ -2,12 +2,15 @@ pub fn valid_window(from: u64, to: u64, duration: u64) -> bool {
     from < to && to <= duration
 }
 
-pub fn neighborhood(ms: u64, radius: u64, duration: u64) -> (u64, u64) {
+pub fn neighborhood(ms: u64, radius: u64, duration: u64, lo: u64, hi: u64) -> (u64, u64) {
     (
-        ms.saturating_sub(radius),
-        ms + radius.min(duration.saturating_sub(ms)),
+        lo.max(ms.saturating_sub(radius)),
+        hi.min(ms + radius.min(duration.saturating_sub(ms))),
     )
 }
+
+pub const BEFORE: &str = "before-";
+pub const AFTER: &str = "after-";
 
 pub fn keep_event_field(field: &str) -> bool {
     field != "session"

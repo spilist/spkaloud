@@ -10,6 +10,35 @@ struct Tick: Decodable {
 struct Recent: Decodable {
     let id:String
     let durationMs:Int?
+    let scope:String?
+    let previewMs:Int?
+    let levels:[Int?]?
+
+    @MainActor func thumbnail(in root:URL) async -> NSImage? {
+        guard let previewMs else { return nil }
+        let url = root.appendingPathComponent(id).appendingPathComponent("recording.mp4")
+        let source = AVAssetImageGenerator(asset:localMovie(url.path))
+        source.maximumSize = CGSize(width:144,height:80)
+        source.appliesPreferredTrackTransform = true
+        guard let (frame,_) = try? await source.image(at:CMTime(value:CMTimeValue(previewMs),timescale:1000)), !Task.isCancelled else { return nil }
+        let samples = levels ?? []
+        return NSImage(size:NSSize(width:72,height:40),flipped:false) { rect in
+            let scale = min(rect.width/CGFloat(frame.width),rect.height/CGFloat(frame.height))
+            let w = CGFloat(frame.width)*scale, h = CGFloat(frame.height)*scale
+            NSGraphicsContext.current?.cgContext.draw(frame,in:NSRect(x:(72-w)/2,y:(40-h)/2,width:w,height:h))
+            if !samples.isEmpty {
+                NSColor.black.withAlphaComponent(0.55).setFill()
+                NSRect(x:0,y:0,width:72,height:10).fill()
+                NSColor.white.setFill()
+                let step = 72/CGFloat(samples.count)
+                for (i,db) in samples.enumerated() {
+                    guard let db else { continue }
+                    NSRect(x:CGFloat(i)*step,y:1,width:max(1,step-1),height:max(1,8*pow(10,CGFloat(db)/40))).fill()
+                }
+            }
+            return true
+        }
+    }
 }
 
 private func clockLabel(_ ms:Int) -> String {
@@ -20,17 +49,33 @@ private func clockLabel(_ ms:Int) -> String {
     let duration:Int
     var start = 0
     var end:Int
-    var cursor = 0
+    var cursor = 0 {
+        didSet {
+            if span < duration && !(origin..<origin+span).contains(cursor) {
+                origin = max(0,min(duration-span,cursor-span/2))
+                rebuild()
+            }
+        }
+    }
     var changed:(()->Void)?
     private let ticks:[Tick]
     private let step:Int
     private let levels:[Int?]
     private let changes:[[Int]]
     private var handle = 0
+    private(set) var origin = 0
+    private(set) var span:Int
+    var hover:((Int?,CGFloat)->Void)?
+    private var visibleTicks:[Tick] = []
+    private var visibleChanges:[Int] = []
+    private var peaks:[Int:Int] = [:]
+    private var usable:CGFloat { max(1,bounds.width-16) }
+    private func point(_ x:CGFloat) -> Int { origin + Int(((x-8)/usable*CGFloat(span)).rounded()) }
     override var acceptsFirstResponder:Bool { true }
 
     init(_ summary:Response,_ duration:Int) {
         self.duration = duration
+        span = duration
         end = duration
         ticks = summary.ticks ?? []
         step = summary.intervalMs ?? 1000
@@ -42,23 +87,85 @@ private func clockLabel(_ ms:Int) -> String {
 
     required init?(coder:NSCoder) { nil }
 
-    private func x(_ ms:Int) -> CGFloat { 8 + CGFloat(ms)/CGFloat(duration)*(bounds.width-16) }
+    private func x(_ ms:Int) -> CGFloat { 8 + CGFloat(ms-origin)/CGFloat(span)*usable }
+
+    override func setFrameSize(_ size:NSSize) {
+        super.setFrameSize(size)
+        rebuild()
+    }
+
+    private func rebuild() {
+        var points:[Int:Tick] = [:]
+        for tick in ticks where (origin..<origin+span).contains(tick.ms) {
+            let col = Int(x(tick.ms)/4)
+            if points[col] == nil || points[col]?.kind == "drag" || tick.kind == "host" { points[col] = tick }
+        }
+        visibleTicks = points.values.sorted { $0.ms < $1.ms }
+        visibleChanges = Array(Set(changes.compactMap { change in
+            guard change.count == 2, (origin..<origin+span).contains(change[0]) else { return nil }
+            return Int(x(change[0]))
+        }))
+        peaks.removeAll(keepingCapacity:true)
+        for (i,level) in levels.enumerated() where (i+1)*step > origin && i*step < origin+span {
+            guard let level else { continue }
+            let key = Int(x(max(origin,i*step)))
+            peaks[key] = max(peaks[key] ?? level,level)
+        }
+        needsDisplay = true
+    }
+
+    func zoom(_ factor:CGFloat, at position:CGFloat) {
+        hover?(nil,0)
+        let fraction = min(1,max(0,(position-8)/usable))
+        let width = factor == 0 ? duration : min(duration,max(1000,Int(CGFloat(span)/max(0.25,factor))))
+        origin = max(0,min(duration-width,origin+Int(CGFloat(span-width)*fraction)))
+        span = width
+        rebuild()
+    }
+
+    override func magnify(with event:NSEvent) {
+        zoom(1+event.magnification,at:convert(event.locationInWindow,from:nil).x)
+    }
+
+    override func scrollWheel(with event:NSEvent) {
+        let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+        if abs(dy)>abs(dx) {
+            zoom(exp(max(-1,min(1,dy/100))),at:convert(event.locationInWindow,from:nil).x)
+        } else {
+            hover?(nil,0)
+            origin = max(0,min(duration-span,origin-Int(dx*CGFloat(span)/usable)))
+            rebuild()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for area in trackingAreas where area.owner === self { removeTrackingArea(area) }
+        addTrackingArea(NSTrackingArea(rect:.zero,options:[.activeInKeyWindow,.inVisibleRect,.mouseMoved,.mouseEnteredAndExited],owner:self,userInfo:nil))
+    }
+
+    override func mouseMoved(with event:NSEvent) {
+        let px = convert(event.locationInWindow,from:nil).x
+        hover?(max(0,min(duration-1,point(px))),px)
+    }
+    override func mouseExited(with event:NSEvent) { hover?(nil,0) }
 
     override func draw(_ rect:NSRect) {
         NSColor.controlAccentColor.withAlphaComponent(0.1).setFill()
         NSRect(x:x(start),y:0,width:x(end)-x(start),height:bounds.height).fill()
         NSColor.secondaryLabelColor.setFill()
-        for (i,db) in levels.enumerated() {
-            guard let db else { continue }
+        for (col,db) in peaks {
             let h = max(1,min(26,26*CGFloat(pow(10,Double(db)/40))))
-            NSRect(x:x(i*step),y:37-h/2,width:max(1,x(min(duration,(i+1)*step))-x(i*step)-1),height:h).fill()
+            NSRect(x:CGFloat(col),y:37-h/2,width:max(1,min(usable*CGFloat(step)/CGFloat(span),bounds.width-8-CGFloat(col))-1),height:h).fill()
         }
         NSColor.tertiaryLabelColor.setFill()
-        for change in changes where change.count == 2 {
-            NSRect(x:x(change[0]),y:1,width:1,height:5).fill()
+        for col in visibleChanges { NSRect(x:CGFloat(col),y:1,width:1,height:5).fill() }
+        if span < duration {
+            NSColor.labelColor.setFill()
+            NSRect(x:8+usable*CGFloat(origin)/CGFloat(duration),y:0,width:max(2,usable*CGFloat(span)/CGFloat(duration)),height:2).fill()
         }
         NSColor.controlAccentColor.setFill()
-        for tick in ticks {
+        for tick in visibleTicks {
             let point = x(tick.ms)
             if tick.kind == "drag" { NSRect(x:point,y:13,width:2,height:4).fill() }
             else { NSBezierPath(ovalIn:NSRect(x:point-2.5,y:12,width:5,height:5)).fill() }
@@ -69,19 +176,20 @@ private func clockLabel(_ ms:Int) -> String {
     }
 
     override func mouseDown(with event:NSEvent) {
+        hover?(nil,0)
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow,from:nil)
         let a = abs(x(start)-p.x), b = abs(x(end)-p.x)
         handle = min(a,b) <= 8 ? (a < b ? -1 : 1) : 0
         if handle == 0 && abs(p.y-15) < 7,
-           let tick = ticks.min(by:{abs(x($0.ms)-p.x)<abs(x($1.ms)-p.x)}), abs(x(tick.ms)-p.x) <= 7 {
+           let tick = visibleTicks.min(by:{abs(x($0.ms)-p.x)<abs(x($1.ms)-p.x)}), abs(x(tick.ms)-p.x) <= 7 {
             select(tick.ms)
         } else { mouseDragged(with:event) }
     }
 
     override func mouseDragged(with event:NSEvent) {
         let p = convert(event.locationInWindow,from:nil)
-        let ms = Int(((p.x-8)/(bounds.width-16)*CGFloat(duration)).rounded())
+        let ms = point(p.x)
         select(ms,handle)
     }
 
@@ -98,6 +206,7 @@ private func clockLabel(_ ms:Int) -> String {
         case 123,124:
             let edge = event.modifierFlags.contains(.option) ? -1 : event.modifierFlags.contains(.shift) ? 1 : 0
             select((edge < 0 ? start : edge > 0 ? end : cursor)+(event.keyCode == 123 ? -100 : 100),edge)
+        case 53: window?.performClose(nil)
         case 34: select(cursor,-1)
         case 31: select(cursor+1,1)
         default: super.keyDown(with:event)
@@ -111,6 +220,8 @@ private func clockLabel(_ ms:Int) -> String {
     let type = NSPopUpButton()
     let panel:NSPanel
     private let player:AVPlayer
+    private let preview = NSImageView()
+    private var pending:Task<Void,Never>?
     private let time = NSTextField(labelWithString:"")
     private let detail = NSTextField(labelWithString:"")
     private let play = NSButton()
@@ -133,7 +244,7 @@ private func clockLabel(_ ms:Int) -> String {
         panel.hidesOnDeactivate = false
         picture.wantsLayer = true
         picture.layer = AVPlayerLayer(player:player)
-        track.toolTip = label("클릭으로 이동 · I와 O로 구간 설정 · 방향키로 0.1초씩 이동","Click to seek · I and O set bounds · Arrows step 0.1 s")
+        track.toolTip = label("두 손가락으로 확대 · 좌우 스크롤로 이동 · I와 O로 구간 설정","Pinch to zoom · Scroll sideways to pan · I and O set bounds")
         picture.frame = NSRect(x:0,y:176,width:w,height:h)
         track.frame = NSRect(x:12,y:113,width:w-24,height:52)
         func button(_ b:NSButton,_ title:String,_ action:Selector,_ key:String = "") -> NSButton {
@@ -169,6 +280,27 @@ private func clockLabel(_ ms:Int) -> String {
         detail.frame = NSRect(x:18,y:50,width:w-36,height:20)
         for view in [picture,track,transport,detail,actions] { panel.contentView?.addSubview(view) }
         track.changed = { [weak self] in self?.seek() }
+        let generator = AVAssetImageGenerator(asset:localMovie(path))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width:352,height:198)
+        preview.isHidden = true
+        panel.contentView?.addSubview(preview)
+        track.hover = { [weak self] ms,x in
+            guard let self else { return }
+            pending?.cancel()
+            generator.cancelAllCGImageGeneration()
+            preview.isHidden = true
+            guard let ms else { return }
+            pending = Task { [weak self] in
+                try? await Task.sleep(for:.milliseconds(80))
+                guard !Task.isCancelled, let (image,_) = try? await generator.image(at:CMTime(value:Int64(ms),timescale:1000)),
+                    !Task.isCancelled, let self else { return }
+                preview.image = NSImage(cgImage:image,size:.zero)
+                preview.frame = NSRect(x:max(0,min(w-176,x-76)),y:178,width:176,height:99)
+                preview.isHidden = false
+            }
+        }
+        if let focus = summary.focusMs { track.select(focus) }
         panel.initialFirstResponder = track
         panel.center()
         refresh()
@@ -196,7 +328,7 @@ private func clockLabel(_ ms:Int) -> String {
         player.seek(to:stamp(track.cursor),toleranceBefore:.zero,toleranceAfter:.zero)
         refresh()
     }
-    @objc private func all() { track.start = 0; track.end = track.duration; track.select(0) }
+    @objc private func all() { track.zoom(0,at:0); track.start = 0; track.end = track.duration; track.select(0) }
     @objc func toggle() {
         playing.toggle()
         if playing {
@@ -219,27 +351,40 @@ private func clockLabel(_ ms:Int) -> String {
         track.cursor = max(0,Int(ms))
         refresh()
     }
-    @objc private func saveOffer() { NSApp.stopModal(withCode:.OK) }
-    @objc private func copyOffer() { NSApp.stopModal(withCode:.alertSecondButtonReturn) }
-    func windowShouldClose(_ sender:NSWindow) -> Bool { NSApp.stopModal(withCode:.cancel); return true }
+    private var response:CheckedContinuation<Bool?,Never>?
+    private func finish(_ copy:Bool?) {
+        response?.resume(returning:copy)
+        response = nil
+    }
+    @objc private func saveOffer() { finish(false) }
+    @objc private func copyOffer() { finish(true) }
+    func windowShouldClose(_ sender:NSWindow) -> Bool { finish(nil); return true }
     func arguments(_ output:String) -> [String] {
         [kind,id,String(track.start),String(track.end),output]
     }
-    func choose() -> (args:[String],path:String,copy:Bool)? {
+    func choose() async -> (args:[String],path:String,copy:Bool)? {
         NSApp.activate(ignoringOtherApps:true)
         let timer = Timer(timeInterval:0.06,repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.advance() } }
-        RunLoop.main.add(timer,forMode:.modalPanel)
-        let result = NSApp.runModal(for:panel)
-        timer.invalidate()
-        player.pause()
-        panel.orderOut(nil)
-        guard [.OK,.alertSecondButtonReturn].contains(result) else { return nil }
-        let save = NSSavePanel()
-        if kind != "clip" { save.allowedContentTypes = kind == "audio" ? [.wav] : [.mpeg4Movie] }
-        let name = URL(fileURLWithPath:id).deletingPathExtension().lastPathComponent
-        save.nameFieldStringValue = name+"-clip"+(kind=="audio" ? ".wav" : kind=="clip" ? "" : ".mp4")
-        save.title = kind=="clip" ? label("새 폴더에 저장","Save to New Folder") : label("새 파일로 저장","Save New File")
-        guard save.runModal() == .OK, let path = save.url?.path else { return nil }
-        return (arguments(path),path,result == .alertSecondButtonReturn)
+        RunLoop.main.add(timer,forMode:.common)
+        defer {
+            timer.invalidate()
+            pending?.cancel()
+            player.pause()
+            panel.orderOut(nil)
+        }
+        while let copy = await withCheckedContinuation({ response = $0; panel.makeKeyAndOrderFront(nil) }) {
+            playing = false
+            player.pause()
+            refresh()
+            let save = NSSavePanel()
+            if kind != "clip" { save.allowedContentTypes = kind == "audio" ? [.wav] : [.mpeg4Movie] }
+            let name = URL(fileURLWithPath:id).deletingPathExtension().lastPathComponent
+            save.nameFieldStringValue = name+"-clip"+(kind=="audio" ? ".wav" : kind=="clip" ? "" : ".mp4")
+            save.title = kind=="clip" ? label("새 폴더에 저장","Save to New Folder") : label("새 파일로 저장","Save New File")
+            if await save.beginSheetModal(for:panel) == .OK, let path = save.url?.path {
+                return (arguments(path),path,copy)
+            }
+        }
+        return nil
     }
 }

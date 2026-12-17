@@ -45,9 +45,13 @@ fn changes(summary: &Value, lo: u64, hi: u64) -> Result<Vec<[u64; 2]>> {
         .collect())
 }
 
-pub fn timeline(root: &Path, id: &str) -> Result<()> {
+pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     let mut summary = review::read(root, id)?;
     let end = duration(&summary)?;
+    if let Some(time) = focus {
+        ensure!(time < end, "Time outside recording");
+        summary["focusMs"] = json!(time);
+    }
     if summary["microphone"] == true
         && (end <= 180_000 || summary["levels"].is_null() && end <= 1_800_000)
     {
@@ -78,19 +82,23 @@ pub fn timeline(root: &Path, id: &str) -> Result<()> {
         ticks.push(json!({"ms":ms,"kind":kind}));
     })?;
     summary["ticks"] = json!(ticks);
-    println!("{summary}");
-    Ok(())
+    Ok(summary)
+}
+
+fn bounds(args: &[&str], end: u64) -> Result<(u64, u64)> {
+    let (lo, hi) = match args {
+        [] => (0, end),
+        [a, b] => (review::time(a)?, review::time(b)?),
+        _ => anyhow::bail!("Expected START END or no bounds"),
+    };
+    ensure!(policy::valid_window(lo, hi, end), "Invalid interval");
+    Ok((lo, hi))
 }
 
 pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     let s = review::read(root, id)?;
     let end = duration(&s)?;
-    let (lo, hi) = if let [a, b] = args {
-        (review::time(a)?, review::time(b)?)
-    } else {
-        (0, end)
-    };
-    ensure!(policy::valid_window(lo, hi, end), "Invalid interval");
+    let (lo, hi) = bounds(args, end)?;
     let mut cues = Vec::new();
     for [ms, score] in changes(&s, lo, hi)? {
         cues.push((ms, "visual", score.min(2000)));
@@ -147,26 +155,49 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         rows.push((
             rank,
             ms,
+            0usize,
             json!({"ms":ms,"signals":reasons.keys().collect::<Vec<_>>(),"samples":burst.len()}),
         ));
     }
     let total = rows.len();
-    rows.sort_by_key(|r| std::cmp::Reverse(r.0));
-    rows.truncate(24);
+    if total > 24 {
+        let width = (hi - lo).div_ceil(12);
+        let mut count = [0usize; 12];
+        rows.sort_by_key(|r| std::cmp::Reverse(r.0));
+        for row in &mut rows {
+            let bucket = &mut count[((row.1 - lo) / width) as usize];
+            row.2 = *bucket;
+            *bucket += 1;
+        }
+        rows.sort_by_key(|r| (r.2 != 0, std::cmp::Reverse(r.0), r.2));
+        rows.truncate(24);
+    }
+    let best = rows.iter().max_by_key(|r| r.0).map(|r| r.1);
     rows.sort_by_key(|r| r.1);
     println!(
         "{}",
         json!({"id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
-        "moments":rows.into_iter().map(|r|r.2).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
-        "next":["around",s["id"],"TIME"]})
+        "moments":rows.into_iter().map(|r|r.3).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
+        "coverage":review::coverage(&s),
+        "next":best.map(|ms|json!(["around",s["id"],ms.to_string(),lo.to_string(),hi.to_string()]))})
     );
     Ok(())
 }
 
-fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
+fn context(
+    s: &Value,
+    at: u64,
+    range: &[&str],
+    prefix: &str,
+    output: Option<&Path>,
+) -> Result<Value> {
     let end = duration(s)?;
-    ensure!(at < end, "Time outside recording");
-    let (lo, hi) = policy::neighborhood(at, 1500, end);
+    let (start, stop) = bounds(range, end)?;
+    ensure!(
+        policy::in_interval(at, start, stop),
+        "Time outside selected interval"
+    );
+    let (lo, hi) = policy::neighborhood(at, 1500, end, start, stop);
     let changes = changes(s, lo, hi)?;
     let mut ticks = Vec::new();
     let mut count = 0;
@@ -190,23 +221,28 @@ fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
         .find(|c| c[0] > at && c[0] <= at + 600)
         .map_or(at, |v| v[0]);
     let mut times = vec![
-        at.saturating_sub(250),
+        at.saturating_sub(250).max(lo),
         at,
         result,
         (result + 300).min(hi - 1),
     ];
     times.dedup();
-    let mut evidence = json!({"ms":at,"fromMs":lo,"toMs":hi,"actions":ticks,"actionCount":count,
-        "eventLogAvailable":s["eventLog"].is_string(),"changes":changes});
+    let available = s["eventLog"].is_string();
+    let mut evidence = json!({"ms":at,"fromMs":lo,"toMs":hi,"actions":available.then_some(ticks),"actionCount":available.then_some(count),
+        "coverage":review::coverage(s),"changes":changes});
     if let Some(dest) = output {
         review::stage(dest, |dir| {
-            let mut names = Vec::new();
-            for ms in &times {
-                let file = format!("{ms}.png");
-                review::frame(s, *ms, &dir.join(&file))?;
-                names.push(file);
-            }
-            evidence["frames"] = json!(names);
+            let targets = times
+                .iter()
+                .map(|&ms| (ms, dir.join(format!("{ms}.png"))))
+                .collect::<Vec<_>>();
+            review::frames(s, &targets)?;
+            evidence["frames"] = json!(
+                times
+                    .iter()
+                    .map(|ms| format!("{ms}.png"))
+                    .collect::<Vec<_>>()
+            );
             if s["microphone"] == true {
                 review::write_media(s, "audio", lo, hi, &dir.join("voice.wav"))?;
                 evidence["audio"] = json!("voice.wav");
@@ -223,7 +259,7 @@ fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
     let id = &s["id"];
     let frames = times
         .iter()
-        .map(|ms| json!(["frame", id, ms.to_string(), format!("{ms}.png")]))
+        .map(|ms| json!(["frame", id, ms.to_string(), format!("{prefix}{ms}.png")]))
         .collect::<Vec<_>>();
     evidence["id"] = id.clone();
     evidence["frames"] = json!(frames);
@@ -232,24 +268,34 @@ fn context(s: &Value, at: u64, output: Option<&Path>) -> Result<Value> {
         id,
         lo.to_string(),
         hi.to_string(),
-        "voice.wav"
+        format!("{prefix}voice.wav")
     ])));
     evidence["next"] = json!(["moments", id, lo.to_string(), hi.to_string()]);
     Ok(evidence)
 }
 
-pub fn around(root: &Path, id: &str, at: u64, dest: Option<&Path>) -> Result<()> {
-    println!("{}", context(&review::read(root, id)?, at, dest)?);
+pub fn around(root: &Path, id: &str, at: u64, args: &[&str]) -> Result<()> {
+    let (range, dest) = match args {
+        [bounds @ .., "--out", dir] => (bounds, Some(Path::new(dir))),
+        _ => (args, None),
+    };
+    println!(
+        "{}",
+        context(&review::read(root, id)?, at, range, "", dest)?
+    );
     Ok(())
 }
 
-fn anchors(s: &Value) -> Result<BTreeMap<String, Vec<u64>>> {
-    let mut result = BTreeMap::<String, Vec<u64>>::new();
+fn anchors(s: &Value) -> Result<BTreeMap<(String, String), Vec<u64>>> {
+    let mut result = BTreeMap::<(String, String), Vec<u64>>::new();
     actions(s, 0, duration(s)?, |row, ms| {
         if review::is_host(row)
             && let Some(kind) = row["kind"].as_str()
         {
-            result.entry(kind.to_owned()).or_default().push(ms)
+            result
+                .entry((kind.to_owned(), row["data"].to_string()))
+                .or_default()
+                .push(ms)
         }
     })?;
     Ok(result)
@@ -272,18 +318,18 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
                 let ([x], [y]) = (times.as_slice(), other.get(&kind)?.as_slice()) else {
                     return None;
                 };
-                Some((*x, *y, kind))
+                Some((*x, *y, kind.0))
             })
             .collect::<Vec<_>>();
         ensure!(
             matches.len() == 1,
-            "Need one unambiguous shared host event. Pass TIME_BEFORE TIME_AFTER"
+            "Need one unique shared event with matching kind and data. Pass TIME_BEFORE TIME_AFTER"
         );
         matches.into_iter().next().unwrap()
     };
     println!(
         "{}",
-        json!({"alignment":alignment,"before":context(&before,first,None)?,"after":context(&after,second,None)?})
+        json!({"alignment":alignment,"before":context(&before,first,&[],policy::BEFORE,None)?,"after":context(&after,second,&[],policy::AFTER,None)?})
     );
     Ok(())
 }

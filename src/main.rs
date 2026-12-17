@@ -119,11 +119,31 @@ fn main() -> Result<()> {
             review::events(&root, id, review::time(from)?, review::time(to)?)
         }
         ["moments", id] | ["moments", id, _, _] => evidence::moments(&root, id, &args[2..]),
-        ["timeline", id] => evidence::timeline(&root, id),
-        ["around", id, at] => evidence::around(&root, id, review::time(at)?, None),
-        ["around", id, at, "--out", dir] => {
-            evidence::around(&root, id, review::time(at)?, Some(dir.as_ref()))
+        ["timeline", id] => {
+            println!("{}", evidence::timeline(&root, id, None)?);
+            Ok(())
         }
+        ["open", id] | ["open", id, _] => {
+            let time = args
+                .get(2)
+                .map(|t| review::time(t))
+                .transpose()?
+                .unwrap_or(0);
+            let summary = evidence::timeline(&root, id, Some(time))?;
+            let mut child = Command::new(
+                env::current_exe()?
+                    .canonicalize()?
+                    .with_file_name("spkaloud"),
+            )
+            .arg("--review")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()?;
+            serde_json::to_writer(child.stdin.take().context("Review unavailable")?, &summary)?;
+            ensure!(child.wait()?.success(), "Review failed");
+            Ok(())
+        }
+        ["around", id, at, rest @ ..] => evidence::around(&root, id, review::time(at)?, rest),
         ["compare", before, after] | ["compare", before, after, _, _] => {
             evidence::compare(&root, before, after, &args[3..])
         }
@@ -162,9 +182,9 @@ Record
   --app NAME | --window ID | --display ID|main | --region x,y,w,h
 
 Find the moment
-  spka inspect INPUT
+  spka inspect INPUT | open INPUT [TIME]
   spka moments INPUT [START END] | overview INPUT [SHEET.png]
-  spka around INPUT TIME [--out NEW_FOLDER] | events INPUT [START END]
+  spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END]
   spka compare BEFORE AFTER [TIME_BEFORE TIME_AFTER]
 
 Save only what you need

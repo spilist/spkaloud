@@ -1,11 +1,13 @@
 ---- MODULE Recording ----
 EXTENDS Naturals
-VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, chosen, exported, copied
+VARIABLES phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, chosen, exported, copied, explicit, focus, preview
 selection == <<region, cropped, started, current, review, approved>>
 archive == <<saved, ack, media, visible>>
-handoff == <<candidate, chosen, exported, copied>>
-vars == <<phase, selection, archive, handoff>>
-Init == /\ chosen = "none" /\ exported = "none"
+handoff == <<candidate, chosen, exported, copied, explicit>>
+render == <<focus, preview>>
+vars == <<phase, selection, archive, handoff, render>>
+Init == /\ focus = 0 /\ preview = 0
+        /\ explicit = FALSE /\ chosen = "none" /\ exported = "none"
         /\ candidate = "none" /\ copied = "none"
         /\ region \in BOOLEAN /\ cropped = FALSE /\ started = FALSE /\ current = TRUE
         /\ review \in BOOLEAN /\ approved = FALSE
@@ -41,20 +43,28 @@ Abort == /\ phase \in {"selecting","drag","access","picker","waiting","prepared"
 Idle == phase \in {"failed","done"}
 Available == IF visible THEN {"previous","current","file"} ELSE {"previous","file"}
 Refresh == /\ candidate' \in Available
-           /\ UNCHANGED <<chosen, exported, copied>>
+           /\ UNCHANGED <<chosen, exported, copied, explicit>>
 Choose == /\ Idle /\ chosen = "none" /\ candidate \in Available
-          /\ chosen' = candidate /\ UNCHANGED <<candidate, exported, copied>>
+          /\ chosen' = candidate /\ explicit' = TRUE /\ UNCHANGED <<candidate, exported, copied>>
 Export == /\ copied = "none" /\ chosen # "none" /\ exported = "none" /\ exported' \in Available
-          /\ UNCHANGED <<candidate, chosen, copied>>
+          /\ UNCHANGED <<candidate, chosen, copied, explicit>>
 Copy == /\ Idle /\ chosen # "none" /\ exported = chosen
-        /\ copied' = exported /\ UNCHANGED <<candidate, chosen, exported>>
+        /\ copied' = exported /\ UNCHANGED <<candidate, chosen, exported, explicit>>
 Original == /\ Idle /\ visible /\ candidate = "current" /\ chosen = "none"
-            /\ chosen' = candidate /\ copied' = candidate /\ UNCHANGED <<candidate, exported>>
-Next == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)
+            /\ chosen' = candidate /\ copied' = candidate /\ UNCHANGED <<candidate, exported, explicit>>
+Recent == /\ Idle /\ explicit /\ chosen \in {"previous","current"} /\ copied = "none" /\ exported = "none"
+          /\ copied' = chosen /\ UNCHANGED <<candidate, chosen, exported, explicit>>
+Hover == /\ explicit /\ focus' \in 0..2 /\ preview' = 0
+Deliver == /\ explicit /\ \E result \in 1..2 :
+              /\ result = focus /\ preview' = result /\ UNCHANGED focus
+Transition == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)
         \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED <<selection, handoff>>)
-        \/ ((Refresh \/ Choose \/ Export \/ Copy \/ Original) /\ UNCHANGED <<phase, selection, archive>>)
+        \/ ((Refresh \/ Choose \/ Export \/ Copy \/ Original \/ Recent) /\ UNCHANGED <<phase, selection, archive>>)
+Next == \/ (Transition /\ UNCHANGED render)
+        \/ ((Hover \/ Deliver) /\ UNCHANGED <<phase, selection, archive, handoff>>)
 Spec == Init /\ [][Next]_vars
-Safe == /\ (copied # "none" => (copied = chosen /\ (copied = exported \/ (copied = "current" /\ exported = "none" /\ visible)) /\ copied \in Available))
+Safe == /\ (preview = 0 \/ preview = focus)
+        /\ (copied # "none" => (copied = chosen /\ (copied = exported \/ (exported = "none" /\ (explicit \/ (copied = "current" /\ visible)))) /\ copied \in Available))
         /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
         /\ ((review /\ started) => approved)
         /\ (phase = "waiting" => (~started /\ ~approved /\ saved = 0 /\ ~media))

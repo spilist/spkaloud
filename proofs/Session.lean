@@ -114,6 +114,23 @@ theorem cutAgain {V : Type} (row : String → Option V) (key : String) :
   unfold cutField
   split <;> rfl
 
+def clipped {N : Type} (maximum minimum : N → N → N) (lo hi : N) (window : N × N) :=
+  (maximum lo window.1, minimum hi window.2)
+
+theorem scopeOnlyNarrows (lo hi atMs radius duration : Nat)
+    (inside : lo ≤ atMs ∧ atMs < hi ∧ hi ≤ duration) (positive : 0 < radius) :
+    let span := clipped max min lo hi (neighborhood (· - ·) (· + ·) min atMs radius duration)
+    lo ≤ span.1 ∧ span.1 ≤ atMs ∧ atMs < span.2 ∧ span.2 ≤ hi := by
+  simp only [clipped, neighborhood]
+  omega
+
+def side (after : Bool) := if after then "after-" else "before-"
+
+theorem distinctSides (a b : String) : side false ++ a ≠ side true ++ b := by
+  intro eq
+  have := congrArg String.toList eq
+  simp [side, String.toList_append] at this
+
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
@@ -141,8 +158,11 @@ def main (args : List String) : IO Unit := do
     IO.println ("    " ++ window ++ "\n}\n")
     let span := neighborhood (fun a b : String => s!"{a}.saturating_sub({b})") (fun a b => s!"{a} + {b}")
       (fun a b => s!"{a}.min({b})") "ms" "radius" "duration"
-    IO.println "pub fn neighborhood(ms: u64, radius: u64, duration: u64) -> (u64, u64) {"
+    let span := clipped (fun a b => s!"{a}.max({b})") (fun a b => s!"{a}.min({b})") "lo" "hi" span
+    IO.println "pub fn neighborhood(ms: u64, radius: u64, duration: u64, lo: u64, hi: u64) -> (u64, u64) {"
     IO.println ("    (\n        " ++ span.1 ++ ",\n        " ++ span.2 ++ ",\n    )\n}\n")
+    IO.println ("pub const BEFORE: &str = " ++ reprStr (side false) ++ ";")
+    IO.println ("pub const AFTER: &str = " ++ reprStr (side true) ++ ";\n")
     let keep := keepEventField (fun a b => a ++ " != " ++ reprStr b) "field"
     IO.println "pub fn keep_event_field(field: &str) -> bool {"
     IO.println ("    " ++ keep ++ "\n}\n")

@@ -42,11 +42,31 @@ impl Counts {
     }
 }
 
+pub fn coverage(s: &Value) -> Value {
+    let available = s["eventLog"].is_string();
+    let input = if s["inputUnavailable"] == true {
+        "unavailable"
+    } else if s["input"] == "off" {
+        "off"
+    } else if !available {
+        "unknown"
+    } else {
+        s["input"].as_str().unwrap_or("unknown")
+    };
+    json!({"log": if available { "present" } else if s["external"]==true { "absent" } else { "damaged" },
+        "interactions":input, "audio":s["microphone"]})
+}
+
 pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     let mut result = read(root, id)?;
+    if let Some(time) = archive::strongest_change(&result) {
+        result["strongestChangeMs"] = time.into();
+    }
     for field in ["levels", "changes"] {
         result.as_object_mut().unwrap().remove(field);
     }
+    result["coverage"] = coverage(&result);
+    result["next"] = json!(["moments", result["id"]]);
     Ok(result)
 }
 
@@ -226,12 +246,13 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
     let summary = read(root, id)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
     let width = duration.div_ceil(12).max(1000);
+    let initial = summary["eventLog"].is_string().then_some(0);
     let mut bins: Vec<_> = (0..duration)
         .step_by(width.try_into()?)
         .map(|start| {
             let end = (start + width).min(duration);
             let mut row =
-                json!({"fromMs":start,"toMs":end,"actions":0,"dragSamples":0,"peakDbFS":null});
+                json!({"fromMs":start,"toMs":end,"actions":initial,"dragSamples":initial,"peakDbFS":null});
             if let Some(levels) = summary["levels"].as_array() {
                 let range = start.div_ceil(1000) as usize
                     ..end.div_ceil(1000).min(levels.len() as u64) as usize;
@@ -282,7 +303,7 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"id":summary["id"],"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
+        json!({"id":summary["id"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
     );
     Ok(())
 }
@@ -380,19 +401,18 @@ pub fn write_media(summary: &Value, kind: &str, from: u64, to: u64, media: &Path
 }
 
 pub fn frame(summary: &Value, ms: u64, dest: &Path) -> Result<()> {
-    ensure!(
-        ms < summary["durationMs"].as_u64().context("Invalid duration")?,
-        "Outside recording"
-    );
-    ensure!(
-        crate::native()?
-            .arg("frame")
-            .arg(summary["video"].as_str().unwrap())
-            .arg(ms.to_string())
-            .arg(dest)
-            .status()?
-            .success(),
-        "Frame extraction failed"
-    );
+    frames(summary, &[(ms, dest.to_owned())])
+}
+
+pub fn frames(summary: &Value, targets: &[(u64, std::path::PathBuf)]) -> Result<()> {
+    let duration = summary["durationMs"].as_u64().context("Invalid duration")?;
+    let mut cmd = crate::native()?;
+    cmd.arg("frame")
+        .arg(summary["video"].as_str().context("Missing video")?);
+    for (ms, file) in targets {
+        ensure!(*ms < duration, "Outside recording");
+        cmd.arg(ms.to_string()).arg(file);
+    }
+    ensure!(cmd.status()?.success(), "Frame extraction failed");
     Ok(())
 }
