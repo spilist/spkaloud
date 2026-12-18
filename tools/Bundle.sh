@@ -3,6 +3,15 @@ destination=$1
 id=$2
 identity=$3
 debug=$4
+mode=$5
+flags=(--timestamp=none)
+if [[ $mode == distribution ]]; then
+    if [[ ! $identity =~ ^[A-Fa-f0-9]{40}$ ]] || ! security find-identity -v -p codesigning | awk -v id="$identity" 'toupper($2)==toupper(id) && /"Developer ID Application: / {found=1} END {exit !found}'; then
+        echo "Distribution requires SIGN_IDENTITY set to a Developer ID Application certificate fingerprint." >&2
+        exit 1
+    fi
+    flags=(--timestamp)
+fi
 stage=$(mktemp -d target/.bundle.XXXXXX)
 trap 'rm -rf "$stage"' EXIT
 app="$stage/spkaloud.app"
@@ -25,12 +34,18 @@ else
     echo "Signing with a certificate. Approve codesign in Keychain if prompted."
 fi
 sign() {
-    codesign --force --timestamp=none --sign "$identity" "$@" || {
+    codesign --force "${flags[@]}" --sign "$identity" "$@" || {
         echo "Signing failed. The existing app was left untouched. If Keychain needs approval, run make in an interactive Mac terminal." >&2
         exit 1
     }
 }
+if [[ $mode == distribution || $mode == hardened ]]; then
+    plutil -create xml1 "$stage/audio.plist"
+    plutil -insert 'com\.apple\.security\.device\.audio-input' -bool YES "$stage/audio.plist"
+    flags+=(--options runtime --entitlements "$stage/audio.plist")
+fi
 sign -i "$id.cli" "$contents/MacOS/spka"
 sign -i "$id.capture" "$contents/MacOS/spka-capture"
 sign "$app"
+"$contents/MacOS/spka" --version --json >/dev/null
 bash tools/Publish.sh "$app" "$destination"

@@ -77,6 +77,25 @@ movie. A delayed helper killed through host loss before readiness published
 nothing. Disabling the live stdin poll in an isolated build left the session
 active after EOF. These checks used no device streams.
 
+## Host discovery and distribution
+
+The synthetic handoff opens the bundled CLI through a symlink, removes the
+link, changes PATH, the working directory and SPKA_HOME, then runs the
+returned review command. The test checks the selected recording, sheet
+and audio, and verifies that selecting a movie keeps its scope. Replacing
+the ad hoc helper with a differently signed build in a disposable bundle
+made discovery fail. Loose development binaries have no outer signature.
+
+`make hardened SIGN_IDENTITY=-` rehearses packaging in `target/hardened`.
+On this Mac the menu, CLI and helper all carried the runtime flag and
+audio-input entitlement. This check cannot establish microphone consent.
+`make distribution SIGN_IDENTITY=FINGERPRINT` requires a valid Developer ID
+Application certificate and requests a secure timestamp for each signature.
+It stages a local app in `target/distribution`. It does not install, notarize
+or upload the app. A missing identity failed before staging. Actual Developer
+ID signing, notarization and permissions after upgrading remain unverified.
+See [Apple's signing guide](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/).
+
 ## Release review
 
 Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.

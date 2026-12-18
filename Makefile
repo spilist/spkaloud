@@ -11,9 +11,11 @@ SIGN_IDENTITY ?= $(if $(filter app,$@),$(DEV_IDENTITY),-)
 DEV_APP := target/local/spkaloud Dev.app
 app: APP := $(DEV_APP)
 app: ID := com.spilist.spkaloud.dev
-bundle: ID := com.spilist.spkaloud
+bundle hardened distribution: ID := com.spilist.spkaloud
+hardened: APP := target/hardened/spkaloud.app
+distribution: APP := target/distribution/spkaloud.app
 
-.PHONY: app bundle run install
+.PHONY: app bundle hardened distribution run install
 INSTALL_HOME ?= $(HOME)
 INSTALLED := $(INSTALL_HOME)/Applications/spkaloud.app
 CLI := $(INSTALL_HOME)/.local/bin/spka
@@ -47,9 +49,9 @@ target/publish: tools/Publish.swift
 	mkdir -p target
 	xcrun swiftc $< -o $@
 
-app bundle: binaries target/publish
+app bundle hardened distribution: binaries target/publish
 	@if test "$@" = app && { pgrep -x spkaloud >/dev/null || ps -ax -o comm= | grep -Fxq "$(CURDIR)/$(APP)/Contents/MacOS/spka-capture"; }; then echo "Finish recording and quit spkaloud before updating." >&2; exit 1; fi
-	@bash tools/Bundle.sh "$(APP)" "$(ID)" "$(SIGN_IDENTITY)" "$(if $(filter app,$@),$(DEBUG),0)"
+	@bash tools/Bundle.sh "$(APP)" "$(ID)" "$(SIGN_IDENTITY)" "$(if $(filter app,$@),$(DEBUG),0)" "$@"
 
 target/spkaloud.icns: native/Mark.swift tools/Icon.swift
 	mkdir -p target/spkaloud.iconset
