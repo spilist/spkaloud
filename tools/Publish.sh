@@ -28,7 +28,7 @@ if [[ $mode == replace && ( $purpose == install || $purpose == app ) ]]; then
     for part in "" /Contents/MacOS/spka /Contents/MacOS/spka-capture; do
         old="$destination$part"
         new="$app$part"
-        if codesign -dv "$old" 2>&1 | grep -q '^Signature=adhoc$'; then
+        if codesign -dv "$old" 2>&1 | grep -Fx 'Signature=adhoc' >/dev/null; then
             continue
         fi
         if ! accepts "$old" "$new" || ! accepts "$new" "$old"; then
