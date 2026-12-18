@@ -5,6 +5,12 @@ identity=$3
 debug=$4
 mode=$5
 flags=(--timestamp=none)
+if [[ $identity == auto ]]; then
+    identity=$(/usr/bin/security find-identity -v -p codesigning | awk '/"Apple Development:/ { id=$2; n++ } END { if (n>1) exit 1; print (n ? id : "-") }') || {
+        echo "Cannot select one Apple Development identity. Set SIGN_IDENTITY to a certificate fingerprint or - for ad hoc signing." >&2
+        exit 1
+    }
+fi
 if [[ $mode == distribution ]]; then
     if [[ ! $identity =~ ^[A-Fa-f0-9]{40}$ ]] || ! security find-identity -v -p codesigning | awk -v id="$identity" 'toupper($2)==toupper(id) && /"Developer ID Application: / {found=1} END {exit !found}'; then
         echo "Distribution requires SIGN_IDENTITY set to a Developer ID Application certificate fingerprint." >&2
@@ -48,4 +54,4 @@ sign -i "$id.cli" "$contents/MacOS/spka"
 sign -i "$id.capture" "$contents/MacOS/spka-capture"
 sign "$app"
 "$contents/MacOS/spka" --version --json >/dev/null
-bash tools/Publish.sh "$app" "$destination"
+bash tools/Publish.sh "$app" "$destination" "$mode"

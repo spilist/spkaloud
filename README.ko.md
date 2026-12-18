@@ -42,7 +42,7 @@ make install
 
 앱은 `~/Applications`에 설치됩니다. CLI를 사용하려면 `~/.local/bin`을 PATH에 추가하세요. 업데이트하려면 앱을 종료하고 `git pull --ff-only`와 `make install`을 실행하세요. 삭제할 때는 앱과 CLI 링크만 지우면 됩니다.
 
-개발할 때는 실행 중인 앱을 종료한 뒤 `make run DEBUG=1`을 실행하세요. 메뉴의 **spkaloud 종료** 아래에 **Dev · Debug**가 표시됩니다. 유효한 Apple Development 인증서가 하나면 개발판 서명에 자동으로 사용합니다. 그 외에는 임시 서명을 사용합니다. 서명이 바뀌면 macOS가 권한을 다시 요청할 수 있습니다. 진단 기록을 끄려면 종료 후 `make run`을 실행하세요.
+개발할 때는 실행 중인 앱을 종료한 뒤 `make run DEBUG=1`을 실행하세요. 메뉴의 **spkaloud 종료** 아래에 **Dev · Debug**가 표시됩니다. 유효한 Apple Development 인증서가 하나면 `make run`과 `make install` 모두 그 인증서를 사용합니다. 없으면 임시 서명을 사용합니다. 여러 개면 `SIGN_IDENTITY`에 인증서 지문을 지정하거나 임시 서명용 `-`를 지정하세요. 로그인 키체인이 잠겨 있으면 Mac에서 직접 잠금을 해제하세요. 임시 서명에서 전환할 때는 권한을 다시 요청할 수 있습니다. 이미 인증서로 서명된 앱과 호환되지 않는 업데이트는 교체 전에 중단됩니다. 진단 기록을 끄려면 종료 후 `make run`을 실행하세요.
 
 </details>
 

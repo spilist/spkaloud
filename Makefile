@@ -6,12 +6,11 @@ COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/T
 MENU := native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
-DEV_IDENTITY = $(shell /usr/bin/security find-identity -v -p codesigning | awk '/"Apple Development:/ { id=$$2; n++ } END { print (n==1 ? id : "-") }')
-SIGN_IDENTITY ?= $(if $(filter app,$@),$(DEV_IDENTITY),-)
+SIGN_IDENTITY ?= $(if $(filter app install,$@),auto,-)
 DEV_APP := target/local/spkaloud Dev.app
 app: APP := $(DEV_APP)
 app: ID := com.spilist.spkaloud.dev
-bundle hardened distribution: ID := com.spilist.spkaloud
+install bundle hardened distribution: ID := com.spilist.spkaloud
 hardened: APP := target/hardened/spkaloud.app
 distribution: APP := target/distribution/spkaloud.app
 
@@ -19,14 +18,13 @@ distribution: APP := target/distribution/spkaloud.app
 INSTALL_HOME ?= $(HOME)
 INSTALLED := $(INSTALL_HOME)/Applications/spkaloud.app
 CLI := $(INSTALL_HOME)/.local/bin/spka
-install: bundle
+install: binaries target/publish
 	@set -eu; app="$(INSTALLED)"; cli="$(CLI)"; bin="$$app/Contents/MacOS/spka"; \
 	if test -L "$$app" || { test -e "$$app" && ! test -x "$$app/Contents/MacOS/spkaloud"; }; then echo "Existing path at $$app. Move it first." >&2; exit 1; fi; \
 	if { test -L "$$cli" || test -e "$$cli"; } && test "$$(readlink "$$cli" || true)" != "$$bin"; then echo "Existing command at $$cli. Move it first." >&2; exit 1; fi; \
 	if ps -ax -o comm= | grep -Fxq -e "$$app/Contents/MacOS/spkaloud" -e "$$app/Contents/MacOS/spka-capture" -e "$$bin"; then echo "Finish recording and quit spkaloud first." >&2; exit 1; fi; \
-	if test -d "$$app" && test "$(SIGN_IDENTITY)" = "-" && ! codesign -dv "$$app" 2>&1 | grep -q 'Signature=adhoc'; then echo "Use the original SIGN_IDENTITY to update this installation." >&2; exit 1; fi; \
 	mkdir -p "$$(dirname "$$app")" "$$(dirname "$$cli")"; \
-	bash tools/Publish.sh "$(APP)" "$$app"; \
+	bash tools/Bundle.sh "$$app" "$(ID)" "$(SIGN_IDENTITY)" 0 install; \
 	test -L "$$cli" || ln -s "$$bin" "$$cli"; \
 	printf 'Installed %s\nCLI %s\n' "$$app" "$$cli"
 
