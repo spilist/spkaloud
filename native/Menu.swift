@@ -45,7 +45,7 @@ struct Response: Decodable {
     private var warning: NSMenuItem?
     private var signal: NSMenuItem?
     private let build = [
-        Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String,
+        Bundle.main.object(forInfoDictionaryKey:"SpkaVersion") as? String,
         Bundle.main.bundleIdentifier?.hasSuffix(".dev") == true ? "Dev" : nil,
         ProcessInfo.processInfo.environment["SPKA_DEBUG"] == "1" ? "Debug" : nil
     ].compactMap { $0 }.joined(separator:" · ")

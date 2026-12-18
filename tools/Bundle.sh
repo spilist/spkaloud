@@ -33,7 +33,9 @@ fi
 if [[ $debug == 1 ]]; then
     plutil -insert LSEnvironment -json '{"SPKA_DEBUG":"1"}' "$contents/Info.plist"
 fi
-plutil -insert CFBundleShortVersionString -string "$(target/release/spka --version | cut -d' ' -f2)" "$contents/Info.plist"
+version=$(target/release/spka --version | cut -d' ' -f2)
+plutil -insert CFBundleShortVersionString -string "${version%%-*}" "$contents/Info.plist"
+plutil -insert SpkaVersion -string "$version" "$contents/Info.plist"
 if [[ $identity == - ]]; then
     echo "Ad hoc signing. macOS may ask for permissions again after rebuilding."
 else
