@@ -1,6 +1,6 @@
 # spkaloud
 
-[한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [MIT](LICENSE)
+[Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [MIT](LICENSE)
 
 **Record your Mac screen and voice. Show your agent what happened before and after a problem.**
 
@@ -54,7 +54,7 @@ For local development, quit any running copy and use `make run DEBUG=1`. Look fo
 
 ### Point to the problem
 
-The menu bar shows the timer and **Note ⌃⌥A** when the shortcut is available. While recording, press **⌃⌥A** or choose **Annotate Frame…**. If the moment just passed, use **← / →** before drawing to choose a recent scene. Arrows appear when earlier previews are available, up to five seconds back. Drag a rectangle and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
+The menu bar shows the timer and **Note ⌃⌥A** when the shortcut is available. While recording, press **⌃⌥A** or choose **Annotate Frame…**. The annotation preview freezes while you draw. If the moment just passed, use **← / →** before drawing to choose a recent scene. Arrows appear when earlier previews are available, up to five seconds back. Drag a rectangle and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
 
 When the menu bar is hidden, a small indicator can show elapsed time and the available shortcut over a captured window or a verified separate app. Display and region recordings keep the status in the menu bar to avoid filming the indicator.
 
@@ -73,7 +73,7 @@ The development and installed apps have separate Input Monitoring permissions. C
 
 ## Review the feedback
 
-After stopping, choose **Copy Original Review Request** and paste into a local agent. The request points to the recording folder including its events.
+After stopping, choose **Copy Original Review Request** and paste into an agent that can read local files on this Mac. The request points to the recording folder including its events.
 
 For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie or Folder…** for a recording folder, an excerpt folder or a local MOV or MP4. Selecting a folder includes its events. Selecting only the movie skips them.
 
@@ -91,7 +91,7 @@ Check the picture and sound before sharing externally. You can attach MP4 in cli
 
 ## CLI
 
-**Try the sample without capture permissions.** Run this from a [checkout](https://github.com/spilist/spkaloud) with `spka` on your PATH. The production encoder recorded synthetic frames and an eSpeak voice. Host events place the preview closing at 1.958 s and the editor returning to slide 1 at 2.121 s.
+**Try the sample without capture permissions.** Run this from a [checkout](https://github.com/spilist/spkaloud) with `spka` on your PATH. The production encoder recorded synthetic frames and an eSpeak voice. Host events place the preview closing at 1.958 s and the editor returning to slide 1 at 2.121 s. These times mark when spkaloud received the host events.
 
 ```sh
 (
@@ -134,7 +134,7 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 
 **Resume after an interruption.** Read `rangeMs` and `nextAtMs` in the last `page.json`. Use the original input and bounds, for example `spka review "$ID" --at 60000 --out pages`. A null offset ends extraction. Report only what you actually saw and heard.
 
-**Review in one pass.** `spka review "$ID" --all --out pages` prints one private JSON line per page. Read `userNotes` for the person's own words. The final line includes `hostReport` when the [connected app](docs/HostEvents.md) reported request activity. Compare its claims with the actual screen. Neither field is saved in the page manifest.
+**Review in one pass.** `spka review "$ID" --all --out pages` prints one private JSON line per page. Read `userNotes` for the person's own words. The final line includes `hostReport` when the [connected app](docs/HostEvents.md) reported request activity. It distinguishes a reply, an applied change and a confirmed change. Compare its claims with the actual screen. Neither field is saved in the page manifest.
 
 Match each column in `timeline` to the same time window. Check `audioWithoutIndexedChangeMs` for sound over a still screen. A × count groups identical samples. Review audio defaults to mono WAV at up to 16 kHz. If the reviewer accepts FLAC, use `spka review "$ID" --all --flac --out pages` to compress the same samples without losing speech or pauses. Pages under 4.608 seconds including context use WAV. Read the `audio` path in each result. Check `paddedMs` and `captureGapsMs` for gaps. Use `spka audio` for the original rate.
 

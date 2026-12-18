@@ -1,6 +1,6 @@
 # Measuring spkaloud
 
-[한국어](Measurements.ko.md) · [README](../README.md)
+[README](../README.md)
 
 Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of the 0.2.0 development build the bundle totaled 1,663,478 bytes. Across 50 calls each, status median and p95 were 2.454 and 3.203 ms. Event write median and p95 were 7.031 and 7.996 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
 
@@ -150,7 +150,7 @@ Apple M1 Max, macOS 27.0.1, arm64. These were one-off experiments beyond the sta
 | poll / 8 fps | 3.47% | 33.82 MiB | 50 mW |
 | poll / 4 fps | 3.77% | 33.50 MiB | 29 mW |
 
-We summed macOS `proc_pid_rusage` samples for the menu, CLI and helper once a second. After the first two samples we divided CPU time and `ri_energy_nj` deltas by elapsed time. Energy attribution excludes unaccounted hardware and system work. It cannot measure whole-device power. Each condition ran once and some workloads overlapped. CLI interrupt wakeups fell from about 32/s to 1/s. Combined CPU rose slightly. The frame rates in the table refer to the menu icon only.
+We summed macOS `proc_pid_rusage` samples for the menu, CLI and helper once a second. After the first two samples we divided CPU time and `ri_energy_nj` deltas by elapsed time. Energy attribution excludes unaccounted hardware and system work, so this is not a measurement of hardware encoder power. It cannot measure whole-device power. Each condition ran once and some workloads overlapped. CLI interrupt wakeups fell from about 32/s to 1/s. Combined CPU rose slightly. The frame rates in the table refer to the menu icon only, not the recording frame rate.
 
 ## Short benchmark
 
