@@ -62,9 +62,34 @@ the host can no longer receive the receipt. On restart use `spka inspect SESSION
 to confirm publication. A retained writer delays EOF. A frozen host can
 still hold it. Independent recording ignores stdin.
 
-`spka annotate SESSION_ID` acknowledges forwarding only. Watch the start
-process for `savedAnnotationMs` on the same ID after storage sync. Zero is
-valid. A missing acknowledgment cannot distinguish cancellation from failure.
+## Follow a note
+
+Check for `annotation-outcomes` before using this protocol. A successful
+`spka annotate SESSION_ID` returns one row on that command's stdout.
+
+```json
+{"id":"SESSION_ID","annotation":"accepted","request":1}
+```
+
+The request was forwarded. A second request while one is pending fails.
+The long-running **start** process reports the outcome. Match both `id`
+and `request`. Buffer early outcomes because these are separate pipes.
+
+```json
+{"id":"SESSION_ID","annotation":"saved","request":1,"savedAnnotationMs":0}
+```
+
+| Outcome | Meaning |
+|---|---|
+| saved | The note reached the synced event log. Zero is a valid scene time. |
+| cancelled | The overlay closed without a note, including dismissal after a display change. |
+| failed | The overlay could not be opened or the note could not be encoded or validated. |
+| interrupted | Capture ended with an outstanding request. |
+
+Only a saved note belongs in the timeline. Request numbers start over for
+each recording. A process crash or lost pipe can leave no outcome. Treat
+that as unknown and check the event log before retrying. On older builds,
+`savedAnnotationMs` still confirms a save but missing feedback is ambiguous.
 
 ## Check outcomes
 

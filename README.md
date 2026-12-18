@@ -165,7 +165,7 @@ Run `spka start --pick window` in a separate process. Keep it running and set th
 | Action | Command |
 |---|---|
 | Build a host adapter | `spka event --help` · [Host contract](docs/HostEvents.md) |
-| Mark the current frame | `spka annotate "$ID"` |
+| Mark the current frame | `spka annotate "$ID"` · [Follow the result](docs/HostEvents.md#follow-a-note) |
 | Check the active session | `spka status` |
 | Attach a view change | `spka event "$ID" view '{"id":"settings"}'` |
 | End that session | `spka stop "$ID"` |

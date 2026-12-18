@@ -167,7 +167,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 | 작업 | 명령 |
 |---|---|
 | 외부 앱 어댑터 구현 | `spka event --help` · [연동 규약](docs/HostEvents.md) |
-| 녹화 중인 장면에 표시 | `spka annotate "$ID"` |
+| 녹화 중인 장면에 표시 | `spka annotate "$ID"` · [저장과 취소 구분하기](docs/HostEvents.md#follow-a-note) |
 | 활성 회차 확인 | `spka status` |
 | 화면 전환 기록 | `spka event "$ID" view '{"id":"settings"}'` |
 | 해당 회차 종료 | `spka stop "$ID"` |

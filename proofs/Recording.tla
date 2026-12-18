@@ -1,12 +1,12 @@
 ---- MODULE Recording ----
 EXTENDS Naturals
-VARIABLES note, phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, chosen, exported, copied, explicit, focus, preview, editing, exposed
+VARIABLES outcome, note, phase, saved, ack, media, visible, region, cropped, started, current, review, approved, candidate, chosen, exported, copied, explicit, focus, preview, editing, exposed
 selection == <<region, cropped, started, current, review, approved>>
 archive == <<saved, ack, media, visible>>
 handoff == <<candidate, chosen, exported, copied, explicit>>
 render == <<focus, preview>>
-vars == <<note, phase, selection, archive, handoff, render, editing, exposed>>
-Init == /\ note = "none"
+vars == <<outcome, note, phase, selection, archive, handoff, render, editing, exposed>>
+Init == /\ note = "none" /\ outcome = "none"
         /\ editing = FALSE /\ exposed = FALSE
         /\ focus = 0 /\ preview = 0
         /\ explicit = FALSE /\ chosen = "none" /\ exported = "none"
@@ -62,7 +62,12 @@ Deliver == /\ explicit /\ \E result \in 1..2 :
 Transition == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)
         \/ ((Save \/ Reply \/ Stop \/ Finish \/ Publish \/ Crash) /\ UNCHANGED <<selection, handoff>>)
         \/ ((Refresh \/ Choose \/ Export \/ Copy \/ Original \/ Recent) /\ UNCHANGED <<phase, selection, archive>>)
-Mark == /\ phase = "live" /\ editing' = ~editing /\ UNCHANGED exposed
+Mark == /\ phase = "live" /\ note = "none" /\ ~editing /\ editing' = TRUE /\ UNCHANGED exposed
+Cancel == /\ editing /\ note' = "discarded" /\ editing' = FALSE
+          /\ UNCHANGED <<phase, selection, archive, handoff, render, exposed>>
+Report == /\ outcome = "none" /\ note \in {"durable", "discarded"}
+          /\ outcome' = IF note = "durable" THEN "saved" ELSE "cancelled"
+          /\ UNCHANGED <<note, phase, selection, archive, handoff, render, editing, exposed>>
 Sample == /\ phase = "live" /\ \E source \in {"mic","screen","action"} :
             /\ (~editing \/ source = "mic")
             /\ exposed' = (exposed \/ (editing /\ source # "mic"))
@@ -73,12 +78,15 @@ Submit == /\ phase = "live" /\ editing /\ note = "none"
 Sync == /\ phase \in {"live","closing"} /\ note = "pending"
         /\ note' = "durable"
         /\ UNCHANGED <<phase, selection, archive, handoff, render, editing, exposed>>
-Next == \/ Submit \/ Sync
+Step == \/ Submit \/ Sync \/ Cancel
         \/ (Transition /\ UNCHANGED note /\ UNCHANGED <<render, exposed>> /\ editing' = (editing /\ phase' = "live"))
         \/ ((Mark \/ Sample) /\ UNCHANGED <<note, phase, selection, archive, handoff, render>>)
         \/ ((Hover \/ Deliver) /\ UNCHANGED <<note, phase, selection, archive, handoff, editing, exposed>>)
+Next == Report \/ (Step /\ UNCHANGED outcome)
 Spec == Init /\ [][Next]_vars
 Safe == /\ (media => note # "pending")
+        /\ (outcome = "saved" => note = "durable")
+        /\ (outcome = "cancelled" => note = "discarded")
         /\ ~exposed /\ (editing => phase = "live")
         /\ (preview = 0 \/ preview = focus)
         /\ (copied # "none" => (copied = chosen /\ (copied = exported \/ (exported = "none" /\ (explicit \/ (copied = "current" /\ visible)))) /\ copied \in Available))

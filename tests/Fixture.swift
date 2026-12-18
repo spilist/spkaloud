@@ -36,6 +36,7 @@ import ScreenCaptureKit
         if cancel {
             view.cancelOperation(nil)
             precondition(result == nil && replies == 1)
+            Annotation.emit(result)
             return
         }
         let arrows = view.subviews.compactMap { $0 as? NSButton }
@@ -65,7 +66,7 @@ import ScreenCaptureKit
         zoom.mouseDown(with:mouse(.leftMouseDown,0.75,0.8,zoom))
         zoom.mouseUp(with:mouse(.leftMouseUp,0.25,0.2,zoom))
         precondition(area == result?.rect)
-        result!.emit()
+        Annotation.emit(result)
     }
 
     @MainActor static func main() async throws {
@@ -168,7 +169,7 @@ import ScreenCaptureKit
         }
         if ProcessInfo.processInfo.environment["SYSTEM_STOP"] == nil {
             while let command = readLine() {
-                if command == "annotate" { annotate(cancel:true); annotate(cancel:false) }
+                if command == "annotate" { annotate(cancel:ProcessInfo.processInfo.environment["CANCEL_NOTE"] != nil) }
             }
         }
         if ProcessInfo.processInfo.environment["FAIL"] != nil { exit(1) }

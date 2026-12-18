@@ -21,6 +21,7 @@ struct Response: Decodable {
     let eventLog: String?
     let notes: [String]?
     let level: Int?
+    let annotation:String?
     let savedAnnotationMs:Int?
     let peakDbFS:Int?
     let events:[String:Int]?
@@ -306,10 +307,11 @@ struct Response: Decodable {
                         let line = pending[..<end]
                         pending.removeSubrange(...end)
                         guard let state = try? JSONDecoder().decode(Response.self,from:line) else { continue }
-                        if state.savedAnnotationMs != nil {
+                        if let outcome = state.annotation, outcome != "accepted" {
                             DispatchQueue.main.async {
                                 guard self.owned, let id = state.id, self.active?.id == id else { return }
-                                self.savedUntil = ProcessInfo.processInfo.systemUptime + 1.5
+                                self.savedUntil = state.savedAnnotationMs == nil ? 0 : ProcessInfo.processInfo.systemUptime + 1.5
+                                if outcome == "failed" { self.alert(label("메모를 열거나 저장하지 못했습니다.","Couldn’t open or save the note.")) }
                                 self.tick()
                             }
                             continue

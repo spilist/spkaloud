@@ -174,7 +174,30 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
     let mut stats: Option<[u64; 7]> = None;
     let mut changes = None;
     let mut done = None;
+    let mut sequence = 0u64;
+    let pending = std::cell::Cell::new(None::<u64>);
+    let finish_note = |outcome: &str, ms: Option<u64>| {
+        if let Some(request) = pending.take() {
+            let mut row = json!({"id":dir,"annotation":outcome,"request":request});
+            if let Some(ms) = ms {
+                row["savedAnnotationMs"] = ms.into();
+            }
+            report(&row);
+        }
+    };
     let mut decode = |line: String| {
+        if let Some(message) = line.strip_prefix("annotation ") {
+            pending.get()?;
+            if matches!(message, "cancelled" | "failed" | "interrupted") {
+                finish_note(message, None);
+                return None;
+            }
+            let event = activity::decode(&line, input);
+            if event.is_none() {
+                finish_note("failed", None);
+            }
+            return event;
+        }
         if let Some(data) = line.strip_prefix("changes ") {
             changes = serde_json::from_str::<Vec<[u64; 2]>>(data).ok();
         } else if line.starts_with("done ") {
@@ -220,7 +243,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
             log.sync_data()?;
         }
         if !durable && event["kind"] == "annotation" {
-            report(&json!({"id":dir,"savedAnnotationMs":event["ms"]}));
+            finish_note("saved", Some(ms));
         }
         counts.record(&event);
         Ok(event)
@@ -286,12 +309,22 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
             continue;
         }
         if event["annotate"] == true {
+            if pending.get().is_some() {
+                let _ = write!(peer, "{}", json!({"error":"Annotation already pending"}));
+                continue;
+            }
             if child
                 .stdin
                 .as_mut()
                 .is_some_and(|pipe| writeln!(pipe, "annotate").is_ok())
             {
-                let _ = write!(peer, "{{}}");
+                sequence += 1;
+                pending.set(Some(sequence));
+                let _ = write!(
+                    peer,
+                    "{}",
+                    json!({"id":dir,"annotation":"accepted","request":sequence})
+                );
             }
             continue;
         }
@@ -312,6 +345,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
             append(event, false)?;
         }
     }
+    finish_note("interrupted", None);
     log.sync_data()?;
     let status = child.wait()?;
     let _ = fs::remove_file(SOCKET);

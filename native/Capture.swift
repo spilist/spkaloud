@@ -265,13 +265,18 @@ struct Capture {
             stop.signal()
         }
         var overlay:AnnotationView?
-        defer { overlay?.close(nil) }
+        var closing = false
+        defer { closing = true; overlay?.close(nil) }
         let requested = { mark.wait(timeout:.now()) == .success }
         let stopped = { stop.wait(timeout: .now()) == .success }
         let levels = voice && ProcessInfo.processInfo.environment["SPKA_METER"] == "1"
         while !stopped() && !sink.queue.sync(execute: {sink.userStopped}) {
             try await Task.sleep(for: .milliseconds(80))
-            if requested(), overlay == nil, let screen = AnnotationView.display {
+            if requested() {
+                guard overlay == nil, let screen = AnnotationView.display else {
+                    Annotation.emit(nil,otherwise:"failed")
+                    continue
+                }
                 let opened = ProcessInfo.processInfo.systemUptime
                 let (sample,ms) = sink.queue.sync {
                     sink.resumeScreen = .positiveInfinity
@@ -283,13 +288,14 @@ struct Capture {
                     let view = AnnotationView(image,on:screen,ms:ms,opened:opened,history:sink.history.recent(ms),status:voice ? label("마이크 켜짐","Mic on") : label("마이크 꺼짐","Mic off"))
                     overlay = view
                     view.show { note in
-                        note?.emit()
+                        Annotation.emit(note,otherwise:closing ? "interrupted" : "cancelled")
                         sink.queue.sync { sink.resumeScreen = host()+CMTime(value:1,timescale:10) }
                         activity?.suspended = false
                         overlay = nil
                     }
                 } else {
                     sink.queue.sync { sink.resumeScreen = .negativeInfinity }
+                    Annotation.emit(nil,otherwise:"failed")
                     NSSound.beep()
                 }
             }
@@ -298,6 +304,7 @@ struct Capture {
                 if levels { sink.meter.report(ProcessInfo.processInfo.systemUptime) }
             }
         }
+        closing = true
         overlay?.close(nil)
         activity?.stop()
         activity = nil

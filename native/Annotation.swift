@@ -7,10 +7,11 @@ struct Annotation: Encodable {
     let rect:[Int]
     let text:String
 
-    func emit() {
-        guard let json = try? JSONEncoder().encode(self) else { return }
+    static func emit(_ note:Annotation?, otherwise:String = "cancelled") {
+        defer { fflush(stdout) }
+        guard let note else { print("annotation",otherwise); return }
+        guard let json = try? JSONEncoder().encode(note) else { print("annotation failed"); return }
         print("annotation",String(decoding:json,as:UTF8.self))
-        fflush(stdout)
     }
 }
 

@@ -178,7 +178,7 @@ with tempfile.TemporaryDirectory(dir="target") as folder:
                 owner.kill()
 PYTHON
 start() {
-    "$cli" start --display main </dev/null &
+    "$cli" start --display main </dev/null >"$SPKA_HOME/.owner-output" &
     owner=$!
     for i in {1..100}; do
         kill -0 "$owner" 2>/dev/null || exit 1
@@ -195,10 +195,12 @@ echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
 "$cli" status | grep "$id"
 "$cli" event "$id" view '{"id":"s2"}'
 if "$cli" annotate stale; then exit 1; fi
-"$cli" annotate "$id"
+"$cli" annotate "$id" | grep '"annotation":"accepted"' | grep '"request":1'
+if "$cli" annotate "$id"; then exit 1; fi
 if "$cli" stop; then exit 1; fi
 "$cli" stop "$id"
 wait "$owner"
+grep '"annotation":"saved"' "$SPKA_HOME/.owner-output" | grep '"request":1' | grep '"savedAnnotationMs":1250'
 id=$(ls "$SPKA_HOME" | head -1)
 "$cli" inspect latest | grep "$id" | grep '"peakDbFS":-18' | grep '"host":1'
 "$cli" events "$id" 0 5000 | grep s2
@@ -219,11 +221,16 @@ grep '^aac,5' "$SPKA_HOME/probe"
 target/release/spka frame "$id" 4900 "$SPKA_HOME/end.png"
 test -s "$SPKA_HOME/end.png"
 if target/release/spka frame "$id" 0 "$SPKA_HOME/end.png"; then exit 1; fi
-start
+CANCEL_NOTE=1 start
+second=$("$cli" status | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+"$cli" annotate "$second" | grep '"annotation":"accepted"'
 if "$cli" event "$id" view "{}"; then exit 1; fi
 if "$cli" stop "$id"; then exit 1; fi
 kill -INT "$owner"
 wait "$owner"
+grep '"annotation":"cancelled"' "$SPKA_HOME/.owner-output" | grep '"request":1'
+if grep -q savedAnnotationMs "$SPKA_HOME/.owner-output"; then exit 1; fi
+test ! -s "$SPKA_HOME/$second/events.jsonl"
 test "$("$cli" list | grep -c durationMs)" -eq 2
 if "$cli" start --app org.example.synthetic --window 1; then exit 1; fi
 if "$cli" start --pick unknown; then exit 1; fi
