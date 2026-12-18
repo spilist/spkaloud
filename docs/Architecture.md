@@ -10,6 +10,7 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | Owner | Responsibility |
 |---|---|
 | [main.rs](../src/main.rs) | Arguments, storage root, sibling executable discovery and command routing |
+| [runtime.rs](../src/runtime.rs) | Resolve the CLI and its siblings, describe the recording home and fingerprint the CLI with the capture helper |
 | [session.rs](../src/session.rs) | One writer per directory, session IDs, clock, events, local socket and completion |
 | [archive.rs](../src/archive.rs) | Exclusive naming, publication, validity and lookup |
 | [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |

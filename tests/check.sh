@@ -5,7 +5,28 @@ cli=target/test/spka
 (
     out="$SPKA_HOME"
     export SPKA_HOME="$PWD/docs/sample"
-    target/release/spka inspect latest | grep '"host":3' | grep '"notes":\[\]'
+    python3 - "$out" <<'PYTHON'
+import json, os, pathlib, subprocess, sys
+out = pathlib.Path(sys.argv[1])
+cli = pathlib.Path("target/build/spkaloud.app/Contents/MacOS/spka").resolve()
+link = out / "host cli"
+link.symlink_to(cli)
+def run(*args, **options):
+    return json.loads(subprocess.check_output(args, **options))
+runtime = run(link, "--version", "--json")
+assert runtime["executable"] == str(cli) and runtime["home"] == os.environ["SPKA_HOME"]
+assert "stop-on-stdin-eof" in runtime["capabilities"] and len(runtime["build"]) == 64
+record = run(link, "inspect", "latest")
+assert record["events"]["host"] == 3 and record["notes"] == []
+link.unlink()
+env = dict(os.environ, PATH="/usr/bin:/bin", SPKA_HOME=str(out / "wrong home"))
+page = run(*record["reviewCommand"], "--out", out / "host pages", cwd=out, env=env)
+assert pathlib.Path(page["id"]).name == record["id"] and page["next"] is None
+assert pathlib.Path(page["audio"]).is_file() and pathlib.Path(page["sheet"]).is_file()
+movie = run(cli, "inspect", record["video"])
+assert movie["reviewCommand"][2] == record["video"]
+assert run(cli, "--version", "--json", env=env)["build"] == runtime["build"]
+PYTHON
     mkdir "$out/review"
     ffmpeg -nostdin -v error -f lavfi -i color=black:s=320x180:d=65:r=2 -itsoffset 2 -f lavfi -i sine=sample_rate=44100:duration=16 -c:v libx264 -c:a aac "$out/review/recording.mp4"
     python3 - "$out/review/events.jsonl" <<'PYTHON'

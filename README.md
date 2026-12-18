@@ -158,6 +158,8 @@ For an interrupted session, check `spka recent` and try `spka recover "$ID" reco
 
 ### Capture targets, host apps and agents
 
+For host apps, [pin the installation](docs/HostEvents.md#pin-one-installation) with `spka --version --json`. After recording, `spka inspect "$ID"` gives you a `reviewCommand` array that works across shells.
+
 Run `spka start --pick window` in a separate process. Keep it running and set the shell variable `ID` once from the first ready response’s `id`.
 
 | Action | Command |

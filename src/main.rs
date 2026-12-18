@@ -3,17 +3,14 @@ mod archive;
 mod evidence;
 mod policy;
 mod review;
+mod runtime;
 mod session;
 mod timeline;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{env, fs, path::PathBuf, process::Command};
 fn native() -> Result<Command> {
-    Ok(Command::new(
-        env::current_exe()?
-            .canonicalize()?
-            .with_file_name("spka-capture"),
-    ))
+    runtime::sibling("spka-capture")
 }
 
 fn start(root: PathBuf, args: &[&str]) -> Result<()> {
@@ -80,6 +77,7 @@ fn main() -> Result<()> {
         session::request(value)
     };
     match args.as_slice() {
+        ["--version", "--json"] => runtime::describe(&root),
         ["--version"] => {
             println!("spka {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -90,12 +88,8 @@ fn main() -> Result<()> {
             Ok(())
         }
         ["menu"] => {
-            let exe = env::current_exe()?.canonicalize()?;
-            let app = exe
-                .ancestors()
-                .nth(3)
-                .filter(|p| p.extension().is_some_and(|s| s == "app"))
-                .context("Run spka from the installed app bundle")?;
+            let exe = runtime::executable()?;
+            let app = runtime::bundle(&exe).context("Run spka from the installed app bundle")?;
             ensure!(
                 Command::new("/usr/bin/open").arg(app).status()?.success(),
                 "Cannot open menu"
@@ -160,15 +154,11 @@ fn main() -> Result<()> {
                 .transpose()?
                 .unwrap_or(0);
             let summary = evidence::timeline(&root, id, Some(time))?;
-            let mut child = Command::new(
-                env::current_exe()?
-                    .canonicalize()?
-                    .with_file_name("spkaloud"),
-            )
-            .arg("--review")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::null())
-            .spawn()?;
+            let mut child = runtime::sibling("spkaloud")?
+                .arg("--review")
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::null())
+                .spawn()?;
             serde_json::to_writer(child.stdin.take().context("Review unavailable")?, &summary)?;
             ensure!(child.wait()?.success(), "Review failed");
             Ok(())
@@ -232,6 +222,7 @@ Record
   spka start [--screen-only] [--stop-on-stdin-eof] [--pick app|window|display|region]
   With --stop-on-stdin-eof, keep a private stdin pipe open until the host exits.
   spka status | annotate ID | event ID KIND JSON | stop ID
+  spka --version --json    Pin the executable, build, home and capabilities
   spka event --help    Connect a host, choose fields and verify delivery
   Default: pick a window with the microphone on. For a known target replace --pick with
   --app NAME | --window ID | --display ID|main | --region x,y,w,h

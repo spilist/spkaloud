@@ -28,10 +28,28 @@ Confirm that a stale ID fails and the host stays usable without spka.
 For spka compare, use one unique shared kind and JSON data pair across
 authorized test runs, or pass explicit times. Never send content for matching.
 
+## Pin one installation
+
+Run `spka --version --json` on the user's chosen executable once at connection.
+This reads the local CLI and helper, checks a packaged app's signature, and
+does not open the menu, request device access or create the recording home.
+Keep the returned `executable` and pass `home` as an absolute `SPKA_HOME`
+on each call. Require the capabilities you use. A matching version string
+alone is insufficient. Compare `build` again after reconnecting or upgrading.
+It fingerprints the CLI and helper bytes together. It cannot authenticate
+the publisher or prevent replacement during a call.
+
+After publication, run `inspect SESSION_ID` on that executable. Match the
+ID, byte count and duration against the receipt. Give the local reviewer
+the returned `reviewCommand` argument array plus `["--out", PRIVATE_DIRECTORY]`.
+Execute the array directly. It names the absolute executable and input even
+if the next shell has a different PATH or home. A movie alone stays a movie.
+Keep these paths private. If the executable changed, recheck the capabilities
+and the pinned input before proceeding. Never retry with `latest`.
+
 ## Bind a recording to the host lifetime
 
-When the host starts capture, check that `spka --help` lists
-`--stop-on-stdin-eof`. Require this capability if host exit must stop capture.
+Require `stop-on-stdin-eof` in `capabilities` when host exit must stop capture.
 Do not retry without it. Spawn `spka start --window ID --stop-on-stdin-eof`
 with a dedicated pipe for stdin. Keep its only writer in the host, write
 nothing and prevent inheritance by other processes. Drain stdout and stderr

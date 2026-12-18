@@ -160,6 +160,8 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 ### 녹화와 외부 앱 연결
 
+다른 앱에서 연결할 때는 `spka --version --json`으로 [실행 파일과 녹화 폴더를 확인하세요](docs/HostEvents.md#pin-one-installation). 녹화 후 `spka inspect "$ID"`가 돌려주는 `reviewCommand` 배열을 사용하면 새 셸에서도 같은 녹화를 검토할 수 있습니다.
+
 별도 프로세스에서 `spka start --pick window`를 계속 실행합니다. 준비 응답의 `id`를 셸 변수 `ID`에 한 번만 보관하세요.
 
 | 작업 | 명령 |

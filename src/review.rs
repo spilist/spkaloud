@@ -78,6 +78,15 @@ pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     result["coverage"] = coverage(&result);
     result["next"] = json!(["moments", result["id"]]);
     result["sequential"] = json!(["review", result["id"]]);
+    let input = result["id"]
+        .as_str()
+        .context("Missing recording identity")?;
+    let path = if archive::valid_id(input) {
+        root.join(input).canonicalize()?
+    } else {
+        Path::new(input).to_owned()
+    };
+    result["reviewCommand"] = json!([crate::runtime::executable()?, "review", path, "--all"]);
     Ok(result)
 }
 
