@@ -110,6 +110,8 @@ PYTHON
     grep 'src="after/2200.png"' "$out/explicit-pair/comparison.html"
     grep 'src="after/voice.wav"' "$out/explicit-pair/comparison.html"
     grep 'href="before/evidence.json"' "$out/explicit-pair/comparison.html"
+    grep 'Excerpt window: 458–3458 ms' "$out/explicit-pair/comparison.html"
+    if grep -F "$SPKA_HOME" "$out/explicit-pair/comparison.html"; then exit 1; fi
     test -s "$out/explicit-pair/after/2200.png"
     if target/release/spka compare latest latest 1958 9999 --out "$out/broken"; then exit 1; fi
     test ! -e "$out/broken"
@@ -155,6 +157,9 @@ PYTHON
     movie="$dir/recording.mp4"
     target/release/spka silent "$movie" 0 950 "$out/silent.mp4"
     test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/silent.mp4")" = video
+    target/release/spka compare "$out/silent.mp4" "$out/silent.mp4" 100 500 --out "$out/silent-pair" | grep 'comparison.html'
+    grep 'No audio excerpt available.' "$out/silent-pair/comparison.html"
+    if grep '<audio' "$out/silent-pair/comparison.html"; then exit 1; fi
     target/release/spka moments "$movie" | grep '"ms":1000'
     target/release/spka compare latest "$movie" 1000 0:01 | grep '"alignment":"explicit times"'
 )
@@ -218,6 +223,11 @@ echo '{"kind":"annotation","ms":250,"markedMs":500,"untilMs":580,"rect":[0,0,0.2
 "$cli" around "$SPKA_HOME/cut" 250 --out "$SPKA_HOME/marked" | grep '"markedMs":1000' | grep '"ms":250,"rect":\[0.25,0.2,0.5,0.6\],"source":"userNote","text":"여기"'
 test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region-1.png")" = 320,216
 test "$(ffprobe -v error -show_entries stream=width,height -of csv=p=0 "$SPKA_HOME/marked/region-2.png")" = 160,90
+"$cli" compare "$SPKA_HOME/cut" "$SPKA_HOME/cut" 250 250 --out "$SPKA_HOME/marked-pair" | grep 'comparison.html'
+grep 'src="before/region-1.png"' "$SPKA_HOME/marked-pair/comparison.html"
+grep 'src="after/region-2.png"' "$SPKA_HOME/marked-pair/comparison.html"
+if grep -F '여기' "$SPKA_HOME/marked-pair/comparison.html"; then exit 1; fi
+if grep -F "$SPKA_HOME" "$SPKA_HOME/marked-pair/comparison.html"; then exit 1; fi
 file="$SPKA_HOME/$id/recording.mp4"
 ffprobe -v error -show_entries stream=codec_name,duration -of csv=p=0 "$file" | tee "$SPKA_HOME/probe"
 ffprobe -v error -show_entries format_tags=major_brand -of csv=p=0 "$file" | grep -E '^(mp4[12]|iso[m0-9])'

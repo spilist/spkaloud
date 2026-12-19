@@ -15,7 +15,9 @@ else:
     raise SystemExit('Expected IP bind to be denied')
 PY
 cli=target/build/spkaloud.app/Contents/MacOS/spka
-offline "$cli" compare latest latest --event closePreview | grep -q '"alignment":"closePreview"'
+offline "$cli" compare latest latest --event closePreview --out "$out/pair" | grep -q '"alignment":"closePreview".*comparison.html'
+test -s "$out/pair/comparison.html" && test -s "$out/pair/comparison.json"
+if grep -F "$SPKA_HOME" "$out/pair/comparison.html"; then exit 1; fi
 offline "$cli" event --help | grep -q 'change.applied'
 offline "$cli" review latest 1200 2500 --flac --out "$out/pages" | grep -q '"contextMs":\[1200,2500\].*"next":null'
 page=$(echo "$out"/pages/1200-2500-*)

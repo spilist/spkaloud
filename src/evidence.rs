@@ -563,12 +563,26 @@ fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, Strin
 fn comparison_page(before: &Value, after: &Value) -> Result<String> {
     let side = |dir: &str, label: &str, evidence: &Value| -> Result<String> {
         let at = evidence["ms"].as_u64().context("Missing comparison time")?;
-        let picture = |ms| {
+        let from = evidence["fromMs"]
+            .as_u64()
+            .context("Missing comparison start")?;
+        let to = evidence["toMs"]
+            .as_u64()
+            .context("Missing comparison end")?;
+        let picture = |name: &str, caption: &str, alt: &str| {
             format!(
-                r#"<figure><a href="{dir}/{ms}.png"><img src="{dir}/{ms}.png" alt="{label} at {ms} ms"></a><figcaption>{ms} ms</figcaption></figure>"#
+                r#"<figure><a href="{dir}/{name}"><img src="{dir}/{name}" alt="{alt}"></a><figcaption>{caption}</figcaption></figure>"#
+            )
+        };
+        let frame_picture = |ms: u64, caption: &str| {
+            picture(
+                &format!("{ms}.png"),
+                caption,
+                &format!("{label} at {ms} ms"),
             )
         };
         let mut context = String::new();
+        let mut nearby_count = 0usize;
         for frame in evidence["frames"]
             .as_array()
             .context("Missing comparison frames")?
@@ -579,17 +593,51 @@ fn comparison_page(before: &Value, after: &Value) -> Result<String> {
                 .context("Invalid comparison frame name")?
                 .parse()?;
             if ms != at {
-                context.push_str(&picture(ms));
+                nearby_count += 1;
+                context.push_str(&frame_picture(ms, &format!("{ms} ms")));
             }
         }
-        let audio = if evidence["audio"].is_string() {
-            format!(r#"<audio controls preload="none" src="{dir}/voice.wav"></audio>"#)
+        let mut regions = String::new();
+        let mut region_count = 0usize;
+        if let Some(items) = evidence["regions"].as_array() {
+            for region in items {
+                let index: usize = region
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("region-")?.strip_suffix(".png"))
+                    .context("Invalid comparison region name")?
+                    .parse()?;
+                region_count += 1;
+                regions.push_str(&picture(
+                    &format!("region-{index}.png"),
+                    &format!("Region {index}"),
+                    &format!("{label} marked region {index}"),
+                ));
+            }
+        }
+        let marked = if region_count > 0 {
+            format!(
+                r#"<details><summary>Marked regions ({region_count})</summary>{regions}</details>"#
+            )
         } else {
-            "<p>No audio excerpt available.</p>".into()
+            String::new()
+        };
+        let nearby = if nearby_count > 0 {
+            format!(
+                r#"<details><summary>Nearby frames ({nearby_count})</summary>{context}</details>"#
+            )
+        } else {
+            "<p>No other nearby frames sampled.</p>".into()
+        };
+        let audio = if evidence["audio"].is_string() {
+            format!(
+                r#"<p>Excerpt window: {from}–{to} ms</p><audio controls preload="metadata" src="{dir}/voice.wav"></audio>"#
+            )
+        } else {
+            format!("<p>Excerpt window: {from}–{to} ms. No audio excerpt available.</p>")
         };
         Ok(format!(
-            r#"<section><h2>{label}</h2>{}<p>Selected time: {at} ms</p>{audio}<p><a href="{dir}/evidence.json">Notes, events and coverage</a></p><details><summary>Nearby frames</summary>{context}</details></section>"#,
-            picture(at),
+            r#"<section><h2>{label}</h2>{}{audio}<p><a href="{dir}/evidence.json">Notes, events and coverage</a></p>{marked}{nearby}</section>"#,
+            frame_picture(at, &format!("Selected time: {at} ms")),
         ))
     };
     let before = side("before", "Before", before)?;
@@ -603,8 +651,9 @@ fn comparison_page(before: &Value, after: &Value) -> Result<String> {
 body {{ color-scheme: light dark; font: 1rem system-ui; max-width: 80rem; margin: auto; padding: 1rem; }}
 main {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }}
 figure {{ margin: 0 0 1rem; }}
-img {{ width: 100%; height: auto; }}
+img {{ width: 100%; height: auto; border: 1px solid #8884; box-sizing: border-box; }}
 audio {{ max-width: 100%; }}
+details {{ margin-top: 0.75rem; }}
 </style>
 <h1>Compare recordings</h1>
 <p>Check the same action in both recordings. These are sampled frames, not a verdict. Open the nearby frames to check what happened next.</p>
