@@ -560,6 +560,52 @@ fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, Strin
     Ok(result)
 }
 
+fn comparison_page(before: &Value, after: &Value) -> Result<String> {
+    let side = |dir: &str, label: &str, evidence: &Value| -> Result<String> {
+        let at = evidence["ms"].as_u64().context("Missing comparison time")?;
+        let picture = |ms| format!(
+            r#"<figure><a href="{dir}/{ms}.png"><img src="{dir}/{ms}.png" alt="{label} at {ms} ms"></a><figcaption>{ms} ms</figcaption></figure>"#
+        );
+        let mut context = String::new();
+        for frame in evidence["frames"].as_array().context("Missing comparison frames")? {
+            let ms: u64 = frame.as_str().and_then(|s| s.strip_suffix(".png"))
+                .context("Invalid comparison frame name")?.parse()?;
+            if ms != at {
+                context.push_str(&picture(ms));
+            }
+        }
+        let audio = if evidence["audio"].is_string() {
+            format!(r#"<audio controls preload="none" src="{dir}/voice.wav"></audio>"#)
+        } else {
+            "<p>No audio excerpt available.</p>".into()
+        };
+        Ok(format!(
+            r#"<section><h2>{label}</h2>{}<p>Selected time: {at} ms</p>{audio}<p><a href="{dir}/evidence.json">Notes, events and coverage</a></p><details><summary>Nearby frames</summary>{context}</details></section>"#,
+            picture(at),
+        ))
+    };
+    let before = side("before", "Before", before)?;
+    let after = side("after", "After", after)?;
+    Ok(format!(
+        r#"<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'">
+<title>Compare recordings</title>
+<style>
+body {{ color-scheme: light dark; font: 1rem system-ui; max-width: 80rem; margin: auto; padding: 1rem; }}
+main {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }}
+figure {{ margin: 0 0 1rem; }}
+img {{ width: 100%; height: auto; }}
+audio {{ max-width: 100%; }}
+</style>
+<h1>Compare recordings</h1>
+<p>Check the same action in both recordings. These are sampled frames, not a verdict. Open the nearby frames to check what happened next.</p>
+<main>{before}{after}</main>
+</html>
+"#
+    ))
+}
+
 pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     let (args, output) = match args {
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
@@ -612,14 +658,15 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         let report = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
             "before":"before/evidence.json","after":"after/evidence.json"});
         review::stage(dest, |tmp| {
-            context(
+            let before = context(
                 &before,
                 first,
                 &[],
                 policy::BEFORE,
                 Some(&tmp.join("before")),
             )?;
-            context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
+            let after = context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
+            fs::write(tmp.join("comparison.html"), comparison_page(&before, &after)?)?;
             fs::write(
                 tmp.join("comparison.json"),
                 serde_json::to_vec_pretty(&report)?,
@@ -628,7 +675,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         })?;
         println!(
             "{}",
-            json!({"alignment":alignment,"beforeMs":first,"afterMs":second,"manifest":dest.join("comparison.json")})
+            json!({"alignment":alignment,"beforeMs":first,"afterMs":second,"manifest":dest.join("comparison.json"),"page":dest.join("comparison.html")})
         );
     } else {
         println!(

@@ -148,7 +148,7 @@ The `next` array contains arguments for spka. `coverage` distinguishes missing, 
 
 Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal levels do not detect speech. Review both the video and the host event data before sharing. [Review workflow](docs/Reviewing.md)
 
-Media commands accept local MOV/MP4 paths in place of IDs. `around` normally uses up to 1.5 seconds on either side. At an annotation, it includes up to five seconds before the mark and continues through the note and 1.5 seconds beyond it. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Inspect the resulting frames to verify a fix.
+Media commands accept local MOV/MP4 paths in place of IDs. `around` normally uses up to 1.5 seconds on either side. At an annotation, it includes up to five seconds before the mark and continues through the note and 1.5 seconds beyond it. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Open the reported `comparison.html` locally to inspect both sides before deciding whether the fix worked.
 
 To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud) into a skill directory your agent reads. The app does not install it.
 

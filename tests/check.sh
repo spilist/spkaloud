@@ -105,6 +105,12 @@ PYTHON
     target/release/spka compare latest latest --event closePreview --out "$out/pair"
     cmp "$out/pair/before/1958.png" "$out/pair/after/1958.png"
     cmp "$out/pair/before/voice.wav" "$out/pair/after/voice.wav"
+    target/release/spka compare latest latest 1958 2200 --out "$out/explicit-pair" | grep 'comparison.html'
+    grep 'src="before/1958.png"' "$out/explicit-pair/comparison.html"
+    grep 'src="after/2200.png"' "$out/explicit-pair/comparison.html"
+    grep 'src="after/voice.wav"' "$out/explicit-pair/comparison.html"
+    grep 'href="before/evidence.json"' "$out/explicit-pair/comparison.html"
+    test -s "$out/explicit-pair/after/2200.png"
     if target/release/spka compare latest latest 1958 9999 --out "$out/broken"; then exit 1; fi
     test ! -e "$out/broken"
     if target/release/spka compare latest latest --out "$out/ambiguous"; then exit 1; fi
