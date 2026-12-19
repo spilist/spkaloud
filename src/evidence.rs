@@ -563,13 +563,21 @@ fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, Strin
 fn comparison_page(before: &Value, after: &Value) -> Result<String> {
     let side = |dir: &str, label: &str, evidence: &Value| -> Result<String> {
         let at = evidence["ms"].as_u64().context("Missing comparison time")?;
-        let picture = |ms| format!(
-            r#"<figure><a href="{dir}/{ms}.png"><img src="{dir}/{ms}.png" alt="{label} at {ms} ms"></a><figcaption>{ms} ms</figcaption></figure>"#
-        );
+        let picture = |ms| {
+            format!(
+                r#"<figure><a href="{dir}/{ms}.png"><img src="{dir}/{ms}.png" alt="{label} at {ms} ms"></a><figcaption>{ms} ms</figcaption></figure>"#
+            )
+        };
         let mut context = String::new();
-        for frame in evidence["frames"].as_array().context("Missing comparison frames")? {
-            let ms: u64 = frame.as_str().and_then(|s| s.strip_suffix(".png"))
-                .context("Invalid comparison frame name")?.parse()?;
+        for frame in evidence["frames"]
+            .as_array()
+            .context("Missing comparison frames")?
+        {
+            let ms: u64 = frame
+                .as_str()
+                .and_then(|s| s.strip_suffix(".png"))
+                .context("Invalid comparison frame name")?
+                .parse()?;
             if ms != at {
                 context.push_str(&picture(ms));
             }
@@ -666,7 +674,10 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
                 Some(&tmp.join("before")),
             )?;
             let after = context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
-            fs::write(tmp.join("comparison.html"), comparison_page(&before, &after)?)?;
+            fs::write(
+                tmp.join("comparison.html"),
+                comparison_page(&before, &after)?,
+            )?;
             fs::write(
                 tmp.join("comparison.json"),
                 serde_json::to_vec_pretty(&report)?,
