@@ -119,8 +119,10 @@ Both sides should identify 1958 ms. For a real comparison, pass the two
 specific recording IDs. Use a shared synthetic scenario key for repeatable
 fixtures. Real session-local IDs may differ. If the key differs or repeats,
 inspect the candidate times and pass two observed times instead. Add
-`--out pair` to extract both sides together. Open `pair/comparison.json`
-and check the frames after the event. Matching identifies a time only.
+`--out pair` to extract both sides together. Open `pair/comparison.html`
+locally to compare the selected frames, nearby frames and available audio
+side by side, or read `pair/comparison.json` for machine-readable paths.
+Matching identifies a time only.
 
 A host can invoke the same executable directly from Rust. Run this on the
 host's bounded worker after the user has agreed to the connection. Build the
