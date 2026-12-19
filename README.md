@@ -16,7 +16,7 @@ The app keeps recordings and events local. It copies instructions and a path to 
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds [the stable 0.4.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.4.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds [the stable 0.5.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.5.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git

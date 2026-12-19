@@ -16,7 +16,7 @@
 
 macOS 15 이상과 [Apple 명령줄 도구](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/)(macOS 15.2 이상 SDK)가 필요합니다. 도구가 없다면 먼저 `xcode-select --install`을 실행하세요. Apple Developer 가입은 필요 없습니다.
 
-**Homebrew**로 [안정판 0.4.0](https://github.com/spilist/spkaloud/releases/tag/v0.4.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
+**Homebrew**로 [안정판 0.5.0](https://github.com/spilist/spkaloud/releases/tag/v0.5.0)을 이 Mac에서 빌드합니다. [포뮬러](Formula/spkaloud.rb)를 검토하고 이 포뮬러만 신뢰하세요. `brew trust`가 없는 구버전에서는 해당 줄을 생략합니다.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
