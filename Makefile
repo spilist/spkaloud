@@ -110,7 +110,7 @@ public-check:
 	test -n "$$about" && test "$$about" = "$$description" || { echo "GitHub About differs from README"; exit 1; }; \
 	echo "$$repo $$head — $$description"
 
-.PHONY: sandbox offline site-assets site site-check site-serve
+.PHONY: sandbox offline site-assets site site-check site-serve site-deploy
 sandbox offline: bundle
 sandbox:
 	bash tools/Sandbox.sh
@@ -124,3 +124,9 @@ site-check: site
 	node site/scripts/check-site.mjs
 site-serve: site
 	node site/scripts/serve.mjs
+site-deploy: site-check
+	@set -eu; \
+	if test "$$(launchctl managername 2>/dev/null || true)" = "Background" && test -z "$${CLOUDFLARE_API_TOKEN:-}"; then \
+		echo "Run make site-deploy from a logged-in Mac GUI terminal (macOS Keychain blocks cf in Background sessions), or set CLOUDFLARE_API_TOKEN." >&2; exit 1; \
+	fi; \
+	cd site && cf pages deploy dist

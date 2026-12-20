@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { onRequest } from "../functions/_middleware.js";
 
@@ -32,7 +32,28 @@ function resolveLocal(href) {
   return candidate;
 }
 
-async function checkStatic() {
+function validateHtmlDocument(html, file, idsByFile) {
+  const rel = path.relative(DIST, file);
+  assert(!html.includes(ROOT), `Leaked local workspace path in ${rel}`);
+  assert(!/\{#[a-zA-Z0-9_-]+\}/.test(html), `Unrendered heading anchor syntax in ${rel}`);
+  for (const match of html.matchAll(/(?:href|src|poster)="([^"]+)"/g)) {
+    const target = match[1];
+    if (/^https?:\/\/|^mailto:/.test(target)) continue;
+    if (target.startsWith("#")) {
+      assert(idsByFile.get(file).has(target.slice(1)), `Broken same-page anchor ${target} in ${rel}`);
+      continue;
+    }
+    const [base, hash] = target.split("#");
+    const resolved = resolveLocal(base);
+    assert(resolved && fs.existsSync(resolved), `Broken link ${target} in ${rel}`);
+    if (hash && idsByFile.has(resolved)) {
+      assert(idsByFile.get(resolved).has(hash), `Broken cross-page anchor ${target} in ${rel}`);
+    }
+  }
+  assert(html.includes('rel="alternate" type="text/markdown"'), `Missing markdown alternate link in ${rel}`);
+}
+
+async function checkStaticAndFalsifiability() {
   for (const required of [
     "index.html",
     "ko/index.html",
@@ -67,12 +88,33 @@ async function checkStatic() {
   const skillMatches = llmsFull.match(/# Connect a host/g) || [];
   assert(skillMatches.length === 1, `Expected SKILL.md once in llms-full.txt, got ${skillMatches.length}`);
 
+  const cargo = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
+  const cargoVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
   const cliJson = JSON.parse(fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8"));
+  assert(cliJson.version === cargoVersion, `cli.json version (${cliJson.version}) drifted from Cargo.toml (${cargoVersion}); run make site-assets`);
   assert(cliJson.capabilities.includes("annotation-outcomes"), "Missing capabilities in cli.json");
   assert(
     cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420,
     "Unexpected real Before/After compare timestamps"
   );
+
+  for (const candidate of [
+    path.join(ROOT, "target/build/spkaloud.app/Contents/MacOS/spka"),
+    path.join(ROOT, "target/release/spka"),
+  ]) {
+    if (fs.existsSync(candidate)) {
+      const liveVersion = JSON.parse(execFileSync(candidate, ["--version", "--json"], { encoding: "utf8" }));
+      const liveHelp = execFileSync(candidate, ["--help"], { encoding: "utf8" });
+      const liveReviewHelp = execFileSync(candidate, ["review", "--help"], { encoding: "utf8" });
+      assert(
+        JSON.stringify(cliJson.capabilities) === JSON.stringify(liveVersion.capabilities),
+        "cli.json capabilities drifted from built spka; run make site-assets"
+      );
+      assert(cliJson.help === liveHelp, "cli.json --help drifted from built spka; run make site-assets");
+      assert(cliJson.reviewHelp === liveReviewHelp, "cli.json review --help drifted from built spka; run make site-assets");
+      break;
+    }
+  }
 
   const files = walk(DIST);
   const htmlFiles = files.filter((f) => f.endsWith(".html") && !f.includes(`${path.sep}demo${path.sep}`));
@@ -83,26 +125,20 @@ async function checkStatic() {
   }
 
   for (const file of htmlFiles) {
-    const html = fs.readFileSync(file, "utf8");
-    const rel = path.relative(DIST, file);
-    assert(!html.includes(ROOT), `Leaked local workspace path in ${rel}`);
-    assert(!/\{#[a-zA-Z0-9_-]+\}/.test(html), `Unrendered heading anchor syntax in ${rel}`);
-    for (const match of html.matchAll(/(?:href|src|poster)="([^"]+)"/g)) {
-      const target = match[1];
-      if (/^https?:\/\/|^mailto:/.test(target)) continue;
-      if (target.startsWith("#")) {
-        assert(idsByFile.get(file).has(target.slice(1)), `Broken same-page anchor ${target} in ${rel}`);
-        continue;
-      }
-      const [base, hash] = target.split("#");
-      const resolved = resolveLocal(base);
-      assert(resolved && fs.existsSync(resolved), `Broken link ${target} in ${rel}`);
-      if (hash && idsByFile.has(resolved)) {
-        assert(idsByFile.get(resolved).has(hash), `Broken cross-page anchor ${target} in ${rel}`);
-      }
-    }
-    assert(html.includes('rel="alternate" type="text/markdown"'), `Missing markdown alternate link in ${rel}`);
+    validateHtmlDocument(fs.readFileSync(file, "utf8"), file, idsByFile);
   }
+
+  let rejectedBrokenAnchor = false;
+  try {
+    validateHtmlDocument(
+      '<link rel="alternate" type="text/markdown" href="/llms.txt"><a href="/docs/cli/#deliberately-missing">bad</a>',
+      path.join(DIST, "index.html"),
+      idsByFile
+    );
+  } catch {
+    rejectedBrokenAnchor = true;
+  }
+  assert(rejectedBrokenAnchor, "Falsifiability self-test failed: broken anchor was not rejected");
 }
 
 async function checkCloudflareMiddleware() {
@@ -137,10 +173,22 @@ async function checkCloudflareMiddleware() {
   assert(html.status === 200 && (html.headers.get("content-type") || "").includes("text/html"), "Middleware HTML pass-through failed");
   assert((html.headers.get("vary") || "").includes("Accept"), "Middleware missing Vary: Accept on HTML");
 
+  const htmlPreferred = await invoke("/docs/cli/", "text/html;q=1.0, text/markdown;q=0.2, */*;q=0.1");
+  assert(
+    htmlPreferred.status === 200 && (htmlPreferred.headers.get("content-type") || "").includes("text/html"),
+    "Middleware ignored q-value preference for text/html over text/markdown"
+  );
+
   const md = await invoke("/docs/cli", "text/markdown");
   assert(md.status === 200 && (md.headers.get("content-type") || "").includes("text/markdown"), "Middleware Markdown negotiation failed");
   assert((md.headers.get("link") || "").includes("/docs/cli.md"), "Middleware missing canonical Link header");
   assert((await md.text()).includes("# CLI Reference"), "Middleware returned wrong Markdown content");
+
+  const mdPreferred = await invoke("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5");
+  assert(
+    mdPreferred.status === 200 && (mdPreferred.headers.get("content-type") || "").includes("text/markdown"),
+    "Middleware failed when text/markdown has higher q-value than text/html"
+  );
 
   const json = await invoke("/docs/cli.json", "text/markdown");
   assert(json.status === 200 && (json.headers.get("content-type") || "").includes("application/json"), "Middleware should keep cli.json as JSON");
@@ -149,7 +197,7 @@ async function checkCloudflareMiddleware() {
   assert(missing.status === 404 && (await missing.text()).includes("llms.txt"), "Middleware 404 Markdown guidance failed");
 }
 
-async function checkServer() {
+async function checkServerAndRenderedGeometry() {
   const port = 4197;
   const child = spawn(process.execPath, [path.join(__dirname, "serve.mjs")], {
     env: { ...process.env, PORT: String(port) },
@@ -181,12 +229,83 @@ async function checkServer() {
       headers: { Accept: "text/markdown" },
     });
     assert(rootMdRes.status === 200 && (await rootMdRes.text()).includes("# spkaloud"), "Expected llms.txt at /");
+
+    const swiftc = "/usr/bin/xcrun";
+    if (process.platform === "darwin" && fs.existsSync(swiftc)) {
+      const probeSrc = path.join(ROOT, "target/site-geometry-probe.swift");
+      const probeBin = path.join(ROOT, "target/site-geometry-probe");
+      fs.mkdirSync(path.join(ROOT, "target"), { recursive: true });
+      fs.writeFileSync(
+        probeSrc,
+        `import AppKit
+import WebKit
+
+class Probe: NSObject, WKNavigationDelegate {
+    let url: URL
+    let width: CGFloat
+    init(_ url: URL, width: CGFloat) { self.url = url; self.width = width }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            let js = """
+            JSON.stringify({
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+              brokenImgs: [...document.querySelectorAll('img')].filter(i => {
+                const d = i.closest('details');
+                if (d && !d.open) return false;
+                return i.loading !== 'lazy' && (!i.complete || i.naturalWidth === 0);
+              }).map(i => i.getAttribute('src')),
+              codeColors: [...document.querySelectorAll('.install-block code, .step-cmd code')].slice(0, 2).map(el => {
+                const cs = getComputedStyle(el);
+                return { fg: cs.color, bg: cs.backgroundColor };
+              })
+            })
+            """
+            webView.evaluateJavaScript(js) { res, err in
+                if let err { fputs("JS_ERR: \\(err)\\n", stderr); exit(2) }
+                print(res ?? "")
+                exit(0)
+            }
+        }
+    }
+}
+
+let args = CommandLine.arguments
+let width = CGFloat(Double(args[2])!)
+let app = NSApplication.shared
+let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: 900))
+let url = URL(string: args[1])!
+let probe = Probe(url, width: width)
+webView.navigationDelegate = probe
+webView.load(URLRequest(url: url))
+DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { fputs("TIMEOUT\\n", stderr); exit(3) }
+app.run()
+`
+      );
+      execFileSync(swiftc, ["swiftc", probeSrc, "-o", probeBin], { stdio: "pipe" });
+      for (const [route, width] of [
+        ["/", 1440],
+        ["/", 390],
+        ["/ko/", 390],
+        ["/ko/docs/cli/", 1440],
+        ["/demo/compare/comparison.html", 1280],
+      ]) {
+        const out = execFileSync(probeBin, [`http://127.0.0.1:${port}${route}`, String(width)], { encoding: "utf8" }).trim();
+        const report = JSON.parse(out);
+        assert(report.overflow <= 1, `Horizontal overflow (${report.overflow}px) at ${route} (${width}px)`);
+        assert(report.brokenImgs.length === 0, `Broken images at ${route}: ${report.brokenImgs.join(", ")}`);
+        for (const pair of report.codeColors) {
+          assert(pair.fg !== pair.bg, `Zero-contrast code element at ${route}: ${JSON.stringify(pair)}`);
+        }
+      }
+      fs.rmSync(probeSrc, { force: true });
+      fs.rmSync(probeBin, { force: true });
+    }
   } finally {
     child.kill();
   }
 }
 
-await checkStatic();
+await checkStaticAndFalsifiability();
 await checkCloudflareMiddleware();
-await checkServer();
-console.log("All static links, anchors, EN/KO mirrors, videos, Cloudflare _middleware.js, and dev server checks passed.");
+await checkServerAndRenderedGeometry();
+console.log("All static links, anchors, drift checks, falsifiability tests, _middleware.js q-values, and WebKit 1440px/390px layout checks passed.");

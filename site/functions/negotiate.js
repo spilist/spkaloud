@@ -1,7 +1,24 @@
+function mediaQuality(acceptHeader, mediaType) {
+  let best = -1;
+  for (const part of String(acceptHeader || "").split(",")) {
+    const [rawType, ...params] = part.trim().toLowerCase().split(";");
+    if (rawType.trim() !== mediaType) continue;
+    let q = 1;
+    for (const p of params) {
+      const m = p.trim().match(/^q=([0-9.]+)$/);
+      if (m) q = Number(m[1]);
+    }
+    if (!Number.isNaN(q)) best = Math.max(best, q);
+  }
+  return best;
+}
+
 export function wantsMarkdown(acceptHeader = "") {
-  const lower = String(acceptHeader).toLowerCase();
-  if (lower.includes("text/markdown")) return true;
-  if (lower.includes("text/plain") && !lower.includes("text/html")) return true;
+  const mdQ = mediaQuality(acceptHeader, "text/markdown");
+  const htmlQ = mediaQuality(acceptHeader, "text/html");
+  const plainQ = mediaQuality(acceptHeader, "text/plain");
+  if (mdQ > 0 && mdQ >= Math.max(0, htmlQ)) return true;
+  if (plainQ > 0 && htmlQ <= 0) return true;
   return false;
 }
 
