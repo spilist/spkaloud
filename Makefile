@@ -1,5 +1,5 @@
 LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
-.PHONY: all check
+.PHONY: all check comments
 all: app
 
 COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Target.swift
@@ -67,7 +67,7 @@ target/release/spka-capture: $(CAPTURE) native/Info.plist
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
 check: SIGN_IDENTITY = -
-check: bundle
+check: comments bundle
 	cargo fmt --check
 	cargo test --locked
 	cargo clippy --locked -- -D warnings
@@ -87,6 +87,10 @@ check: bundle
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
 	bash tests/check.sh
 	python3 tests/Export.py
+
+comments:
+	python3 tools/Comments.py --self-test
+	python3 tools/Comments.py
 
 .PHONY: model
 model:
