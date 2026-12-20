@@ -12,12 +12,11 @@ if [[ ! -x "$CLI" ]]; then
 fi
 
 ASSETS="$ROOT/site/assets"
-MEDIA="$ASSETS/media"
-DEMO="$ASSETS/demo"
 TMP="$(mktemp -d "$ROOT/target/site-assets.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-rm -rf "$MEDIA" "$DEMO"
+MEDIA="$TMP/assets/media"
+DEMO="$TMP/assets/demo"
 mkdir -p "$MEDIA" "$DEMO"
 
 xcrun swiftc -O -parse-as-library -target "$(uname -m)-apple-macosx15.0" \
@@ -33,6 +32,11 @@ export SPKA_HOME="$ROOT/docs/sample"
 "$CLI" review --help > "$TMP/review-help.txt"
 "$CLI" inspect latest > "$TMP/inspect.json"
 "$CLI" moments latest > "$TMP/moments.json"
+"$CLI" timeline latest > "$TMP/timeline.json"
+for lang in en ko; do
+    "$ROOT/target/render-controls" "$lang" "$TMP" -AppleLanguages "($lang)" < "$TMP/timeline.json"
+done
+"$CLI" frame latest 2058 "$TMP/next.png"
 "$CLI" around latest 1958 > "$TMP/around.json"
 "$CLI" around latest 1958 --out "$TMP/incident" > "$TMP/incident.json"
 "$CLI" events latest 1800 2200 > "$TMP/events.jsonl"
@@ -73,14 +77,14 @@ if grep -Fq "$ROOT" "$DEMO/compare/"*.html; then
     exit 1
 fi
 
-python3 - "$TMP" "$DEMO/cli.json" "$ROOT" <<'PYTHON'
-import json, pathlib, sys
+python3 - "$TMP" "$DEMO/cli.json" "$ROOT" "$CLI" <<'PYTHON'
+import json, pathlib, shutil, subprocess, sys
 tmp = pathlib.Path(sys.argv[1])
 out = pathlib.Path(sys.argv[2])
 root = sys.argv[3]
 def scrub(value):
     if isinstance(value, str):
-        return value.replace(root, ".")
+        return value.replace(str(tmp / "assets"), "./site/assets").replace(root, ".")
     if isinstance(value, list):
         return [scrub(v) for v in value]
     if isinstance(value, dict):
@@ -95,12 +99,48 @@ assert pathlib.Path(page["audio"]).name == "voice.wav"
 assert pathlib.Path(page["sheet"]).read_bytes() == (out.parent / "overview.png").read_bytes()
 events = (tmp / "excerpt" / "events.jsonl").read_text().splitlines()
 assert [json.loads(line)["ms"] for line in events] == [1058, 1221]
+def host_examples():
+    actions = {
+        "sent": ("request.sent", {}),
+        "reply": ("reply.received", {}),
+        "apply-v2": ("change.applied", {"revision": "v2"}),
+        "confirm-v1": ("change.confirmed", {"revision": "v1"}),
+        "confirm-v2": ("change.confirmed", {"revision": "v2"}),
+        "fail": ("change.failed", {}),
+    }
+    prefixes = {
+        "start": [],
+        "unverified": ["sent"],
+        "applied": ["sent", "apply-v2"],
+        "confirmed": ["sent", "apply-v2", "confirm-v2"],
+        "ambiguous": ["sent", "sent"],
+    }
+    folder = tmp / "requests"
+    folder.mkdir()
+    shutil.copyfile(tmp / "before-session/recording.mp4", folder / "recording.mp4")
+    rows = []
+    for state, prefix in prefixes.items():
+        for key in actions if prefix else ["sent"]:
+            for event in [*prefix, key]:
+                kind, data = actions[event]
+                rows.append(json.dumps(dict(ms=len(rows), kind=kind, data=dict(request=f"{state}.{key}", **data))))
+    (folder / "events.jsonl").write_text("\n".join(rows) + "\n")
+    report = json.loads(subprocess.check_output([sys.argv[4], "events", folder, "--requests"]))
+    assert report["unlinked"] == 0 and len(report["requests"]) == 25
+    examples = {state: {} for state in prefixes}
+    for result in report["requests"]:
+        state, action = result["request"].split(".")
+        assert result["status"] in prefixes
+        examples[state][action] = result["status"]
+    return examples
+
 cli_doc = {
     "version": version_info["version"],
     "capabilities": version_info["capabilities"],
     "help": (tmp / "help.txt").read_text(),
     "reviewHelp": (tmp / "review-help.txt").read_text(),
     "sample": {
+        "hostExamples": host_examples(),
         "inspect": scrub(json.loads((tmp / "inspect.json").read_text())),
         "moments": scrub(json.loads((tmp / "moments.json").read_text())),
         "around": scrub(json.loads((tmp / "around.json").read_text())),
@@ -111,26 +151,16 @@ cli_doc = {
 out.write_text(json.dumps(cli_doc, indent=2) + "\n")
 PYTHON
 
-CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-if [[ -x "$CHROME" ]]; then
-    "$CHROME" --headless --disable-gpu --screenshot="$TMP/real-comparison.png" --window-size=1180,820 "file://$DEMO/compare/comparison.html" 2>/dev/null
-else
-    cp "$ROOT/docs/media/review.png" "$TMP/real-comparison.png"
-fi
+"$TMP/render-videos" "$MEDIA" "$DEMO" "$TMP"
 
-"$TMP/render-videos" \
-    "$MEDIA" \
-    "$DEMO/before-1800.png" \
-    "$DEMO/after-2200.png" \
-    "$DEMO/overview.png" \
-    "$ROOT/docs/media/controls-en.png" \
-    "$ROOT/docs/media/controls-ko.png" \
-    "$TMP/real-comparison.png" \
-    "$TMP/incident"
+node "$ROOT/site/scripts/generate-og.ts" "$TMP/assets"
 
-node "$ROOT/site/scripts/generate-og.ts"
+mkdir -p "$ASSETS"
+mv "$MEDIA"/guide-* "$ROOT/docs/media/"
+cp -R "$MEDIA" "$DEMO" "$ASSETS/"
+cp "$TMP/controls-en.png" "$TMP/controls-ko.png" "$ROOT/docs/media/"
 
 cp "$DEMO/overview.png" "$ROOT/docs/media/overview.png"
 chmod -R a+rX "$ASSETS"
-du -sh "$ASSETS" "$MEDIA" "$DEMO"
+du -sh "$ASSETS"
 echo "Site demo assets generated and verified."

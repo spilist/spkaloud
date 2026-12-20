@@ -124,7 +124,11 @@ sandbox:
 	bash tools/Sandbox.sh
 offline:
 	bash tools/Offline.sh
-site-assets: bundle
+target/render-controls: $(MENU) site/scripts/RenderControls.swift native/Info.plist
+	mkdir -p target
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
+
+site-assets: bundle target/render-controls
 	bash site/scripts/generate-assets.sh
 site:
 	node site/build.ts
