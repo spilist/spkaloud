@@ -3,9 +3,17 @@ import AVFoundation
 import UniformTypeIdentifiers
 import Carbon.HIToolbox
 
+struct ReviewInput: Equatable {
+    let id:String
+    let revision:String
+}
+
 struct Response: Decodable {
-    struct Source:Decodable { let revision:String }
-    let source:Source?
+    let inputRevision:String?
+    var reviewInput:ReviewInput? {
+        guard let id, let inputRevision else { return nil }
+        return ReviewInput(id:id,revision:inputRevision)
+    }
     let gapsMs:[[Int]]?
     let focusMs:Int?
     let intervalMs:Int?
@@ -669,9 +677,9 @@ struct Response: Decodable {
         }
     }
 
-    func save(_ id:String,_ choice:(args:[String],path:String,copy:Bool)) async throws -> URL? {
-        guard let result = try await run(choice.args),
-              canReview(idle:phase == .idle,observed:id,saved:result.id),
+    func save(_ input:ReviewInput,_ choice:(args:[String],path:String,copy:Bool)) async throws -> URL? {
+        guard let result = try await run(choice.args+["--if-revision",input.revision]),
+              canReview(idle:phase == .idle,observed:input,saved:result.reviewInput),
               let output = result.output, output == choice.path else { return nil }
         if choice.copy { copyRequest(output,kind:choice.args[0]) }
         return URL(fileURLWithPath:output)
@@ -697,11 +705,11 @@ struct Response: Decodable {
     }
 
     private func present(_ summary:Response) async throws {
-        guard let id = summary.id, let picker = RangePicker(summary,resume:lastReview) else { throw Failure("Recording unavailable") }
+        guard let picker = RangePicker(summary,resume:lastReview) else { throw Failure("Recording unavailable") }
         let choice = await picker.choose()
         lastReview = picker.position
         guard let choice, phase == .idle else { return }
-        if let output = try await save(id,choice) {
+        if let output = try await save(picker.input,choice) {
             NSWorkspace.shared.activateFileViewerSelecting([output])
         }
     }

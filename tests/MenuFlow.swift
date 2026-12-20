@@ -142,16 +142,16 @@ import AppKit
             precondition(result == ["video",selection.id,"1000","3500",destination])
             precondition(picker.type.numberOfItems == 4)
             precondition(delegate.pasteboard.string(forType:.string) == nil)
-            let saved = try! await delegate.save(selection.id,(result,destination,true))
+            let saved = try! await delegate.save(picker.input,(result,destination,true))
             precondition(saved?.path == destination && FileManager.default.fileExists(atPath:destination))
             let request = delegate.pasteboard.string(forType:.string)!
             precondition(request.hasSuffix("\n"+destination) && !request.contains(selection.id))
             let wav = destination+".wav"
-            let sound = try! await delegate.save(selection.id,(["audio",selection.id,"100","500",wav],wav,true))
+            let sound = try! await delegate.save(picker.input,(["audio",selection.id,"100","500",wav],wav,true))
             let audioRequest = delegate.pasteboard.string(forType:.string)!
             precondition(sound?.path == wav && audioRequest.hasSuffix("\n"+wav) && !audioRequest.contains("spka review"))
-            delegate.pasteboard.releaseGlobally()
             try! await checkPlayback(delegate)
+            delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
             external.arguments = ["start","--app","org.example.synthetic","--screen-only"]

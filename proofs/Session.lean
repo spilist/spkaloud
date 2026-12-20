@@ -365,7 +365,7 @@ def main (args : List String) : IO Unit := do
     IO.println "func menuPhase(busy: Bool, active: Bool) -> MenuPhase {"
     IO.println ("    " ++ menu ++ "\n}\n")
     let copy := canReview both "idle" "observed != nil" "observed == saved"
-    IO.println "func canReview(idle: Bool, observed: String?, saved: String?) -> Bool {"
+    IO.println "func canReview<T: Equatable>(idle: Bool, observed: T?, saved: T?) -> Bool {"
     IO.println ("    " ++ copy ++ "\n}\n")
     let review := needsReview both either "interactive" "newArea" "newMic"
     let sample := admitSample either (fun a => "!" ++ a) "screen" "fresh"

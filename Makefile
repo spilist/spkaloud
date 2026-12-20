@@ -86,11 +86,13 @@ check: bundle
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
 	bash tests/check.sh
+	python3 tests/Export.py
 
 .PHONY: model
 model:
-	java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc -config proofs/Recording.cfg proofs/Recording.tla
-	java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc-playback -config proofs/Playback.cfg proofs/Playback.tla
+	@set -e; for model in Recording Playback Export; do \
+		java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc-$$model -config proofs/$$model.cfg proofs/$$model.tla; \
+	done
 
 .PHONY: measure-review
 measure-review: binaries

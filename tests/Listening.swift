@@ -98,25 +98,33 @@ extension MenuFlow {
         let closed = await picker.choose()
         await actions.value
         precondition(closed == nil)
-        let position = picker.position!
+        let position = picker.position
         let reopened = RangePicker(try await menu.timeline(folder)!,resume:position)!
         precondition(reopened.arguments("out") == ["silent",folder,"3000","3700","out"])
         precondition(reopened.track.cursor == position.cursor && reopened.track.sound.played == position.played)
         precondition(reopened.track.viewport == position.viewport && !reopened.button("playRemaining").isEnabled)
         reopened.panel.close()
-        let focus:[String:Any] = ["id":folder,"source":["revision":position.revision],"video":summary.video!,
+        let focus:[String:Any] = ["id":folder,"inputRevision":position.input.revision,"video":summary.video!,
                                   "durationMs":181000,"microphone":true,"focusMs":2100]
         let explicit = try JSONDecoder().decode(Response.self,from:JSONSerialization.data(withJSONObject:focus))
         let focused = RangePicker(explicit,resume:position)!
         precondition(focused.track.cursor == 2100 && focused.track.selection == 0..<181000)
         focused.panel.close()
         try FileManager.default.setAttributes([.modificationDate:Date(timeIntervalSince1970:1)],ofItemAtPath:summary.video!)
+        let before = menu.pasteboard.changeCount
+        let destination = folder+"/stale.mp4"
+        do {
+            _ = try await menu.save(picker.input,(picker.arguments(destination),destination,true))
+            preconditionFailure("A different recording was accepted")
+        } catch is Failure {
+            precondition(menu.pasteboard.changeCount == before && !FileManager.default.fileExists(atPath:destination))
+        }
         let changed = RangePicker(try await menu.timeline(folder)!,resume:position)!
         precondition(changed.track.cursor == 0 && changed.track.sound.played.isEmpty)
         precondition(changed.track.selection == 0..<181000)
         changed.panel.close()
         for (name,canPlay) in [("noaudio.mp4",true),("missing.mp4",false)] {
-            let synthetic:[String:Any] = ["id":name,"video":folder+"/"+name,"durationMs":181000,
+            let synthetic:[String:Any] = ["id":name,"inputRevision":"synthetic","video":folder+"/"+name,"durationMs":181000,
                                           "microphone":true,"soundMs":[[0,1000]]]
             let input = try JSONDecoder().decode(Response.self,from:JSONSerialization.data(withJSONObject:synthetic))
             let failed = RangePicker(input)!

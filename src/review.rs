@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
-    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::Path,
     process::{Child, Stdio},
 };
@@ -69,8 +69,20 @@ pub fn coverage(s: &Value) -> Value {
         "interactions":input, "audio":s["microphone"]})
 }
 
+pub fn input_revision(s: &Value) -> Result<String> {
+    let movie = Path::new(s["video"].as_str().context("Missing movie")?);
+    let manifest = (s["external"] != true).then(|| movie.with_file_name("manifest.json"));
+    let events = s["eventLog"].as_str().map(Path::new);
+    archive::revision(
+        std::iter::once(movie)
+            .chain(manifest.as_deref())
+            .chain(events),
+    )
+}
+
 pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     let mut result = read(root, id)?;
+    result["inputRevision"] = input_revision(&result)?.into();
     if let Some(time) = archive::strongest_change(&result) {
         result["strongestChangeMs"] = time.into();
     }
@@ -257,11 +269,13 @@ pub fn project_note(row: &mut Value, origin: u64, stop: u64) {
 
 pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
     let summary = read(root, id)?;
-    let mut out = std::io::stdout().lock();
+    let mut out = BufWriter::new(std::io::stdout().lock());
     visit(&summary, from, to, |mut row, _| {
         project_note(&mut row, 0, to);
         Ok(writeln!(out, "{row}")?)
-    })
+    })?;
+    out.flush()?;
+    Ok(())
 }
 
 pub fn visit(
@@ -507,7 +521,7 @@ pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {
     let duration = inspect(root, input)?["durationMs"]
         .as_u64()
         .context("No playable fragment")?;
-    export(root, input, "video", 0, duration, output)
+    export(root, input, "video", 0, duration, output, None)
 }
 
 pub fn export(
@@ -517,8 +531,14 @@ pub fn export(
     from: u64,
     to: u64,
     destination: &Path,
+    expected: Option<&str>,
 ) -> Result<()> {
-    let summary = inspect(root, id)?;
+    let summary = read(root, id)?;
+    let revision = input_revision(&summary)?;
+    ensure!(
+        expected.is_none_or(|key| key == revision),
+        "Recording changed. Reopen it before saving."
+    );
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
     ensure!(
         policy::valid_window(from, to, duration),
@@ -532,7 +552,7 @@ pub fn export(
     stage(destination, |staging| {
         let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
         if kind == "clip" && (summary["eventLog"].is_string() || summary["external"] != true) {
-            let mut log = File::create_new(staging.join("events.jsonl"))?;
+            let mut log = BufWriter::new(File::create_new(staging.join("events.jsonl"))?);
             visit(&summary, from, to, |mut row, ms| {
                 project_note(&mut row, from, to);
                 row["ms"] = policy::offset(ms, from).into();
@@ -541,9 +561,13 @@ pub fn export(
                     .retain(|field, _| policy::keep_event_field(field));
                 Ok(writeln!(log, "{row}")?)
             })?;
-            log.sync_all()?;
+            log.into_inner()?.sync_all()?;
         }
         write_media(&summary, kind, from, to, &media)?;
+        ensure!(
+            input_revision(&summary)? == revision,
+            "Recording changed while saving. Reopen it before saving."
+        );
         Ok(if kind == "clip" {
             staging.to_owned()
         } else {
@@ -552,7 +576,7 @@ pub fn export(
     })?;
     println!(
         "{}",
-        json!({"id":summary["id"],"output":destination,"durationMs":to-from})
+        json!({"id":summary["id"],"inputRevision":revision,"output":destination,"durationMs":to-from})
     );
     Ok(())
 }

@@ -25,6 +25,8 @@ First window setup can take longer. The largest 30-minute window construction ti
 
 The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.733 and 0.864 ms for 30 minutes, 0.816 and 0.931 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
 
+Eight alternating pairs of `spka events INPUT` runs on the 480-minute synthetic index returned byte-identical output for 144,000 rows (4,314,843 bytes). Buffering the output reduced median wall time from 217.38 to 93.61 ms, with child system CPU time falling from 77.51 to 9.20 ms. Each output was read through a pipe into memory. A separate one-second clip from an hour of synthetic video at 1 fps and 60,000 drag events preserved the event bytes in time order, with late notes and with 4,000 notes at one time. End-to-end timings varied with encoder load. The measured pipe speedup does not predict encoding time.
+
 ### Sound beyond the shortlist
 
 Run `make binaries` and `python3 tools/Listening.py`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.

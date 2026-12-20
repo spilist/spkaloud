@@ -57,7 +57,7 @@ The cut is a first-class review input. An explicit folder includes its event log
 ## Identity, time and failure are the contract
 
 - Resolve a moving reference once. Carry the concrete ID or canonical path across asynchronous work. A previous successful session is still useful through explicit selection. It must never impersonate a failed new attempt.
-- Separate eligibility from delivery. Publish completed media before the manifest. Revalidate the bound original on copy. For a derivative, wait for the matching export receipt and destination. Cancellation and failures leave the clipboard alone.
+- Separate eligibility from delivery. Publish completed media before the manifest. Revalidate the bound original on copy. For an excerpt, bind the reviewed input revision, recheck it after encoding and require the same revision, resolved ID and destination on the receipt. Cancellation and failures leave the clipboard alone.
 - Use integer milliseconds and half-open intervals. Cutting [1000,3000) then [500,1500) selects source events in [1500,2500). An event at 1800 becomes 300. An event at 2500 is excluded. This law applies to event time. Encoded frames can move to a different cadence.
 - Keep evidence loss visible. A missing microphone track cannot substantiate silence. An empty log cannot establish that the pointer never moved. Never fill a gap with events from the parent or another session.
 - A host that loses an acknowledgement must tolerate uncertainty. Persist before acknowledging. Do not resend blindly. Host failure must not stop capture.

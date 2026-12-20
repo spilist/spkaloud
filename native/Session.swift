@@ -19,7 +19,7 @@ func menuPhase(busy: Bool, active: Bool) -> MenuPhase {
     (busy ? (active ? .saving : .preparing) : (active ? .recording : .idle))
 }
 
-func canReview(idle: Bool, observed: String?, saved: String?) -> Bool {
+func canReview<T: Equatable>(idle: Bool, observed: T?, saved: T?) -> Bool {
     idle && observed != nil && observed == saved
 }
 

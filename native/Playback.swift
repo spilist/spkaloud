@@ -12,8 +12,7 @@ extension Array {
 }
 
 struct ReviewPosition {
-    let id:String
-    let revision:String
+    let input:ReviewInput
     let duration:Int
     let cursor:Int
     let viewport:Range<Int>
@@ -22,7 +21,7 @@ struct ReviewPosition {
     let played:IndexSet
 
     func matches(_ summary:Response) -> Bool {
-        summary.focusMs == nil && summary.id == id && summary.source?.revision == revision && summary.durationMs == duration
+        summary.focusMs == nil && summary.reviewInput == input && summary.durationMs == duration
     }
 }
 

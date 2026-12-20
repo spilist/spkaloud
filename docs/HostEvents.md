@@ -47,6 +47,12 @@ if the next shell has a different PATH or home. A movie alone stays a movie.
 Keep these paths private. If the executable changed, recheck the capabilities
 and the pinned input before proceeding. Never retry with `latest`.
 
+When exporting an approved excerpt later, check for `export-if-revision` and retain
+the original `inputRevision` from `inspect`. Append `["--if-revision", inputRevision]`
+after the destination argument to `clip`, `video`, `silent` or `audio`. Match
+the receipt's ID, revision and output path. A changed recording needs a fresh
+review. A movie and a folder with attached events can have different revisions.
+
 ## Bind a recording to the host lifetime
 
 Require `stop-on-stdin-eof` in `capabilities` when host exit must stop capture.

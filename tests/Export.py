@@ -1,0 +1,58 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def verify(root):
+    cli = Path("target/release/spka").resolve()
+    folder = root / "input"
+    shutil.copytree("docs/sample/2026-12-17-06-04-46-633", folder)
+    movie = folder / "recording.mp4"
+    events = folder / "events.jsonl"
+    destination = root / "excerpt"
+    env = dict(os.environ, SPKA_HOME=str(root), SPKA_MEDIA=str(cli.with_name("spka-capture")))
+
+    def revision(path):
+        return json.loads(subprocess.check_output([cli, "inspect", path], env=env))["inputRevision"]
+
+    def save(executable, expected, failure=None):
+        result = subprocess.run(
+            [executable, "clip", folder, "0", "500", destination, "--if-revision", expected],
+            capture_output=True, env=env,
+        )
+        assert not list(root.glob(".spka-*"))
+        if failure:
+            assert result.returncode and failure in result.stderr, result.stderr
+            assert not result.stdout and not destination.exists()
+        else:
+            result.check_returncode()
+            assert json.loads(result.stdout)["inputRevision"] == expected
+            assert json.loads((destination / "events.jsonl").read_text())["data"]["slide"] == 19
+
+    original = revision(folder)
+    shutil.copyfile(movie, root / "replacement")
+    os.replace(root / "replacement", movie)
+    save(cli, original, b"Recording changed")
+    viewed = revision(folder)
+    standalone = revision(movie)
+    events.write_bytes(events.read_bytes().replace(b'"slide":18', b'"slide":19'))
+    assert revision(movie) == standalone
+    save(cli, viewed, b"Recording changed")
+
+    staged = root / "spka"
+    shutil.copy(cli, staged)
+    helper = root / "spka-capture"
+    helper.write_text(
+        '#!/bin/sh\nset -eu\n"$SPKA_MEDIA" "$@"\n'
+        'touch -t 200001010000 "$SPKA_HOME/input/manifest.json"\n'
+    )
+    helper.chmod(0o700)
+    save(staged, revision(folder), b"Recording changed while saving")
+    save(cli, revision(folder))
+
+
+with tempfile.TemporaryDirectory(dir="target") as directory:
+    verify(Path(directory).resolve())

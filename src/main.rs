@@ -208,6 +208,7 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             from,
             to,
             dest,
+            rest @ ..,
         ] => review::export(
             &root,
             id,
@@ -215,6 +216,11 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             review::time(from)?,
             review::time(to)?,
             dest.as_ref(),
+            match rest {
+                [] => None,
+                ["--if-revision", revision] => Some(*revision),
+                _ => bail!("Expected --if-revision REVISION after the destination"),
+            },
         ),
         ["frame", id, ms, dest] => {
             let mut s = review::read(&root, id)?;
@@ -247,6 +253,7 @@ Save only what you need
   spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav
   spka clip INPUT START END NEW_FOLDER    Movie and available events, reusable as INPUT
   spka video|silent INPUT START END FILE.mp4    No events, silent also omits sound
+  For audio, clip, video or silent, append --if-revision VALUE from inspect's inputRevision to require the reviewed input.
 
 Manage
   spka home | actions [on|off] | latest | recent | list | recover ID NEW_FILE.mp4 | --version

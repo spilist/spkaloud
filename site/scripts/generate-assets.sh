@@ -80,7 +80,7 @@ def scrub(value):
     if isinstance(value, list):
         return [scrub(v) for v in value]
     if isinstance(value, dict):
-        return {k: scrub(v) for k, v in value.items()}
+        return {k: "LOCAL_INPUT_REVISION" if k == "inputRevision" else scrub(v) for k, v in value.items()}
     return value
 version_info = json.loads((tmp / "version.json").read_text())
 cli_doc = {

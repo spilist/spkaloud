@@ -2,7 +2,7 @@ use crate::{policy, review};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, os::unix::fs::MetadataExt, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 fn duration(summary: &Value) -> Result<u64> {
     summary["durationMs"]
@@ -153,7 +153,7 @@ fn sound_map(
 pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     let mut summary = review::read(root, id)?;
     let end = duration(&summary)?;
-    let pinned = source(&summary)?;
+    let pinned = review::input_revision(&summary)?;
     if let Some(time) = focus {
         ensure!(time < end, "Time outside recording");
         summary["focusMs"] = json!(time);
@@ -201,8 +201,11 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     ticks.sort_by_key(|v| v["ms"].as_u64());
     summary.as_object_mut().unwrap().remove("eventBlocks");
     summary["ticks"] = ticks.into();
-    ensure!(source(&summary)? == pinned, "Movie changed while opening");
-    summary["source"] = pinned;
+    ensure!(
+        review::input_revision(&summary)? == pinned,
+        "Recording changed while opening"
+    );
+    summary["inputRevision"] = pinned.into();
     Ok(summary)
 }
 
@@ -925,19 +928,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
 
 fn source(s: &Value) -> Result<Value> {
     let video = Path::new(s["video"].as_str().context("Missing video")?);
-    let m = video.symlink_metadata()?;
-    ensure!(m.is_file(), "Expected a regular movie");
-    let stamp = [
-        m.dev(),
-        m.ino(),
-        m.len(),
-        m.ctime() as u64,
-        m.ctime_nsec() as u64,
-        m.mtime() as u64,
-        m.mtime_nsec() as u64,
-    ];
-    let key = Sha256::digest(stamp.map(u64::to_be_bytes).as_flattened());
-    let mut result = json!({"revision":format!("{key:x}"),"crop":s["reviewCrop"]});
+    let mut result = json!({"revision":crate::archive::revision([video])?,"crop":s["reviewCrop"]});
     if s["id"].as_str().is_some_and(crate::archive::valid_id) {
         result["id"] = s["id"].clone();
     }

@@ -74,19 +74,16 @@ struct Recent: Decodable {
     private let remaining = NSButton()
     private var displayedSelection:Range<Int>?
     private var displayedSeconds:Int?
-    private let revision:String?
-    var position:ReviewPosition? {
-        guard let revision else { return nil }
-        return ReviewPosition(id:id,revision:revision,duration:track.duration,cursor:track.cursor,viewport:track.viewport,
-                              selection:track.selection,kind:kind,played:track.sound.played)
+    let input:ReviewInput
+    var position:ReviewPosition {
+        ReviewPosition(input:input,duration:track.duration,cursor:track.cursor,viewport:track.viewport,
+                       selection:track.selection,kind:kind,played:track.sound.played)
     }
-    private let id:String
 
     init?(_ summary:Response,resume:ReviewPosition? = nil) {
-        guard let duration = summary.durationMs, duration > 0, let path = summary.video, let id = summary.id else { return nil }
-        self.id = id
+        guard let duration = summary.durationMs, duration > 0, let path = summary.video, let input = summary.reviewInput else { return nil }
+        self.input = input
         let sound = summary.microphone == true
-        revision = summary.source?.revision
         let previous = resume.flatMap { $0.matches(summary) ? $0 : nil }
         track = Track(summary,duration,previous)
         playback = Playback(path,track,expectsAudio:sound)
@@ -94,7 +91,7 @@ struct Recent: Decodable {
         let w = min(800,screen.width-48), h = min(w*9/16,screen.height-264)
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:w,height:h+176),styleMask:[.titled,.closable],backing:.buffered,defer:false)
         super.init()
-        panel.title = URL(fileURLWithPath:id).lastPathComponent
+        panel.title = URL(fileURLWithPath:input.id).lastPathComponent
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
@@ -364,7 +361,7 @@ struct Recent: Decodable {
     @objc private func copyOffer() { finish(true) }
     func windowShouldClose(_ sender:NSWindow) -> Bool { finish(nil); return true }
     func arguments(_ output:String) -> [String] {
-        [kind,id,String(track.start),String(track.end),output]
+        [kind,input.id,String(track.start),String(track.end),output]
     }
     func choose() async -> (args:[String],path:String,copy:Bool)? {
         NSApp.activate(ignoringOtherApps:true)
@@ -379,7 +376,7 @@ struct Recent: Decodable {
             refresh()
             let save = NSSavePanel()
             if kind != "clip" { save.allowedContentTypes = kind == "audio" ? [.wav] : [.mpeg4Movie] }
-            let name = URL(fileURLWithPath:id).deletingPathExtension().lastPathComponent
+            let name = URL(fileURLWithPath:input.id).deletingPathExtension().lastPathComponent
             save.nameFieldStringValue = name+"-clip"+(kind=="audio" ? ".wav" : kind=="clip" ? "" : ".mp4")
             save.title = kind=="clip" ? label("새 폴더에 저장","Save to New Folder") : label("새 파일로 저장","Save New File")
             if await save.beginSheetModal(for:panel) == .OK, let path = save.url?.path {

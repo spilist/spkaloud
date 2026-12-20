@@ -1,11 +1,32 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     ffi::CString,
     fs::{self, File},
     io::{BufReader, Write},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
+
+pub fn revision<'a>(files: impl IntoIterator<Item = &'a Path>) -> Result<String> {
+    let mut hash = Sha256::new();
+    for path in files {
+        let m = path.symlink_metadata()?;
+        ensure!(m.is_file(), "Expected a regular input file");
+        let stamp = [
+            m.dev(),
+            m.ino(),
+            m.len(),
+            m.ctime() as u64,
+            m.ctime_nsec() as u64,
+            m.mtime() as u64,
+            m.mtime_nsec() as u64,
+        ];
+        hash.update(stamp.map(u64::to_be_bytes).as_flattened());
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
 
 fn timestamp(ms: u64) -> Result<String> {
     let seconds = (ms / 1000) as libc::time_t;
