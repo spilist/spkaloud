@@ -30,12 +30,12 @@
             label: "화면 · 음성 녹화",
             zones: ["ram", "local"],
             crossesGate: false,
-            trace: "선택한 창·영역 + 마이크만 ~/Movies/spkaloud에 로컬 저장됩니다.",
-            stays: "차단: 시스템 오디오, 키보드 입력 글자, 클립보드, 선택 밖 화면, 클라우드 업로드 (0바이트).",
+            trace: "선택한 창·앱·화면·영역과 켜 둔 마이크 소리를 내 Mac에 저장합니다. 화면에 보이는 글자도 영상에 남을 수 있습니다.",
+            stays: "시스템 오디오는 녹음하지 않습니다. 자동 조작 기록에는 입력한 글자와 클립보드 내용이 남지 않습니다.",
           },
           {
             id: "mark",
-            label: "⌃⌥A 5초 되돌려 메모",
+            label: "⌃⌥A 되돌려 메모",
             zones: ["ram", "local"],
             crossesGate: false,
             trace: "직전 5초 프리뷰(최대 10장)는 RAM에만 유지되고, 확정된 메모만 로컬 로그에 동기화됩니다.",
@@ -46,16 +46,16 @@
             label: "에이전트에 요청 붙여넣기",
             zones: ["local", "gated"],
             crossesGate: true,
-            trace: "내가 클립보드에서 직접 붙여넣은 단일 녹화 경로만 에이전트가 조회합니다.",
-            stays: "승인 없이 전체 녹화 보관함을 스캔하거나 백그라운드 데몬이 자동 전송하지 않습니다.",
+            trace: "복사한 요청에는 검토 지시와 선택한 자료의 경로가 들어갑니다. 영상이면 로컬 CLI 경로도 들어갑니다.",
+            stays: "붙여넣기 전에 에이전트가 읽을 수 있는 파일과 데이터를 처리하는 위치를 확인하세요.",
           },
           {
             id: "export",
             label: "구간 발췌 · 비교 리포트 공유",
             zones: ["local", "gated"],
             crossesGate: true,
-            trace: "spka clip은 필요한 구간만 0ms로 재정렬하고 세션 ID를 제거해 새 폴더로 만듭니다.",
-            stays: "원본 녹화는 Mac에 그대로 남고, comparison.html에는 메모 원문과 로컬 절대 경로가 빠집니다.",
+            trace: "spka clip은 선택 구간의 영상과 조작 기록, 녹음한 소리를 새 폴더에 저장합니다. 화면만 필요하면 spka silent를 쓰세요.",
+            stays: "공유 전에는 화면에 보이는 글자와 메모, 연결 앱 데이터, 소리를 확인하세요. 비교 보고서에는 메모 원문과 로컬 절대 경로가 빠집니다.",
           },
         ]
       : [
@@ -64,15 +64,15 @@
             label: "Record screen & mic",
             zones: ["ram", "local"],
             crossesGate: false,
-            trace: "Only the chosen window/region and optional mic write locally to ~/Movies/spkaloud.",
-            stays: "Never captured: system audio, typed characters, clipboard, unselected screens, or cloud uploads (0 bytes).",
+            trace: "The selected window, app, display or region and optional mic stay on your Mac. Text visible on screen can appear in the movie.",
+            stays: "System audio is excluded. Automatic events omit typed characters and clipboard contents.",
           },
           {
             id: "mark",
-            label: "⌃⌥A 5s rewind mark",
+            label: "⌃⌥A Rewind and mark",
             zones: ["ram", "local"],
             crossesGate: false,
-            trace: "The last 5s preview ring (up to 10 frames) stays in RAM; only confirmed marks sync to the local log.",
+            trace: "Up to 10 frames from the last 5 seconds stay in memory. Only confirmed marks sync to the local log.",
             stays: "Cancelled marks (Esc) leave nothing on disk, and raw note text stays out of shared comparison HTML.",
           },
           {
@@ -80,16 +80,16 @@
             label: "Paste request to agent",
             zones: ["local", "gated"],
             crossesGate: true,
-            trace: "Only the single recording path you explicitly paste crosses to your chosen coding agent.",
-            stays: "No background daemon and no silent enumeration of the rest of your ~/Movies/spkaloud library.",
+            trace: "The copied request contains review instructions and the selected path. For video it also includes the local CLI path.",
+            stays: "Before pasting, check which files the agent can read and where it processes data.",
           },
           {
             id: "export",
             label: "Export clip or compare report",
             zones: ["local", "gated"],
             crossesGate: true,
-            trace: "spka clip trims only the chosen seconds, rebases timestamps to 0 ms, and strips original session IDs.",
-            stays: "The original recording stays local; comparison.html omits raw note text and local workspace paths.",
+            trace: "spka clip saves the selected video, events and recorded audio to a new folder. Use spka silent for the picture alone.",
+            stays: "Check visible text, notes, host data and sound before sharing. The comparison report omits raw note text and absolute local paths.",
           },
         ]
   );
@@ -99,12 +99,12 @@
       ? [
           { id: "ram", title: "메모리 (RAM)", sub: "종료 시 소멸", items: ["최근 5초 되돌리기 프리뷰", "취소된 선택·메모", "실시간 음량 레벨"] },
           { id: "local", title: "내 Mac 로컬", sub: "~/Movies/spkaloud", items: ["원본 HEVC 영상 · 모노 AAC", "조작·메모 이벤트 로그", "1분 검토 화면판 · 캐시"] },
-          { id: "gated", title: "선택 반출", sub: "내가 직접 공유 시", items: ["붙여넣은 단일 녹화 경로", "구간 발췌(clip / silent / audio)", "경로·메모 제외 comparison.html"] },
+          { id: "gated", title: "직접 공유", sub: "공유 전 확인", items: ["검토 요청과 로컬 경로", "발췌한 영상·소리·이벤트", "비교 보고서와 미디어 파일"] },
         ]
       : [
           { id: "ram", title: "Memory (RAM)", sub: "Volatile", items: ["5-second rewind preview ring", "Cancelled picks & marks", "Live microphone meter"] },
           { id: "local", title: "Your Mac", sub: "~/Movies/spkaloud", items: ["Original HEVC + mono AAC", "Event & annotation log", "1-min review sheets & cache"] },
-          { id: "gated", title: "Explicit handoff", sub: "Only when you share", items: ["Single pasted recording path", "Trimmed clip / silent / audio", "Path-free comparison.html"] },
+          { id: "gated", title: "Sharing", sub: "Check before sending", items: ["Review request and local paths", "Exported video, audio and events", "Comparison report and media"] },
         ]
   );
 

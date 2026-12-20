@@ -179,7 +179,7 @@ make install
 |---|---|---|
 | Screen Recording | Yes | Window, app, display or region via ScreenCaptureKit |
 | Microphone | Optional | Mono AAC voice; system audio always excluded |
-| Input Monitoring | Optional (15.2+) | Clicks, scroll, app/window edit commands & typing activity (never raw keys, characters or clipboard) |
+| Input Monitoring | Optional (15.2+) | Clicks, scroll, app/window edit commands and typing activity. Automatic events omit raw keys, characters and clipboard contents. |
 
 Dev (\`com.spilist.spkaloud.dev\`) and installed (\`com.spilist.spkaloud\`) bundles carry separate Input Monitoring permissions.
 
@@ -227,7 +227,7 @@ make install
 |---|---|---|
 | 화면 녹화 | 필수 | 선택한 창·앱·화면·영역 (ScreenCaptureKit) |
 | 마이크 | 선택 | 모노 AAC 음성 (시스템 오디오 항상 제외) |
-| 입력 모니터링 | 선택 (15.2+) | 클릭·스크롤·편집 명령·타이핑 여부 (입력 글자·원시 키·클립보드 절대 제외) |
+| 입력 모니터링 | 선택 (15.2+) | 클릭·스크롤과 앱·창에서의 편집 명령·타이핑 여부를 기록합니다. 자동 조작 기록에는 키 코드와 입력한 글자, 클립보드 내용이 남지 않습니다. |
 
 개발판(\`com.spilist.spkaloud.dev\`)과 설치판(\`com.spilist.spkaloud\`)의 입력 모니터링 권한은 별개입니다.
 
@@ -274,7 +274,7 @@ Wait for the **red timer** before speaking. Stop with <kbd>⌃⌥S</kbd> or the 
 Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kbd> to copy the original request), or run \`spka open "$ID" 0:01.958\`.
 
 - Hover to preview, pinch to zoom and scroll sideways to pan. **Select All** restores the full timeline and keeps the playhead in place.
-- **Sound** jumps to a measured interval. **Unplayed sound** starts at the first remaining sound inside your selection. Blue marks show player progress with sound enabled. **Recording gaps** locates missing input in red.
+- **Sound** jumps to a measured interval. **Unplayed sound** starts at the first remaining sound inside your selection. The line under the waveform marks playback with sound enabled. The remaining time excludes unavailable audio, which has a separate warning. **Recording gaps** locates missing input in red.
 - Reopen the last unchanged input from the running menu to restore the playhead, zoom, selection, export choice and progress. Playback starts paused.
 - <kbd>Space</kbd> loops, <kbd>←</kbd>/<kbd>→</kbd> step 0.1 s, <kbd>I</kbd>/<kbd>O</kbd> set handles. Click orange squares or **Notes** + 5 s rewind for any mark.
 - Export **Video + Sound**, **Silent Video**, **Audio Only**, or **Movie + Events**, then **Save & Copy Request…**.`,
@@ -311,7 +311,7 @@ Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kb
 **녹화 검토…**, **최근 녹화**(<kbd>⌥</kbd> 클릭 시 원본 요청 복사), 또는 \`spka open "$ID" 0:01.958\`로 엽니다.
 
 - 포인터를 올려 미리 보고 두 손가락으로 확대하거나 좌우로 스크롤하세요. **전체 선택**은 지금 보는 시각을 유지한 채 전체 범위로 돌아갑니다.
-- **소리**로 음량이 감지된 시각을 찾고 **미재생 소리**로 선택 안에서 재생하지 않은 첫 소리부터 들으세요. 파란 밑줄은 소리를 켜고 재생한 구간입니다. **녹음 누락**은 빨갛게 표시된 누락 지점으로 이동합니다.
+- **소리**로 음량이 감지된 시각을 찾고 **미재생 소리**로 선택 안에서 재생하지 않은 첫 소리부터 들으세요. 파형 아래 밑줄은 소리를 켜고 재생한 구간입니다. 재생할 수 없는 소리는 남은 시간에서 빼고 따로 표시합니다. **녹음 누락**은 빨갛게 표시된 누락 지점으로 이동합니다.
 - 앱을 종료하기 전에 마지막 녹화를 다시 열면 재생 위치와 확대 상태, 선택 구간, 저장 형식, 재생 표시가 복원됩니다. 재생은 멈춘 상태로 시작합니다.
 - <kbd>Space</kbd> 반복, <kbd>←</kbd>/<kbd>→</kbd> 0.1초 이동, <kbd>I</kbd>·<kbd>O</kbd> 구간 지정. 주황색 네모·**메모** 목록·5초 되감기 지원.
 - **영상과 소리**, **무음 영상**, **소리만**, **영상과 조작 기록** 중 골라 **저장 및 검토 요청 복사…**를 누릅니다.`,
@@ -339,7 +339,7 @@ Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kb
 ## Narrow export & disclosure {#export}
 
 - \`spka clip "$ID" START END OUT\` trims video, audio and events, rebasing every timestamp to \`0 ms\` and stripping the original session ID.
-- The menu rechecks the input before saving. On the CLI, keep \`inputRevision\` from \`spka inspect "$ID"\` at the start of review. Append \`--if-revision "$REV"\` with that value after the destination of \`clip\`, \`video\`, \`silent\` or \`audio\`. Reopen a changed input before sharing.
+- The menu rechecks the input before saving. On the CLI, keep \`inputRevision\` from \`spka inspect "$ID"\` at the start of review. Append \`--if-revision "$REV"\` with that value after the destination of \`clip\`, \`video\`, \`silent\` or \`audio\`. Reopen a changed input before sharing. Check \`includesAudio\` on the export receipt.
 - \`spka silent\`, \`spka audio\`, and \`spka frame\` isolate a single track or frame without modifying the original recording under \`~/Movies/spkaloud\`.
 
 ## \`spka --help\`
@@ -372,7 +372,7 @@ ${reviewHelp}
 ## 좁은 범위 발췌와 공개 최소화 {#export}
 
 - \`spka clip "$ID" START END OUT\`은 영상·음성·이벤트를 잘라 모든 시각을 \`0 ms\`로 재정렬하고 원본 세션 ID를 제거합니다.
-- 메뉴에서는 저장 전에 원본을 다시 확인합니다. CLI에서는 검토를 시작할 때 \`spka inspect "$ID"\`의 \`inputRevision\`을 \`REV\`에 보관하고 \`clip\`, \`video\`, \`silent\`, \`audio\`의 저장 경로 뒤에 \`--if-revision "$REV"\`를 붙이세요. 원본이 바뀌면 다시 열어 구간을 확인하세요.
+- 메뉴에서는 저장 전에 원본을 다시 확인합니다. CLI에서는 검토를 시작할 때 \`spka inspect "$ID"\`의 \`inputRevision\`을 \`REV\`에 보관하고 \`clip\`, \`video\`, \`silent\`, \`audio\`의 저장 경로 뒤에 \`--if-revision "$REV"\`를 붙이세요. 원본이 바뀌면 다시 열어 구간을 확인하세요. 저장 결과의 \`includesAudio\`로 소리 포함 여부를 확인할 수 있습니다.
 - \`spka silent\`, \`spka audio\`, \`spka frame\`은 \`~/Movies/spkaloud\` 원본을 건드리지 않고 필요한 트랙이나 프레임만 추출합니다.
 
 ## \`spka --help\` (바이너리 원문)
@@ -564,8 +564,9 @@ ${stripH1(repoDocs.architecture)}`,
 | \`src/session.rs\`, \`archive.rs\` | Rust | 디렉터리 배타 락, 업타임 시계, \`.control\` 소켓, 원자적 발행 |
 | \`src/review.rs\`, \`evidence.rs\` | Rust | 64 KiB 이벤트 인덱스, 페이지 봉인(SHA-256), \`comparison.html\` |
 | \`native/Capture.swift\`, \`Media.swift\` | Swift | ScreenCaptureKit HEVC(900 kb/s, ≤10 fps), 모노 AAC, WAV/FLAC/MP4 |
-| \`native/Annotation.swift\`, \`RangePicker.swift\` | Swift | 정지 오버레이, 5초 프리뷰 버퍼, 검토 창, 영·한 메뉴 |
-| \`proofs/*.lean\`, \`Recording.tla\` | Lean 4 · TLA+ | Rust·Swift 규칙 생성 + 48,826 상태 동시성 모델 검사 |
+| \`native/Annotation.swift\`, \`RangePicker.swift\` | Swift | 메모 창, 5초 미리보기 버퍼, 검토 창과 저장 선택 |
+| \`native/Playback.swift\`, \`Track.swift\` | Swift | 소리 재생 상태와 복원, 표시할 구간과 발췌 범위 |
+| \`proofs/*.lean\`, \`proofs/*.tla\` | Lean 4 · TLA+ | Rust·Swift 규칙 생성과 녹화, 재생, 저장 순서 검사 |
 
 - 호스트 이벤트는 디스크 동기화 뒤 응답하고, 영상 완료·이름 변경 뒤 마지막에 \`manifest.json\`을 발행합니다.
 - 로컬 앱 교체는 임시 폴더에서 엄격한 \`codesign\`과 지정 요구사항을 통과한 뒤 Darwin \`RENAME_SWAP\`으로 원자 교체합니다.`,

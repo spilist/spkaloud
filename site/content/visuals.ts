@@ -217,7 +217,7 @@ export function renderVisual(name: string, lang: Locale, renderIsland: IslandRen
       return `<dl class="ledger">
   <div class="ledger-row"><dt>${ko ? "입력" : "In"}</dt><dd>${ko ? "고른 창·앱·화면·영역 + 선택적 마이크 음성 + ⌃⌥A 장면 메모" : "Chosen window, app, display or region + optional mic + ⌃⌥A marks"}</dd></div>
   <div class="ledger-row"><dt>${ko ? "동작" : "Do"}</dt><dd>${ko ? "로컬 HEVC·모노 AAC 녹화, 말하는 중 5초 되돌려 영역 표시" : "Local HEVC + mono AAC capture, freeze & rewind 5s to mark while speaking"}</dd></div>
-  <div class="ledger-row"><dt>${ko ? "결과" : "Out"}</dt><dd>${ko ? "~/Movies/spkaloud/SESSION_ID/ (영상 · 이벤트 · 매니페스트)" : "~/Movies/spkaloud/SESSION_ID/ (movie, events, manifest)"}<span class="ledger-note">${ko ? "시스템 오디오·키 입력 글자·클립보드 절대 제외 · 클라우드 업로드 0바이트" : "System audio, typed characters & clipboard never captured · 0 bytes uploaded"}</span></dd></div>
+  <div class="ledger-row"><dt>${ko ? "결과" : "Out"}</dt><dd>${ko ? "~/Movies/spkaloud/SESSION_ID/ (영상 · 이벤트 · 매니페스트)" : "~/Movies/spkaloud/SESSION_ID/ (movie, events, manifest)"}<span class="ledger-note">${ko ? "자동 조작 기록에는 입력한 글자와 클립보드 내용이 남지 않습니다. 화면에 보이는 글자는 영상에도 남을 수 있습니다." : "Automatic events omit typed text and clipboard contents. The movie can show text visible on screen."}</span></dd></div>
 </dl>`;
 
     case "ledger-reviewing":
