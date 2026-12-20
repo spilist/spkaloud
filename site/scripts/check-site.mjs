@@ -1,0 +1,138 @@
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "../..");
+const DIST = path.resolve(__dirname, "../dist");
+
+function assert(cond, msg) {
+  if (!cond) throw new Error(`Site check failed: ${msg}`);
+}
+
+function walk(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walk(full));
+    else out.push(full);
+  }
+  return out;
+}
+
+function resolveLocal(href) {
+  const clean = href.split("#")[0].split("?")[0];
+  if (!clean.startsWith("/")) return null;
+  let candidate = path.join(DIST, clean);
+  if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+    candidate = path.join(candidate, "index.html");
+  }
+  return candidate;
+}
+
+async function checkStatic() {
+  for (const required of [
+    "index.html",
+    "ko/index.html",
+    "docs/index.html",
+    "ko/docs/index.html",
+    "docs/cli.md",
+    "ko/docs/cli.md",
+    "llms.txt",
+    "ko/llms.txt",
+    "llms-full.txt",
+    "ko/llms-full.txt",
+    "SKILL.md",
+    "demo/compare/comparison.html",
+    "media/sample-h264.mp4",
+    "media/annotate-en.mp4",
+    "media/annotate-ko.mp4",
+    "media/review-en.mp4",
+    "media/review-ko.mp4",
+    "media/share-en.mp4",
+    "media/share-ko.mp4",
+    "media/verify-en.mp4",
+    "media/verify-ko.mp4",
+  ]) {
+    const full = path.join(DIST, required);
+    assert(fs.existsSync(full) && fs.statSync(full).size > 0, `Missing or empty ${required}`);
+  }
+
+  const files = walk(DIST);
+  const htmlFiles = files.filter((f) => f.endsWith(".html") && !f.includes(`${path.sep}demo${path.sep}`));
+
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(file, "utf8");
+    assert(!html.includes(ROOT), `Leaked local workspace path in ${file}`);
+    for (const match of html.matchAll(/(?:href|src|poster)="([^"]+)"/g)) {
+      const target = match[1];
+      if (/^https?:\/\/|^#|^mailto:/.test(target)) continue;
+      const resolved = resolveLocal(target);
+      assert(resolved && fs.existsSync(resolved), `Broken link ${target} in ${path.relative(DIST, file)}`);
+    }
+    assert(html.includes('rel="alternate" type="text/markdown"'), `Missing markdown alternate link in ${file}`);
+  }
+}
+
+async function checkServer() {
+  const port = 4197;
+  const child = spawn(process.execPath, [path.join(__dirname, "serve.mjs")], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Server did not start in time")), 5000);
+    child.stdout.on("data", (chunk) => {
+      if (String(chunk).includes(String(port))) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    child.on("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`Server exited early: ${code}`));
+    });
+  });
+
+  try {
+    const htmlRes = await fetch(`http://127.0.0.1:${port}/docs/cli/`, {
+      headers: { Accept: "text/html" },
+    });
+    assert(htmlRes.status === 200, "Expected 200 for /docs/cli/ HTML");
+    assert((htmlRes.headers.get("content-type") || "").includes("text/html"), "Expected HTML content-type");
+
+    const mdRes = await fetch(`http://127.0.0.1:${port}/docs/cli/`, {
+      headers: { Accept: "text/markdown" },
+    });
+    assert(mdRes.status === 200, "Expected 200 for /docs/cli/ Markdown negotiation");
+    assert((mdRes.headers.get("content-type") || "").includes("text/markdown"), "Expected text/markdown content-type");
+    const mdBody = await mdRes.text();
+    assert(mdBody.includes("# CLI Reference") && mdBody.includes("spka compare"), "Unexpected /docs/cli/ markdown body");
+
+    const koMdRes = await fetch(`http://127.0.0.1:${port}/ko/docs/reviewing/`, {
+      headers: { Accept: "text/markdown" },
+    });
+    assert(koMdRes.status === 200, "Expected 200 for /ko/docs/reviewing/ Markdown negotiation");
+    const koMdBody = await koMdRes.text();
+    assert(koMdBody.includes("검토 워크플로"), "Unexpected Korean markdown body");
+
+    const missingMdRes = await fetch(`http://127.0.0.1:${port}/docs/does-not-exist`, {
+      headers: { Accept: "text/markdown" },
+    });
+    assert(missingMdRes.status === 404, "Expected 404 for nonexistent markdown doc");
+    assert((await missingMdRes.text()).includes("/llms.txt"), "Expected llms.txt guidance in 404 markdown");
+
+    const rootMdRes = await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { Accept: "text/markdown" },
+    });
+    assert(rootMdRes.status === 200 && (await rootMdRes.text()).includes("# spkaloud"), "Expected llms.txt at / for Accept: text/markdown");
+  } finally {
+    child.kill();
+  }
+}
+
+await checkStatic();
+await checkServer();
+console.log("All site links, EN/KO mirrors, videos, llms.txt, and Accept: text/markdown checks passed.");

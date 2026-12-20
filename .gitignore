@@ -15,5 +15,9 @@ manifest.json
 !docs/sample/2026-12-17-06-04-46-633/events.jsonl
 !docs/sample/2026-12-17-06-04-46-633/recording.mp4
 !docs/sample/2026-12-17-06-04-46-633/manifest.json
+!site/assets/media/*.mp4
+!site/assets/demo/compare/before/voice.wav
+!site/assets/demo/compare/after/voice.wav
 
+/site/dist/
 /.local/

@@ -110,9 +110,17 @@ public-check:
 	test -n "$$about" && test "$$about" = "$$description" || { echo "GitHub About differs from README"; exit 1; }; \
 	echo "$$repo $$head — $$description"
 
-.PHONY: sandbox offline
+.PHONY: sandbox offline site-assets site site-check site-serve
 sandbox offline: bundle
 sandbox:
 	bash tools/Sandbox.sh
 offline:
 	bash tools/Offline.sh
+site-assets: bundle
+	bash site/scripts/generate-assets.sh
+site:
+	node site/build.mjs
+site-check: site
+	node site/scripts/check-site.mjs
+site-serve: site
+	node site/scripts/serve.mjs
