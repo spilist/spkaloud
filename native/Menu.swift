@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 import Carbon.HIToolbox
 
 struct Response: Decodable {
+    struct Source:Decodable { let revision:String }
+    let source:Source?
+    let gapsMs:[[Int]]?
     let focusMs:Int?
     let intervalMs:Int?
     let soundMs:[[Int]]?
@@ -55,6 +58,7 @@ struct Response: Decodable {
     private var checkedStorage = -60.0
     private var lowSpace = false
     private var exporting = false
+    private var lastReview:ReviewPosition?
     private var active: Response?
     private var began = 0.0
     #if FIXTURE
@@ -693,8 +697,10 @@ struct Response: Decodable {
     }
 
     private func present(_ summary:Response) async throws {
-        guard let id = summary.id, let picker = RangePicker(summary) else { throw Failure("Recording unavailable") }
-        guard let choice = await picker.choose(), phase == .idle else { return }
+        guard let id = summary.id, let picker = RangePicker(summary,resume:lastReview) else { throw Failure("Recording unavailable") }
+        let choice = await picker.choose()
+        lastReview = picker.position
+        guard let choice, phase == .idle else { return }
         if let output = try await save(id,choice) {
             NSWorkspace.shared.activateFileViewerSelecting([output])
         }

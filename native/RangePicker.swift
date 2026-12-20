@@ -37,7 +37,7 @@ struct Recent: Decodable {
 }
 
 @MainActor private final class JumpMenu: NSMenu {
-    enum Source { case notes, sound }
+    enum Source { case notes, sound, gaps }
     let source:Source
     let indices:Range<Int>
 
@@ -57,30 +57,39 @@ struct Recent: Decodable {
     let type = NSPopUpButton()
     let panel:NSPanel
     private var notes:[Tick] { track.notes }
-    private let sounds:[Range<Int>]
+    private var sounds:[Range<Int>] { track.sound.ranges }
     private var chosenNote:Tick?
     private let outline = NSView()
     private let caption = NSTextField(labelWithString:"")
     private var ready:NSKeyValueObservation?
-    private let player:AVPlayer
+    private let playback:Playback
     private let preview = NSImageView()
     private var pending:Task<Void,Never>?
     private let time = NSTextField(labelWithString:"")
+    private let bounds = NSTextField(labelWithString:"")
     private let detail = NSTextField(labelWithString:"")
+    private let warning = NSTextField(labelWithString:"")
     private let play = NSButton()
-    private var playing = false
+    private let back = NSButton()
+    private let remaining = NSButton()
+    private var displayedSelection:Range<Int>?
+    private var displayedSeconds:Int?
+    private let revision:String?
+    var position:ReviewPosition? {
+        guard let revision else { return nil }
+        return ReviewPosition(id:id,revision:revision,duration:track.duration,cursor:track.cursor,viewport:track.viewport,
+                              selection:track.selection,kind:kind,played:track.sound.played)
+    }
     private let id:String
 
-    init?(_ summary:Response) {
+    init?(_ summary:Response,resume:ReviewPosition? = nil) {
         guard let duration = summary.durationMs, duration > 0, let path = summary.video, let id = summary.id else { return nil }
         self.id = id
         let sound = summary.microphone == true
-        sounds = sound ? (summary.soundMs ?? []).compactMap { pair in
-            guard pair.count == 2, 0 <= pair[0], pair[0] < pair[1], pair[1] <= duration else { return nil }
-            return pair[0]..<pair[1]
-        } : []
-        track = Track(summary,duration)
-        player = AVPlayer(playerItem:AVPlayerItem(asset:localMovie(path)))
+        revision = summary.source?.revision
+        let previous = resume.flatMap { $0.matches(summary) ? $0 : nil }
+        track = Track(summary,duration,previous)
+        playback = Playback(path,track,expectsAudio:sound)
         let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width:800,height:600)
         let w = min(800,screen.width-48), h = min(w*9/16,screen.height-264)
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:w,height:h+176),styleMask:[.titled,.closable],backing:.buffered,defer:false)
@@ -90,7 +99,7 @@ struct Recent: Decodable {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         picture.wantsLayer = true
-        picture.layer = AVPlayerLayer(player:player)
+        picture.layer = AVPlayerLayer(player:playback.player)
         track.toolTip = label("두 손가락으로 확대 · 좌우 스크롤로 이동 · I와 O로 구간 설정","Pinch to zoom · Scroll sideways to pan · I and O set bounds")
         track.baseHint = track.toolTip
         picture.frame = NSRect(x:0,y:176,width:w,height:h)
@@ -107,7 +116,13 @@ struct Recent: Decodable {
         let copy = button(NSButton(),label("저장 및 검토 요청 복사…","Save & Copy Request…"),#selector(copyOffer))
         let save = button(NSButton(),label("저장…","Save…"),#selector(saveOffer),"\r")
         _ = button(play,label("반복 재생","Loop"),#selector(toggle)," ")
+        play.widthAnchor.constraint(equalToConstant:max(66,play.intrinsicContentSize.width)).isActive = true
+        _ = button(back,"",#selector(replay))
+        let earlier = label("5초 전부터 재생","Play from 5 seconds earlier")
+        back.image = NSImage(systemSymbolName:"gobackward.5",accessibilityDescription:earlier)
+        back.toolTip = earlier
         time.font = .monospacedDigitSystemFont(ofSize:12,weight:.regular)
+        bounds.font = time.font
         detail.font = .systemFont(ofSize:12)
         detail.textColor = .secondaryLabelColor
         for (key,title) in [("video",sound ? label("영상과 소리","Video + Sound") : label("영상","Video")),("silent",label("무음 영상","Silent Video")),("audio",label("소리만","Audio Only")),("clip",label("영상과 조작 기록","Movie + Events"))] {
@@ -116,32 +131,51 @@ struct Recent: Decodable {
             type.lastItem?.representedObject = key
         }
         type.target = self
-        type.action = #selector(refresh)
+        type.action = #selector(changeType)
         func row(_ controls:[NSView],_ y:CGFloat) -> NSStackView {
             let stack = NSStackView(views:controls)
             stack.widthAnchor.constraint(equalToConstant:w-32).isActive = true
             stack.frame = NSRect(x:16,y:y,width:w-32,height:30)
             return stack
         }
-        var controls:[NSView] = [play,time,NSView()]
-        func jumps(_ source:JumpMenu.Source,_ title:String,_ count:Int) {
+        var controls:[NSView] = [play,back,time,NSView()]
+        func jumps(_ source:JumpMenu.Source,_ title:String,_ count:Int) -> NSPopUpButton {
             let button = NSPopUpButton(frame:.zero,pullsDown:true)
             button.menu = JumpMenu(source,0..<count,self)
             button.addItem(withTitle:title+String(count))
-            controls.append(button)
+            return button
         }
         if !notes.isEmpty {
-            jumps(.notes,label("메모 ","Notes "),notes.count)
-            let back = button(NSButton(),"",#selector(replay))
-            back.image = NSImage(systemSymbolName:"gobackward.5",accessibilityDescription:label("5초 전부터 재생","Play from 5 seconds earlier"))
-            back.toolTip = label("5초 전부터 재생","Play from 5 seconds earlier")
-            controls.append(back)
+            controls.append(jumps(.notes,label("메모 ","Notes "),notes.count))
         }
-        if !sounds.isEmpty { jumps(.sound,label("소리 ","Sound "),sounds.count) }
-        let transport = row(controls+[reset],77)
-        let actions = row([type,NSView(),copy,save],12)
-        detail.frame = NSRect(x:18,y:50,width:w-36,height:20)
-        for view in [picture,track,transport,detail,actions] { panel.contentView?.addSubview(view) }
+        if !sounds.isEmpty {
+            controls.append(jumps(.sound,label("소리 ","Sound "),sounds.count))
+            _ = button(remaining,remainingLabel((duration+999)/1000),#selector(playRemaining))
+            remaining.image = NSImage(systemSymbolName:"play.fill",accessibilityDescription:label("재생","Play"))
+            remaining.imagePosition = .imageLeading
+            remaining.toolTip = label("선택 범위에서 아직 재생하지 않은 첫 소리부터 재생합니다.","Play from the first unplayed sound in the selection.")
+            remaining.widthAnchor.constraint(equalToConstant:remaining.intrinsicContentSize.width).isActive = true
+            controls.append(remaining)
+        }
+        let transport = row(controls,77)
+        let actions = row([type,detail,NSView(),copy,save],12)
+        warning.textColor = .systemRed
+        warning.font = .systemFont(ofSize:12,weight:.medium)
+        warning.isHidden = true
+        var status:[NSView] = [bounds,reset,NSView(),warning]
+        if !track.sound.gaps.isEmpty {
+            let warning = jumps(.gaps,label("녹음 누락 ","Recording gaps "),track.sound.gaps.count)
+            warning.controlSize = .small
+            warning.toolTip = label("빨간 선은 소리가 녹음되지 않은 구간입니다.","Red lines mark gaps in the recording.")
+            status.append(warning)
+        } else if track.sound.unknownGap {
+            let warning = NSTextField(labelWithString:label("녹음 누락 · 시각 불명","Recording gap · Time unknown"))
+            warning.textColor = .systemRed
+            warning.font = .systemFont(ofSize:12,weight:.medium)
+            status.append(warning)
+        }
+        let info = row(status,45)
+        for view in [picture,track,transport,info,actions] { panel.contentView?.addSubview(view) }
         if !notes.isEmpty, let layer = picture.layer as? AVPlayerLayer {
             outline.wantsLayer = true
             outline.layer?.borderWidth = 3
@@ -156,7 +190,7 @@ struct Recent: Decodable {
                 DispatchQueue.main.async { self?.showNote() }
             }
         }
-        track.changed = { [weak self] in self?.seek() }
+        playback.updated = { [weak self] in self?.refresh() }
         let generator = AVAssetImageGenerator(asset:localMovie(path))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width:352,height:198)
@@ -177,14 +211,15 @@ struct Recent: Decodable {
                 preview.isHidden = false
             }
         }
-        if let focus = summary.focusMs { track.select(focus) }
+        if let previous, let output = type.itemArray.first(where:{ $0.representedObject as? String == previous.kind }) {
+            type.select(output)
+        }
         panel.initialFirstResponder = track
         panel.center()
-        refresh()
+        changeType()
     }
 
     private var kind:String { type.selectedItem!.representedObject as! String }
-    private func stamp(_ ms:Int) -> CMTime { CMTime(value:Int64(ms),timescale:1000) }
 
     private func showNote() {
         guard !notes.isEmpty else { return }
@@ -211,57 +246,87 @@ struct Recent: Decodable {
         }
     }
 
-    @objc private func refresh() {
-        showNote()
-        player.isMuted = kind == "silent"
-        play.title = playing ? label("정지","Pause") : label("반복 재생","Loop")
-        time.stringValue = "\(clockLabel(track.cursor))   ·   \(clockLabel(track.start)) – \(clockLabel(track.end))   (\(clockLabel(track.end-track.start)))"
+    @objc private func changeType() {
+        playback.mute(kind == "silent")
         detail.stringValue = switch kind {
         case "audio": label("소리만 저장합니다. 화면과 조작 기록은 제외합니다.","Only audio will be saved. No picture or events.")
-        case "clip": label("소스 앱이 보낸 데이터도 포함됩니다. 저장한 조작 기록을 검토하세요.","Includes event data supplied by other apps. Review it before sharing.")
+        case "clip": label("연결 앱의 데이터가 포함됩니다. 공유 전 기록을 확인하세요.","Includes app data. Check events before sharing.")
         default: label("조작 기록 제외","Events excluded")
+        }
+        refresh()
+    }
+
+    private func remainingLabel(_ seconds:Int) -> String {
+        label("미재생 소리 ","Unplayed sound ")+String(format:"%d:%02d",seconds/60,seconds%60)
+    }
+
+    private func refresh() {
+        showNote()
+        let title = playback.playing ? label("일시정지","Pause") : label("반복 재생","Loop")
+        if play.title != title { play.title = title }
+        if let issue = playback.issue {
+            warning.stringValue = issue == .movie ? label("재생할 수 없음","Playback failed") : label("소리 재생 불가","Audio unavailable")
+        }
+        warning.isHidden = playback.issue == nil
+        play.isEnabled = playback.issue != .movie
+        back.isEnabled = play.isEnabled
+        time.stringValue = clockLabel(track.cursor)
+        if displayedSelection != track.selection {
+            bounds.stringValue = label("선택 구간  ","Selection  ")+"\(clockLabel(track.start)) – \(clockLabel(track.end))  (\(clockLabel(track.end-track.start)))"
+            displayedSelection = track.selection
+        }
+        if !sounds.isEmpty {
+            let seconds = (track.sound.remaining(in:track.selection)+999)/1000
+            if seconds != displayedSeconds {
+                remaining.title = remainingLabel(seconds)
+                displayedSeconds = seconds
+            }
+            remaining.isEnabled = seconds > 0 && !playback.player.isMuted && playback.issue == nil
         }
         track.needsDisplay = true
     }
 
-    private func seek() {
-        player.currentItem?.forwardPlaybackEndTime = .invalid
-        playing = false
-        player.pause()
-        player.seek(to:stamp(track.cursor),toleranceBefore:.zero,toleranceAfter:.zero)
-        refresh()
-    }
     func menuNeedsUpdate(_ sender:NSMenu) {
         guard let menu = sender as? JumpMenu else { return }
-        let root = menu.supermenu == nil
-        if menu.numberOfItems > (root ? 1 : 0) { return }
+        let header = menu.supermenu == nil ? 1 : 0
+        let items = menu.items
+        let building = items.count == header
+        if !building && menu.source != .sound { return }
         let range = menu.indices
         let limit = 32
         let width = range.count <= limit ? 1 : max(limit,(range.count+limit-1)/limit)
-        for index in stride(from:range.lowerBound,to:range.upperBound,by:width) {
+        for (row,index) in stride(from:range.lowerBound,to:range.upperBound,by:width).enumerated() {
             let end = min(index+width,range.upperBound)
-            let item = NSMenuItem()
-            if end > index+1 {
-                let first = menu.source == .notes ? notes[index].ms : sounds[index].lowerBound
-                let last = menu.source == .notes ? notes[end-1].ms : sounds[end-1].upperBound
-                item.title = clockLabel(first)+" – "+clockLabel(last)
-                item.submenu = JumpMenu(menu.source,index..<end,self)
-            } else {
+            let item = building ? NSMenuItem() : items[row+header]
+            let group = end > index+1
+            if menu.source == .notes {
+                let note = notes[index]
+                item.title = clockLabel(note.ms)
+                if group { item.title += " – "+clockLabel(notes[end-1].ms) }
+                else if let text = note.text, !text.isEmpty { item.title += "   "+text.prefix(36) }
                 item.tag = index
-                item.target = self
-                switch menu.source {
-                case .notes:
-                    let note = notes[index]
-                    let text = note.text?.prefix(36) ?? ""
-                    item.title = clockLabel(note.ms)+(text.isEmpty ? "" : "   "+text)
-                    item.action = #selector(jump(_:))
-                case .sound:
-                    let sound = sounds[index]
-                    item.title = clockLabel(sound.lowerBound)+" – "+clockLabel(sound.upperBound)
-                    item.action = #selector(jumpSound(_:))
+            } else {
+                let rows = menu.source == .sound ? sounds : track.sound.gaps
+                let span = rows[index].lowerBound..<rows[end-1].upperBound
+                var name = clockLabel(span.lowerBound)+" – "+clockLabel(span.upperBound)
+                if menu.source == .sound {
+                    switch track.sound.state(in:span) {
+                    case .played: name += label("  ·  재생됨","  ·  Played")
+                    case .partial: name += label("  ·  일부 재생","  ·  Partly played")
+                    case .unplayed: name += label("  ·  미재생","  ·  Unplayed")
+                    }
                 }
+                item.title = name
+                item.tag = span.lowerBound
             }
-            menu.addItem(item)
+            if building {
+                if group { item.submenu = JumpMenu(menu.source,index..<end,self) }
+                else {
+                    item.target = self
+                    item.action = menu.source == .notes ? #selector(jump(_:)) : #selector(jumpTime(_:))
+                }
+                menu.addItem(item)
+            }
         }
     }
 
@@ -270,38 +335,25 @@ struct Recent: Decodable {
         track.select(notes[sender.tag].ms)
         panel.makeFirstResponder(track)
     }
-    @objc private func jumpSound(_ sender:NSMenuItem) {
+    @objc private func jumpTime(_ sender:NSMenuItem) {
         chosenNote = nil
-        track.select(sounds[sender.tag].lowerBound)
+        track.select(sender.tag)
+        panel.makeFirstResponder(track)
+    }
+    @objc private func playRemaining() {
+        guard remaining.isEnabled, let target = track.sound.next(in:track.selection) else { return }
+        playback.play(at:target)
         panel.makeFirstResponder(track)
     }
     @objc private func replay() {
-        let ms = max(track.start,rewindNote(min(track.end,track.cursor)))
-        track.select(ms)
-        toggle()
-    }
-    @objc private func all() { track.zoom(0,at:0); track.start = 0; track.end = track.duration; track.select(0) }
-    @objc func toggle() {
-        playing.toggle()
-        if playing {
-            player.currentItem?.forwardPlaybackEndTime = stamp(track.end)
-            if !(track.start..<track.end).contains(track.cursor) || track.cursor == track.end-1 { restart() }
-            else { player.play() }
-        } else { player.pause() }
+        playback.play(at:max(track.start,rewindNote(min(track.end,track.cursor))))
         panel.makeFirstResponder(track)
-        refresh()
     }
-    private func restart() {
-        player.seek(to:stamp(track.start),toleranceBefore:.zero,toleranceAfter:.zero)
-        player.play()
-    }
-    private func advance() {
-        guard playing else { return }
-        let ms = player.currentTime().seconds*1000
-        guard ms.isFinite else { return }
-        if Int(ms) >= track.end-1 { restart(); return }
-        track.cursor = max(0,Int(ms))
-        refresh()
+    @objc private func all() { track.zoom(0,at:0); track.start = 0; track.end = track.duration; track.select(track.cursor) }
+    @objc func toggle() {
+        if playback.playing { playback.pause(); refresh() }
+        else { playback.play() }
+        panel.makeFirstResponder(track)
     }
     private var response:CheckedContinuation<Bool?,Never>?
     private func finish(_ copy:Bool?) {
@@ -316,17 +368,14 @@ struct Recent: Decodable {
     }
     func choose() async -> (args:[String],path:String,copy:Bool)? {
         NSApp.activate(ignoringOtherApps:true)
-        let timer = Timer(timeInterval:0.06,repeats:true) { [weak self] _ in MainActor.assumeIsolated { self?.advance() } }
-        RunLoop.main.add(timer,forMode:.common)
+        playback.observe()
         defer {
-            timer.invalidate()
             pending?.cancel()
-            player.pause()
+            playback.close()
             panel.orderOut(nil)
         }
         while let copy = await withCheckedContinuation({ response = $0; panel.makeKeyAndOrderFront(nil) }) {
-            playing = false
-            player.pause()
+            playback.pause()
             refresh()
             let save = NSSavePanel()
             if kind != "clip" { save.allowedContentTypes = kind == "audio" ? [.wav] : [.mpeg4Movie] }

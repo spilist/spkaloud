@@ -107,9 +107,7 @@ import AppKit
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
                 track.hover?(nil,0)
                 precondition(summary.ticks?.first(where:{ $0.kind == "annotation" })?.text == "여기")
-                let controls = panel.contentView!.subviews.compactMap { $0 as? NSStackView }.flatMap { $0.arrangedSubviews }
-                let menu = controls.compactMap { $0 as? NSPopUpButton }.first(where: { $0.pullsDown })!.menu!
-                menu.delegate?.menuNeedsUpdate?(menu)
+                let menu = picker.jumps(label("메모 ","Notes "))
                 menu.performActionForItem(at:1)
                 precondition(track.cursor == 1250)
                 let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
@@ -117,11 +115,10 @@ import AppKit
                     try? await Task.sleep(for:.milliseconds(50))
                 }
                 precondition(!caption.isHidden && caption.stringValue == "여기")
-                let soundMenu = controls.compactMap { $0 as? NSPopUpButton }.last(where: { $0.pullsDown })!.menu!
+                let soundMenu = picker.jumps(label("소리 ","Sound "))
                 precondition(soundMenu !== menu && summary.soundMs?.first?.first == 0)
                 track.start = 500
                 track.end = 3200
-                soundMenu.delegate?.menuNeedsUpdate?(soundMenu)
                 soundMenu.performActionForItem(at:1)
                 precondition(track.cursor == 0 && track.start == 500 && track.end == 3200)
                 track.start = 0
@@ -154,6 +151,7 @@ import AppKit
             let audioRequest = delegate.pasteboard.string(forType:.string)!
             precondition(sound?.path == wav && audioRequest.hasSuffix("\n"+wav) && !audioRequest.contains("spka review"))
             delegate.pasteboard.releaseGlobally()
+            try! await checkPlayback(delegate)
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
             external.arguments = ["start","--app","org.example.synthetic","--screen-only"]

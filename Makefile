@@ -3,7 +3,7 @@ LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
 all: app
 
 COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Target.swift
-MENU := native/Track.swift native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
+MENU := native/Playback.swift native/Track.swift native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
 SIGN_IDENTITY ?= $(if $(filter app install,$@),auto,-)
@@ -84,12 +84,13 @@ check: bundle
 	mkdir -p target/test
 	cp target/release/spka target/spkaloud.icns target/test/
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift -o target/test/menu-flow
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
 	bash tests/check.sh
 
 .PHONY: model
 model:
 	java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc -config proofs/Recording.cfg proofs/Recording.tla
+	java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc-playback -config proofs/Playback.cfg proofs/Playback.tla
 
 .PHONY: measure-review
 measure-review: binaries

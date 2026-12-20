@@ -77,9 +77,11 @@ After stopping, choose **Copy Original Review Request** and paste into a local a
 
 For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie or Folder…** for a recording folder, an excerpt folder or a local MOV or MP4. Selecting a folder includes its events. Selecting only the movie skips them.
 
-Open Recent Recordings for thumbnails and audio levels. Hold ⌥ while choosing a recording to copy its original review request. Hover over the timeline to preview, pinch to zoom and scroll sideways to pan. Select All restores the full timeline.
+Open Recent Recordings for thumbnails and audio levels. Hold ⌥ while choosing a recording to copy its original review request. Hover over the timeline to preview, pinch to zoom and scroll sideways to pan. **Select All** restores the full timeline and keeps your place.
 
-![Audio peaks, actions and a range from 0.9 to 3.6 seconds in the review window](docs/media/controls-en.png)
+![Synthetic timeline with a 0.9–3.6 second selection and a blue playback mark up to 2 seconds](docs/media/controls-en.png)
+
+**Unplayed sound** plays from the first remaining sound in your selection. It keeps the pauses that follow. The blue line shows measured sound played with audio enabled. **Recording gaps** takes you to missing input marked in red. Reopen the same recording from the menu to return to your last position, zoom, selection and export choice. Only the last review stays in memory until you quit. The player stays paused when reopened.
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
 2. Choose video with sound, silent video, audio alone or a movie with its events. Choices depend on the tracks available.
@@ -130,7 +132,7 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
-**Find sound on a still screen.** In the player, choose a time range under **Sound** to move the playhead without changing the export selection. In `spka moments "$ID"`, `soundMs` lists measured sound ranges in milliseconds. They can include noise and miss quiet words. A null value means no usable meter readings.
+**Find sound on a still screen.** In the player, choose a time range under **Sound** to move the playhead without changing the export selection. In `spka moments "$ID"`, `soundMs` lists measured sound ranges in milliseconds. They can include noise and miss quiet words. A null value means no usable meter readings. Check `captureGapsMs` for missing input. A null gap list means locations are unavailable.
 
 **Review a long recording.** Run `spka review "$ID" --out pages` for a timestamped sheet and matching audio when available. An orange square below a thumbnail counts notes in that interval. Follow the `annotations` argument arrays to inspect each marked time. Follow `next` until null. Each page covers one minute plus up to two seconds of context on each side. Pass START END before `--out` to restrict every page. Omit `--out` to preview the plan without writing files. `moments` keeps every explicit note in the interval, samples up to 24 other candidates and reports gaps in `outsideDefaultWindowsMs`.
 

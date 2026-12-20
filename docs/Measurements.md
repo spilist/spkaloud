@@ -12,22 +12,24 @@ An hour of synthetic index entries at one equal-score candidate per second previ
 
 ### Opening a long timeline
 
-Run `make measure-review`. The input copies the five-second synthetic movie and varies only the timeline metadata. It uses five events per second including one note per minute, one indexed change every 400 ms and alternating loud and quiet seconds. A temporary folder supplies the menu's input. This measures the CLI pipe, AppKit construction and viewport calculations. It excludes video playback, actual drawing and human reaction time.
+Run `make measure-review`. The input copies the five-second synthetic movie and varies only the timeline metadata. It uses five events per second including one note per minute, one indexed change every 400 ms and alternating loud and quiet seconds. A temporary folder supplies the menu's input. This measures the CLI pipe, AppKit construction, viewport calculations and timeline drawing into a bitmap. It excludes video playback, physical display updates and human reaction time.
 
-Medians in milliseconds on one Mac, from 2cf9d17 to the buffered reader and grouped menus. Five opens, 25 full-width zoom changes and 125 zoom changes near one minute per length. The baseline used the same harness with the old menu reader exposed and no menu depth assertion. Runs were separate and system load varied.
+Medians in milliseconds on one Mac, from 2cf9d17 to the buffered reader, grouped menus and playback marks. Five opens, 25 full-width zoom changes and 125 zoom changes near one minute per length. The baseline used the same harness with the old menu reader exposed and no menu depth assertion. Runs were separate and system load varied.
 
 | Minutes | CLI through decoding | Window and layout | Full zoom | Minute zoom |
 |---:|---:|---:|---:|---:|
-| 30 | 69.57 → 31.05 | 54.40 → 34.27 | 1.370 → 0.342 | 0.088 → 0.025 |
-| 480 | 4506.68 → 370.95 | 309.91 → 38.61 | 21.931 → 3.895 | 0.558 → 0.024 |
+| 30 | 69.57 → 32.67 | 54.40 → 35.06 | 1.370 → 0.326 | 0.088 → 0.023 |
+| 480 | 4506.68 → 386.56 | 309.91 → 41.94 | 21.931 → 3.832 | 0.558 → 0.024 |
 
-First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 139.86 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
+First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 108.95 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
+
+The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.733 and 0.864 ms for 30 minutes, 0.816 and 0.931 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
 
 ### Sound beyond the shortlist
 
 Run `make binaries` and `python3 tools/Listening.py`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.
 
-Two one-second peak scans of the same movie agreed after splitting decoded buffers at bin boundaries. Before the change, different runs included only seven or eight complete samples with the extra ranges. With precomputed indexes, seven `moments` calls produced a median of 12.85 ms and 2,005 bytes of JSON in one run. Machine load was uncontrolled.
+Two one-second peak scans of the same movie agreed after splitting decoded buffers at bin boundaries. Before the change, different runs included only seven or eight complete samples with the extra ranges. With precomputed indexes, seven `moments` calls produced a median of 3.77 ms and 2,026 bytes of JSON in one run. Machine load was uncontrolled.
 
 ### Lossless review audio
 

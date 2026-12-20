@@ -43,11 +43,27 @@ import AppKit
         }
     }
 
+    static func draw(_ track:Track) -> [Double] {
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:Int(track.bounds.width),pixelsHigh:Int(track.bounds.height),
+                                      bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,
+                                      bytesPerRow:0,bitsPerPixel:0)!
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:bitmap)!
+        return (0..<10).map { i in
+            track.cursor = track.duration/2+60*i
+            let start = DispatchTime.now().uptimeNanoseconds
+            track.draw(track.bounds)
+            return elapsed(start)
+        }
+    }
+
     static func measure(_ folder:URL, _ minutes:Int) async throws {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
         try input(folder,minutes)
         let menu = Menu()
         var loads = [Double](), opens = [Double](), full = [Double](), close = [Double]()
+        var unplayed = [Double](), played = [Double]()
         for _ in 0..<5 {
             let begin = DispatchTime.now().uptimeNanoseconds
             let summary = try await menu.timeline(folder.path)!
@@ -69,11 +85,18 @@ import AppKit
                         if scale == 1 { full.append(ms) } else { close.append(ms) }
                     }
                 }
+                track.zoom(0,at:0)
+                unplayed += draw(track)
+                precondition(track.sound.remaining(in:track.selection) == minutes*30000)
+                track.sound.record(track.selection)
+                played += draw(track)
+                precondition(track.sound.next(in:track.selection) == nil)
                 checkLastJumps(picker)
                 picker.panel.close()
             }
         }
-        for (step,times) in [("CLI + decode",loads),("window + layout",opens),("full zoom",full),("minute zoom",close)] {
+        for (step,times) in [("CLI + decode",loads),("window + layout",opens),("full zoom",full),("minute zoom",close),
+                             ("draw unplayed",unplayed),("draw played",played)] {
             let values = times.sorted()
             print(minutes,"min",step,String(format:"median %.3f ms, max %.3f ms",values[values.count/2],values.last!))
         }

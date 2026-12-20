@@ -1,0 +1,51 @@
+---- MODULE Playback ----
+EXTENDS Naturals
+VARIABLES now, previous, wanted, started, seeking, late, muted, traversed, played, failed
+vars == <<now, previous, wanted, started, seeking, late, muted, traversed, played, failed>>
+Times == 0..3
+Sound == {0, 2}
+None == 4
+Anchor(t) == IF muted THEN None ELSE t
+Init == /\ previous = None /\ wanted = FALSE /\ started = FALSE /\ seeking = FALSE /\ late = FALSE
+        /\ muted = FALSE /\ now = 0 /\ traversed = {} /\ played = {} /\ failed = FALSE
+Play == /\ ~wanted /\ wanted' = TRUE /\ started' = ~seeking
+        /\ previous' = IF seeking THEN None ELSE Anchor(now)
+        /\ UNCHANGED <<now, seeking, late, muted, traversed, played>>
+Pause == /\ wanted /\ wanted' = FALSE /\ started' = FALSE /\ previous' = None
+         /\ UNCHANGED <<now, seeking, late, muted, traversed, played>>
+Seek == /\ seeking' = TRUE /\ late' = (late \/ seeking)
+        /\ wanted' = FALSE /\ started' = FALSE /\ previous' = None
+        /\ UNCHANGED <<now, muted, traversed, played>>
+Finish == /\ seeking /\ seeking' = FALSE /\ now' \in Times /\ started' = wanted
+          /\ previous' = IF wanted THEN Anchor(now') ELSE None
+          /\ UNCHANGED <<wanted, late, muted, traversed, played>>
+Stale == /\ late /\ late' = FALSE /\ started' = started
+         /\ UNCHANGED <<now, previous, wanted, seeking, muted, traversed, played, failed>>
+Mute == /\ muted' = ~muted /\ previous' = None
+        /\ UNCHANGED <<now, wanted, started, seeking, late, traversed, played>>
+Advance == /\ started /\ now < 3 /\ now' = now + 1
+           /\ traversed' = IF muted THEN traversed ELSE traversed \cup {now}
+           /\ UNCHANGED <<previous, wanted, started, seeking, late, muted, played>>
+Sample == /\ started /\ previous' = Anchor(now)
+          /\ played' = IF ~muted /\ previous < now /\ now <= previous + 2
+                       THEN played \cup {i \in Sound : previous <= i /\ i < now}
+                       ELSE played
+          /\ UNCHANGED <<now, wanted, started, seeking, late, muted, traversed>>
+Fail == /\ ~failed /\ failed' = TRUE /\ wanted' = FALSE /\ started' = FALSE
+        /\ previous' = None /\ seeking' = FALSE /\ late' = (late \/ seeking)
+        /\ UNCHANGED <<now, muted, traversed, played>>
+Reopen == \E same \in BOOLEAN :
+            /\ previous' = None /\ wanted' = FALSE /\ started' = FALSE /\ failed' = FALSE
+            /\ seeking' = FALSE /\ late' = FALSE /\ muted' = (same /\ muted)
+            /\ now' = IF same THEN now ELSE 0
+            /\ traversed' = IF same THEN traversed ELSE {}
+            /\ played' = IF same THEN played ELSE {}
+Ready == /\ ~failed /\ UNCHANGED failed
+         /\ Play \/ Pause \/ Seek \/ Finish \/ Mute \/ Advance \/ Sample
+Next == Ready \/ Stale \/ Fail \/ Reopen
+Spec == Init /\ [][Next]_vars
+Safe == /\ started = (wanted /\ ~seeking)
+        /\ (failed => (~wanted /\ ~seeking))
+        /\ ((~started \/ muted) => previous = None)
+        /\ played \subseteq (traversed \cap Sound)
+====

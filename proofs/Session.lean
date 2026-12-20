@@ -97,6 +97,23 @@ theorem joinedWindows (lo a b c d hi ms : Nat) (lower : lo ≤ a)
   unfold inInterval
   omega
 
+def playbackStep {N : Type} {B : Sort _} (both : B → B → B)
+    (le lt : N → N → B) (sub : N → N → N)
+    (moving unmuted : B) (lo previous now hi limit : N) :=
+  both (both moving unmuted)
+    (both (le lo previous) (both (validWindow both le lt previous now hi)
+      (le (sub now previous) limit)))
+
+theorem playbackWithinSelection (moving unmuted : Prop) (lo previous now hi limit ms : Nat)
+    (accepted : playbackStep And (· ≤ ·) (· < ·) (· - ·) moving unmuted lo previous now hi limit)
+    (inside : inInterval And (· ≤ ·) (· < ·) ms previous now) :
+    moving ∧ unmuted ∧ inInterval And (· ≤ ·) (· < ·) ms lo hi ∧
+      0 < now - previous ∧ now - previous ≤ limit := by
+  unfold playbackStep validWindow at accepted
+  unfold inInterval at *
+  obtain ⟨⟨playing, audible⟩, lower, ⟨positive, upper⟩, bounded⟩ := accepted
+  exact ⟨playing, audible, by omega, Nat.sub_pos_of_lt positive, bounded⟩
+
 def offset {N : Type} (sub : N → N → N) (ms lo : N) := sub ms lo
 
 theorem rebased (ms lo hi duration : Nat)
@@ -335,6 +352,11 @@ def main (args : List String) : IO Unit := do
     let fold := foldSample both (fun a => "!" ++ a) "same" "marked" "acted"
     IO.println "func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {"
     IO.println ("    " ++ fold ++ "\n}\n")
+    let step := playbackStep both (fun a b => a ++ " <= " ++ b)
+      (fun a b => a ++ " < " ++ b) (fun a b => a ++ " - " ++ b)
+      "moving" "unmuted" "selection.lowerBound" "previous" "now" "selection.upperBound" "250"
+    IO.println "func playbackStep(moving:Bool, unmuted:Bool, selection:Range<Int>, previous:Int, now:Int) -> Bool {"
+    IO.println ("    " ++ step ++ "\n}\n")
     let badge := badgeSafe both either "window" "app" "foreign"
     IO.println "func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {"
     IO.println ("    " ++ badge ++ "\n}\n")

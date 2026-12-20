@@ -16,6 +16,8 @@ func clockLabel(_ ms:Int) -> String {
 
 @MainActor final class Track: NSView {
     let duration:Int
+    var sound:SoundProgress
+    var selection:Range<Int> { start..<end }
     var start = 0
     var end:Int
     var cursor = 0 {
@@ -35,18 +37,25 @@ func clockLabel(_ ms:Int) -> String {
     private var handle = 0
     private(set) var origin = 0
     private(set) var span:Int
+    var viewport:Range<Int> { origin..<origin+span }
     var hover:((Int?,CGFloat)->Void)?
     private var visibleTicks:[Tick] = []
     private var visibleChanges:[Int] = []
     private var peaks:[NSRect] = []
+    private var missing:[NSRect] = []
     private var usable:CGFloat = 1
     private func point(_ x:CGFloat) -> Int { origin + Int(((x-8)/usable*CGFloat(span)).rounded()) }
     override var acceptsFirstResponder:Bool { true }
 
-    init(_ summary:Response,_ duration:Int) {
+    init(_ summary:Response,_ duration:Int,_ position:ReviewPosition?) {
         self.duration = duration
-        span = duration
-        end = duration
+        sound = SoundProgress(summary,duration)
+        if let position { sound.restore(position.played) }
+        origin = position?.viewport.lowerBound ?? 0
+        span = position?.viewport.count ?? duration
+        start = position?.selection.lowerBound ?? 0
+        end = position?.selection.upperBound ?? duration
+        cursor = min(duration-1,max(0,summary.focusMs ?? position?.cursor ?? 0))
         ticks = summary.ticks ?? []
         notes = ticks.filter { $0.kind == "annotation" }
         step = max(1,summary.intervalMs ?? 1000)
@@ -66,22 +75,13 @@ func clockLabel(_ ms:Int) -> String {
         rebuild()
     }
 
-    private func lowerBound<T>(_ items:[T], _ ms:Int, _ time:(T)->Int) -> Int {
-        var lo = 0, hi = items.count
-        while lo < hi {
-            let mid = lo + (hi-lo)/2
-            if time(items[mid]) < ms { lo = mid+1 } else { hi = mid }
-        }
-        return lo
-    }
-
     var currentNote:Tick? {
-        let index = lowerBound(notes,cursor+1) { $0.ms }
+        let index = notes.lowerBound(cursor+1) { $0.ms }
         return index == 0 ? nil : notes[index-1]
     }
 
     private func visible<T>(_ items:[T], _ time:(T)->Int) -> ArraySlice<T> {
-        items[lowerBound(items,origin,time)..<lowerBound(items,origin+span,time)]
+        items[items.lowerBound(origin,time)..<items.lowerBound(origin+span,time)]
     }
 
     private func rebuild() {
@@ -106,10 +106,22 @@ func clockLabel(_ ms:Int) -> String {
             let col = Int(x(ms))
             if visibleChanges.last != col { visibleChanges.append(col) }
         }
+        let firstGap = sound.gaps.lowerBound(origin+1) { $0.upperBound }
+        let lastGap = sound.gaps.lowerBound(origin+span) { $0.lowerBound }
+        missing.removeAll(keepingCapacity:true)
+        for gap in sound.gaps[firstGap..<lastGap] {
+            let part = gap.clamped(to:origin..<origin+span)
+            let left = x(part.lowerBound)
+            let bar = NSRect(x:left,y:21,width:max(2,x(part.upperBound)-left),height:30)
+            if let last = missing.last, last.maxX >= bar.minX {
+                missing[missing.count-1] = last.union(bar)
+            } else {
+                missing.append(bar)
+            }
+        }
         peaks.removeAll(keepingCapacity:true)
         let first = min(levels.count,origin/step)
         let limit = min(levels.count,(origin+span-1)/step+1)
-        let width = usable*CGFloat(step)/CGFloat(span)
         var column = -1, peak = Int.min
         for i in first..<limit {
             guard let level = levels[i] else { continue }
@@ -121,7 +133,8 @@ func clockLabel(_ ms:Int) -> String {
             column = col
             peak = level
             let h = max(1,min(26,26*CGFloat(pow(10,Double(level)/40))))
-            let w = max(1,min(width,bounds.width-8-CGFloat(col))-1)
+            let right = x(min(origin+span,(i+1)*step))
+            let w = max(1,right-CGFloat(col)-1)
             peaks.append(NSRect(x:CGFloat(col),y:37-h/2,width:w,height:h))
         }
         needsDisplay = true
@@ -171,16 +184,40 @@ func clockLabel(_ ms:Int) -> String {
         let p = convert(event.locationInWindow,from:nil)
         let tick = hit(p)
         let ms = tick?.ms ?? max(0,min(duration-1,point(p.x)))
-        toolTip = (tick?.name ?? tick?.text).map { clockLabel(ms)+" · "+$0 } ?? baseHint
+        if p.y >= 21, let gap = sound.gap(at:ms) {
+            toolTip = label("녹음 누락 ","Recording gap ")+clockLabel(gap.lowerBound)+" – "+clockLabel(gap.upperBound)
+        } else {
+            toolTip = (tick?.name ?? tick?.text).map { clockLabel(ms)+" · "+$0 } ?? baseHint
+        }
         hover?(ms,p.x)
     }
     override func mouseExited(with event:NSEvent) { toolTip = baseHint; hover?(nil,0) }
+
+    private func drawPlayed() {
+        guard sound.played.intersects(integersIn:origin..<origin+span) else { return }
+        NSColor.controlAccentColor.setFill()
+        let columns = Int(usable)
+        var left = 0, state = SoundProgress.State.unplayed
+        for column in 0...columns {
+            let x = CGFloat(column)+8
+            let next = column == columns ? .unplayed : sound.state(in:point(x)..<point(x+1))
+            if next == state { continue }
+            if state != .unplayed {
+                NSRect(x:CGFloat(left)+8,y:21,width:CGFloat(column-left),height:state == .played ? 3 : 1).fill()
+            }
+            left = column
+            state = next
+        }
+    }
 
     override func draw(_ rect:NSRect) {
         NSColor.controlAccentColor.withAlphaComponent(0.1).setFill()
         NSRect(x:x(start),y:0,width:x(end)-x(start),height:bounds.height).fill()
         NSColor.secondaryLabelColor.setFill()
         for bar in peaks { bar.fill() }
+        drawPlayed()
+        NSColor.windowBackgroundColor.setFill()
+        for gap in missing { gap.fill() }
         NSColor.tertiaryLabelColor.setFill()
         for col in visibleChanges { NSRect(x:CGFloat(col),y:1,width:1,height:5).fill() }
         if span < duration {
@@ -195,6 +232,8 @@ func clockLabel(_ ms:Int) -> String {
             else { NSBezierPath(ovalIn:NSRect(x:point-2.5,y:12,width:5,height:5)).fill() }
         }
         for ms in [start,end] { NSBezierPath(roundedRect:NSRect(x:x(ms)-4,y:0,width:8,height:bounds.height),xRadius:3,yRadius:3).fill() }
+        NSColor.systemRed.setFill()
+        for gap in missing { NSRect(x:gap.minX,y:21,width:gap.width,height:3).fill() }
         NSColor.systemOrange.setFill()
         for tick in visibleTicks where tick.kind == "annotation" {
             if let until = tick.untilMs {
