@@ -33,6 +33,7 @@ struct SoundProgress {
     private(set) var played = IndexSet()
     private(set) var unavailable = IndexSet()
     private var unplayed = IndexSet()
+    private var playable:[Range<Int>]
 
     init(_ summary:Response,_ duration:Int) {
         func intervals(_ values:[[Int]]?) -> [Range<Int>] {
@@ -42,23 +43,29 @@ struct SoundProgress {
             }
         }
         ranges = summary.microphone == true ? intervals(summary.soundMs) : []
+        playable = ranges
         gaps = intervals(summary.gapsMs)
         unknownGap = gaps.isEmpty && summary.notes?.contains("micGap") == true
         for range in ranges { unplayed.insert(integersIn:range) }
     }
 
     mutating func restore(_ previous:IndexSet) {
-        for range in previous.rangeView { record(range) }
+        guard !previous.isEmpty else { return }
+        played = previous.intersection(unplayed)
+        unplayed.subtract(played)
     }
 
     mutating func limit(to media:IndexSet) {
         if !unavailable.isEmpty {
             unplayed.formUnion(unavailable)
             unavailable.removeAll()
+            playable = ranges
         }
         guard let first = unplayed.first, let last = unplayed.last, !media.contains(integersIn:first...last) else { return }
         unavailable = unplayed.subtracting(media)
+        guard !unavailable.isEmpty else { return }
         unplayed.subtract(unavailable)
+        playable = Array(unplayed.rangeView)
     }
 
     func gap(at ms:Int) -> Range<Int>? {
@@ -68,7 +75,11 @@ struct SoundProgress {
 
     mutating func record(_ range:Range<Int>) {
         guard unplayed.intersects(integersIn:range) else { return }
-        for span in unplayed.rangeView(of:range) { played.insert(integersIn:span) }
+        let first = playable.lowerBound(range.lowerBound+1) { $0.upperBound }
+        for span in playable[first...] {
+            if span.lowerBound >= range.upperBound { break }
+            played.insert(integersIn:span.clamped(to:range))
+        }
         unplayed.remove(integersIn:range)
     }
 

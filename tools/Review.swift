@@ -64,6 +64,7 @@ import AppKit
         let menu = Menu()
         var loads = [Double](), opens = [Double](), full = [Double](), close = [Double]()
         var unplayed = [Double](), played = [Double]()
+        var restores = [Double](), updates = [Double]()
         for _ in 0..<5 {
             let begin = DispatchTime.now().uptimeNanoseconds
             let summary = try await menu.timeline(folder.path)!
@@ -91,12 +92,27 @@ import AppKit
                 track.sound.record(track.selection)
                 played += draw(track)
                 precondition(track.sound.next(in:track.selection) == nil)
+                var resumed = SoundProgress(summary,track.duration)
+                let restore = DispatchTime.now().uptimeNanoseconds
+                resumed.restore(track.sound.played)
+                restores.append(elapsed(restore))
+                precondition(resumed.played == track.sound.played && resumed.remaining(in:track.selection) == 0)
+                var progress = SoundProgress(summary,track.duration)
+                progress.limit(to:IndexSet(integersIn:30..<track.duration))
+                let update = DispatchTime.now().uptimeNanoseconds
+                for range in progress.ranges {
+                    progress.record(range.lowerBound..<range.lowerBound+60)
+                }
+                updates.append(elapsed(update))
+                precondition(progress.played.count == 60*progress.ranges.count-30)
+                precondition(progress.next(in:track.selection) == 60)
                 checkLastJumps(picker)
                 picker.panel.close()
             }
         }
         for (step,times) in [("CLI + decode",loads),("window + layout",opens),("full zoom",full),("minute zoom",close),
-                             ("draw unplayed",unplayed),("draw played",played)] {
+                             ("draw unplayed",unplayed),("draw played",played),
+                             ("restore played",restores),("one step per sound",updates)] {
             let values = times.sorted()
             print(minutes,"min",step,String(format:"median %.3f ms, max %.3f ms",values[values.count/2],values.last!))
         }

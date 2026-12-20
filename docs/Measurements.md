@@ -18,12 +18,14 @@ Medians in milliseconds on one Mac, from 2cf9d17 to the buffered reader, grouped
 
 | Minutes | CLI through decoding | Window and layout | Full zoom | Minute zoom |
 |---:|---:|---:|---:|---:|
-| 30 | 69.57 → 32.67 | 54.40 → 35.06 | 1.370 → 0.326 | 0.088 → 0.023 |
-| 480 | 4506.68 → 386.56 | 309.91 → 41.94 | 21.931 → 3.832 | 0.558 → 0.024 |
+| 30 | 69.57 → 29.77 | 54.40 → 38.50 | 1.370 → 0.333 | 0.088 → 0.025 |
+| 480 | 4506.68 → 379.81 | 309.91 → 42.74 | 21.931 → 3.903 | 0.558 → 0.026 |
 
-First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 108.95 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
+First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 124.98 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
 
-The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.733 and 0.864 ms for 30 minutes, 0.816 and 0.931 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
+The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.746 and 0.874 ms for 30 minutes, 0.824 and 0.947 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
+
+Restoring all playback marks took 0.354 ms for 30 minutes and 5.963 ms for 480 minutes (five-run medians, excluding the initial set of sound ranges). A separate 480-minute probe took 10,166 ms at d52a674 and 6.27 ms after switching to a single set intersection and subtraction. Looking up a Swift IndexSet range view separately for each mark repeatedly scanned the set. During playback the player binary searches the playable ranges. Updating the first 60 ms of each of 14,400 sound ranges took 2.959 ms in total, with the first 30 ms unavailable.
 
 Eight alternating pairs of `spka events INPUT` runs on the 480-minute synthetic index returned byte-identical output for 144,000 rows (4,314,843 bytes). Buffering the output reduced median wall time from 217.38 to 93.61 ms, with child system CPU time falling from 77.51 to 9.20 ms. Each output was read through a pipe into memory. A separate one-second clip from an hour of synthetic video at 1 fps and 60,000 drag events preserved the event bytes in time order, with late notes and with 4,000 notes at one time. End-to-end timings varied with encoder load. The measured pipe speedup does not predict encoding time.
 
