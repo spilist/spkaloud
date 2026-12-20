@@ -28,6 +28,8 @@ spka menu
 
 메뉴 막대에서 말풍선을 찾으세요. 업데이트 전에는 앱을 종료하고 `brew upgrade spilist/spkaloud/spkaloud`를 실행하세요. 로컬 임시 서명이라 재빌드하면 macOS가 권한을 다시 물을 수 있습니다. 삭제는 `brew uninstall spilist/spkaloud/spkaloud`입니다. 녹화는 `~/Movies/spkaloud`에 남습니다.
 
+**개발판 0.6.0-dev**에 소리 찾기, 재생 표시, 이어 듣기와 발췌 전 원본 변경 확인이 들어 있습니다. 예제를 따라 하려면 설치된 메뉴 앱을 종료한 뒤 소스 폴더에서 `make run`을 실행하세요. 이 빌드의 CLI 경로는 `target/local/spkaloud Dev.app/Contents/MacOS/spka`입니다.
+
 <details>
 <summary>Homebrew 없이 직접 빌드하기</summary>
 

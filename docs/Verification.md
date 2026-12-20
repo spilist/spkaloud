@@ -125,6 +125,8 @@ Describe one way a user could fail even if every command succeeds. Follow the en
 
 ## Local builds
 
+The 0.6.0-dev ad hoc bundle reported the same version through the CLI and SpkaVersion. The numeric CFBundleShortVersionString was 0.6.0. `make site-check` checks the CLI example against Cargo and a local binary if available. The English and Korean installation guides and release links follow the Homebrew formula, still at 0.5.0.
+
 `make run` builds the menu and its sibling commands in `target/local`. The development menu has one launch path (`target/local/spkaloud Dev.app`) and a distinct bundle ID (`com.spilist.spkaloud.dev`). `make run` checks the live executable path. The version and development flags appear under Quit. Use `make run DEBUG=1` for aggregate diagnostics. The development bundle carries the flag across a Launch Services restart. Quit and run `make run` to clear it. A release bundle never receives that setting from Make.
 
 When changing launch or permissions, quit the idle development menu, then run `open -b com.spilist.spkaloud.dev`. Verify the same executable path with `ps -p "$(pgrep -x spkaloud)" -o comm=` and check the flags in the menu again. Keep benchmark binaries outside launchable app bundles. A temporary interactive app must have its own bundle ID. Remove it after measurement.

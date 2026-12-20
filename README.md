@@ -28,6 +28,8 @@ spka menu
 
 Look for the speech bubble in the menu bar. Quit before running `brew upgrade spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
 
+**Development build 0.6.0-dev** adds sound cues, playback progress, resume and checks for changed files on export. To try these examples, quit the installed menu and run `make run` from the checkout. Use `target/local/spkaloud Dev.app/Contents/MacOS/spka` for its CLI.
+
 <details>
 <summary>Build without Homebrew</summary>
 

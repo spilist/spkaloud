@@ -12,6 +12,7 @@ const ROOT = path.resolve(__dirname, "..");
 const SITE = __dirname;
 const DIST = path.join(SITE, "dist");
 const CACHE = path.join(SITE, ".cache");
+const STABLE_VERSION = readVersion("Formula/spkaloud.rb", /tag:\s*"v(\d+\.\d+\.\d+)"/);
 
 const BRAND_SVG = `<svg class="brand-mark" viewBox="0 0 20 18" fill="none" aria-hidden="true">
   <path d="M7.75 14 L4.5 16.7 L4.5 13.8 C2.25 13.15 1.4 11.7 1.4 9.4 L1.4 6 C1.4 2.85 3.1 1.5 6.5 1.5 L13.5 1.5 C16.9 1.5 18.6 2.85 18.6 6 L18.6 9.5 C18.6 12.5 16.9 14 13.5 14 Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -77,10 +78,10 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
   return mod.renderIsland;
 }
 
-function readVersion(): string {
-  const cargo = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
-  const match = cargo.match(/^version\s*=\s*"([^"]+)"/m);
-  return match ? match[1] : "0.5.0";
+function readVersion(file: string, pattern: RegExp): string {
+  const version = fs.readFileSync(path.join(ROOT, file), "utf8").match(pattern)?.[1];
+  if (!version) throw new Error(`Missing version in ${file}`);
+  return version;
 }
 
 function escapeHtml(value: string): string {
@@ -477,7 +478,7 @@ function renderLayout(props: LayoutProps): string {
         <a href="${llmsFullPath}">llms-full.txt</a>
         <a href="/docs/cli.json">cli.json</a>
         <a href="/SKILL.md">SKILL.md</a>
-        <a href="${REPO_URL}/releases/tag/v${escapeHtml(version)}" target="_blank" rel="noopener">v${escapeHtml(version)}</a>
+        <a href="${REPO_URL}/releases/tag/v${STABLE_VERSION}" target="_blank" rel="noopener">Homebrew v${STABLE_VERSION}</a>
         <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a>
       </div>
     </div>
@@ -528,9 +529,10 @@ function renderLanding(lang: Locale, version: string, renderIsland: IslandRender
     <div class="container">
       <div class="install-band">
         <div class="install-band-copy">
-          <div class="section-kicker">${escapeHtml(t.install.kicker)}</div>
+          <div class="section-kicker">${escapeHtml(t.install.kicker)} · Homebrew v${STABLE_VERSION}</div>
           <h2>${escapeHtml(t.install.title)}</h2>
           <p class="install-note">${escapeHtml(t.install.note)}</p>
+          ${version === STABLE_VERSION ? "" : `<p class="install-note"><a href="${docsHome}install/">${lang === "ko" ? "안내 영상의 개발판 빌드하기" : "Build the version shown in the guides"} · v${escapeHtml(version)}</a></p>`}
         </div>
         <div class="code-block-wrap install-block" aria-label="${escapeHtml(t.install.label)}">
           <pre><code>${escapeHtml(INSTALL_CMD)}</code></pre>
@@ -816,7 +818,7 @@ function buildLlmsFull(lang: Locale, docs: DocRecord[], version: string): string
 }
 
 async function main(): Promise<void> {
-  const version = readVersion();
+  const version = readVersion("Cargo.toml", /^version\s*=\s*"([^"]+)"/m);
   const readRepo = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
   const repoDocs: RepoDocs = {
     goal: readRepo("docs/Goal.md"),
@@ -833,7 +835,7 @@ async function main(): Promise<void> {
   const cliDoc: CliDoc = fs.existsSync(cliJsonPath)
     ? (JSON.parse(fs.readFileSync(cliJsonPath, "utf8")) as CliDoc)
     : { capabilities: [], help: "", reviewHelp: "" };
-  const docs = getDocs({ version, repoDocs, cliDoc });
+  const docs = getDocs({ version, stableVersion: STABLE_VERSION, repoDocs, cliDoc });
 
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });

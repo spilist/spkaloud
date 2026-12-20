@@ -63,10 +63,12 @@ function stripH1(md: string): string {
 
 export function getDocs({
   version,
+  stableVersion,
   repoDocs,
   cliDoc,
 }: {
   version: string;
+  stableVersion: string;
   repoDocs: RepoDocs;
   cliDoc: CliDoc;
 }): DocRecord[] {
@@ -110,7 +112,7 @@ ${stripH1(repoDocs.principles)}`,
         summary: "macOS 15+에서 한 번만 말하면 화면·음성·장면 메모·외부 앱 이벤트가 하나의 로컬 타임라인에 남습니다.",
         markdown: `::visual[jtbd-flow]
 
-spkaloud (${version})는 메뉴 막대 앱, Rust CLI(\`spka\`), macOS 미디어 도우미를 1.66 MB 단일 번들에 담은 MIT 오픈소스 도구입니다. 계정, 클라우드 업로드, 상주 데몬 없이 \`~/Movies/spkaloud\`에만 저장합니다.
+spkaloud (${version})는 메뉴 막대 앱, Rust CLI(\`spka\`), macOS 미디어 도우미를 한 번들에 담은 MIT 오픈소스 도구입니다. 계정이나 상주 데몬이 필요 없고 기본 저장 위치는 \`~/Movies/spkaloud\`입니다.
 
 ::visual[small-multiples-compare]
 
@@ -144,7 +146,7 @@ open pair/comparison.html
         summary: "macOS 15+ and Apple Command Line Tools (macOS 15.2+ SDK). No Apple Developer account required.",
         markdown: `## Homebrew (recommended)
 
-Builds stable ${version} on your Mac from [Formula/spkaloud.rb](https://github.com/spilist/spkaloud/blob/main/Formula/spkaloud.rb). Skip \`brew trust\` on older Homebrew versions.
+Homebrew builds stable ${stableVersion} on your Mac from [Formula/spkaloud.rb](https://github.com/spilist/spkaloud/blob/main/Formula/spkaloud.rb). Skip \`brew trust\` on older Homebrew versions.${version === stableVersion ? "" : ` The player and CLI examples use ${version}. Build from source below to try them.`}
 
 \`\`\`sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -192,7 +194,7 @@ Dev (\`com.spilist.spkaloud.dev\`) and installed (\`com.spilist.spkaloud\`) bund
         summary: "macOS 15 이상과 Apple 명령줄 도구(macOS 15.2+ SDK)가 필요합니다. Apple Developer 가입은 필요 없습니다.",
         markdown: `## Homebrew 설치 (권장)
 
-[Formula/spkaloud.rb](https://github.com/spilist/spkaloud/blob/main/Formula/spkaloud.rb)로 안정판 ${version}을 이 Mac에서 빌드합니다. 구버전 Homebrew에서는 \`brew trust\`를 생략하세요.
+[Formula/spkaloud.rb](https://github.com/spilist/spkaloud/blob/main/Formula/spkaloud.rb)로 안정판 ${stableVersion}을 이 Mac에서 빌드합니다. 구버전 Homebrew에서는 \`brew trust\`를 생략하세요.${version === stableVersion ? "" : ` 재생기와 CLI 예제는 ${version} 기준입니다. 아래 소스 빌드 방법으로 사용해 볼 수 있습니다.`}
 
 \`\`\`sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git

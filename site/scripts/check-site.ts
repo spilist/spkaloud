@@ -142,18 +142,30 @@ async function checkStaticAndFalsifiability(): Promise<void> {
 
   const cargo = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
   const cargoVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+  const formula = fs.readFileSync(path.join(ROOT, "Formula/spkaloud.rb"), "utf8");
+  for (const locale of ["", "ko"]) {
+    const landing = fs.readFileSync(path.join(DIST, locale, "index.html"), "utf8");
+    const release = landing.match(/\/releases\/tag\/v([\d.]+)"/)?.[1];
+    assert(release && formula.includes(`tag: "v${release}"`), "Release link differs from the Homebrew tag");
+    const install = fs.readFileSync(path.join(DIST, locale, "docs/install.md"), "utf8");
+    assert(install.includes(`stable ${release}`) || install.includes(`안정판 ${release}`), "Wrong stable version in install guide");
+    assert(cargoVersion && install.includes(cargoVersion), "Install guide omits the build used in examples");
+  }
   const cliJson = JSON.parse(fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8")) as {
     version: string;
     capabilities: string[];
     help: string;
     reviewHelp: string;
-    sample: { compareBeforeAfter: { beforeMs: number; afterMs: number } };
+    sample: { inspect: { inputRevision: string }; compareBeforeAfter: { beforeMs: number; afterMs: number } };
   };
   assert(
     cliJson.version === cargoVersion,
     `cli.json version (${cliJson.version}) drifted from Cargo.toml (${cargoVersion}); run make site-assets`
   );
-  assert(cliJson.capabilities.includes("annotation-outcomes"), "Missing capabilities in cli.json");
+  for (const feature of ["annotation-outcomes", "export-if-revision"]) {
+    assert(cliJson.capabilities.includes(feature), `Missing ${feature} in cli.json`);
+  }
+  assert(cliJson.sample.inspect.inputRevision === "LOCAL_INPUT_REVISION", "Machine-specific input revision in cli.json");
   assert(
     cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420,
     "Unexpected real Before/After compare timestamps"
@@ -165,8 +177,10 @@ async function checkStaticAndFalsifiability(): Promise<void> {
   ]) {
     if (fs.existsSync(candidate)) {
       const liveVersion = JSON.parse(execFileSync(candidate, ["--version", "--json"], { encoding: "utf8" })) as {
+        version: string;
         capabilities: string[];
       };
+      assert(cliJson.version === liveVersion.version, "Local spka version differs from cli.json");
       const liveHelp = execFileSync(candidate, ["--help"], { encoding: "utf8" });
       const liveReviewHelp = execFileSync(candidate, ["review", "--help"], { encoding: "utf8" });
       assert(

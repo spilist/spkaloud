@@ -32,7 +32,7 @@ const CARDS: CardSpec[] = [
   {
     file: "og-en.png",
     lang: "en",
-    kicker: "macOS 15+ · MIT · 1.66 MB · Local-first",
+    kicker: "macOS 15+ · MIT · Local-first",
     title: "Record your Mac screen & voice.<br>Show your agent before and after.",
     sub: "One local timeline of HEVC video, voice, 5s-rewind marks & host events — with /llms.txt and Accept: text/markdown.",
     beforeLabel: "Before · 2300 ms (01 / 24 bug)",
@@ -42,7 +42,7 @@ const CARDS: CardSpec[] = [
   {
     file: "og-ko.png",
     lang: "ko",
-    kicker: "macOS 15+ · MIT · 1.66 MB · 로컬 우선",
+    kicker: "macOS 15+ · MIT · 로컬 우선",
     title: "Mac 화면과 목소리를 녹화하고,<br>에이전트와 수정 전후를 검증하세요.",
     sub: "HEVC 영상, 목소리, 5초 되돌림 메모, 외부 앱 이벤트를 로컬 타임라인 하나에 담고 /llms.txt · 마크다운 협상을 지원합니다.",
     beforeLabel: "수정 전 · 2300 ms (01 / 24 버그)",
