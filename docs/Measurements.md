@@ -2,7 +2,11 @@
 
 [한국어](Measurements.ko.md) · [README](../README.md)
 
-Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. In one synthetic run of the 0.2.0 development build the bundle totaled 1,663,478 bytes. Across 50 calls each, status median and p95 were 2.454 and 3.203 ms. Event write median and p95 were 7.031 and 7.996 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
+Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. The 0.6.0-dev ad hoc bundle measured 2,182,426 bytes on Apple M1 Max. In one `make measure` run with 50 calls per command, median and p95 were 2.853 and 4.773 ms for status and 7.999 and 9.870 ms for a synced host event. The synthetic five-second MP4 was 294,579 bytes with zero reported video drops.
+
+The three executables from `make binaries` grew from 1,890,056 bytes at 2cf9d17 to 2,006,744 bytes at f30acf3 on the same Mac. The menu accounted for 99,920 of the additional 116,688 bytes. These totals exclude the icon, bundle metadata and final signing.
+
+In one synthetic run of the 0.2.0 development build the bundle totaled 1,663,478 bytes. Across 50 calls each, status median and p95 were 2.454 and 3.203 ms. Event write median and p95 were 7.031 and 7.996 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
 
 ## Review time and coverage
 
@@ -21,6 +25,8 @@ Medians in milliseconds on one Mac, from 2cf9d17 to the buffered reader, grouped
 | 30 | 69.57 → 29.77 | 54.40 → 38.50 | 1.370 → 0.333 | 0.088 → 0.025 |
 | 480 | 4506.68 → 379.81 | 309.91 → 42.74 | 21.931 → 3.903 | 0.558 → 0.026 |
 
+Three paired runs of the same opening and zoom workload at 2cf9d17 and f30acf3 used `/usr/bin/time -l` with the order reversed in the middle pair. Each run created both synthetic inputs and opened each five times. This excludes bitmap drawing, replaying marks and checking submenus. Median elapsed time fell from 26.13 to 3.22 s, and median CPU time (user plus system) from 26.14 to 3.05 s. Median maximum resident size rose from 165.3 to 173.7 MB. The three peaks ranged from 157.1 to 166.0 MB before and 167.5 to 189.6 MB after. Median peak memory footprint was 131.9 and 131.7 MB respectively.
+
 First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 124.98 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
 
 The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.746 and 0.874 ms for 30 minutes, 0.824 and 0.947 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
@@ -35,7 +41,7 @@ In 12 alternating pairs, `spka inspect latest` fell from 25.84 to 15.72 ms at th
 
 Run `make binaries` and `python3 tools/Listening.py`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.
 
-Two one-second peak scans of the same movie agreed after splitting decoded buffers at bin boundaries. Before the change, different runs included only seven or eight complete samples with the extra ranges. With precomputed indexes, seven `moments` calls produced a median of 3.77 ms and 2,026 bytes of JSON in one run. Machine load was uncontrolled.
+Two one-second peak scans of the same movie agreed after splitting decoded buffers at bin boundaries. Before the change, different runs included only seven or eight complete samples with the extra ranges. With precomputed indexes, seven `moments` calls produced a median of 4.49 ms and 2,026 bytes of JSON in one run. Machine load was uncontrolled.
 
 ### Lossless review audio
 
@@ -198,7 +204,9 @@ During an earlier, overlapping build and synthetic recording, event p95 reached 
 | [Timeline.lean](../proofs/Timeline.lean) | Saturating elapsed time in Rust |
 | [Crop.lean](../proofs/Crop.lean) | Integer bounds in Swift |
 | [Route.lean](../proofs/Route.lean) | Swift target dispatch and area selection order |
-| [Session.lean](../proofs/Session.lean) | Swift pointer bounds, setup and track conditions, Rust command scope, half-open event windows, bounded focus intervals and media validity |
+| [Session.lean](../proofs/Session.lean) | Swift pointer bounds, setup and track conditions, Rust command scope, half-open event windows, bounded focus intervals media validity, audio disclosure and playback steps |
 | [Recording.tla](../proofs/Recording.tla) | Finite protocol model with review, cancellation, display change before start, two saved events, interruption, publication and matching export receipts |
+| [Playback.tla](../proofs/Playback.tla) | Play, pause, seek cancellation, audio availability and restoring a review |
+| [Export.tla](../proofs/Export.tla) | File changes during a probe, review, staging and receipt verification |
 
 Lean checks pure rules. The build compares emitted files during `make check`. TLC explores a separate model. Neither tool proves the compiler, the translation to source strings, macOS interfaces or the whole application. See [verification notes](Verification.md) for field checks.

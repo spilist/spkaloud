@@ -119,6 +119,14 @@ export interface UiCopy {
 
 export const SITE_URL = "https://spkaloud.stdy.blog";
 export const REPO_URL = "https://github.com/spilist/spkaloud";
+export const MEASURED = {
+  version: "0.6.0-dev",
+  bundleMB: 2.18,
+  statusMs: 2.85,
+  eventMs: 8.00,
+  movieMB: 5.70,
+};
+const latency = `${MEASURED.statusMs.toFixed(2)} ms / ${MEASURED.eventMs.toFixed(2)} ms`;
 
 export const INSTALL_CMD = `brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
 brew trust --formula spilist/spkaloud/spkaloud
@@ -152,7 +160,7 @@ export const UI: Record<Locale, UiCopy> = {
       sub: "Record a Mac bug while explaining it. Everything stays local, and your agent shows before and after side by side.",
       installCta: "Install on Mac",
       docsCta: "Documentation",
-      meta: ["macOS 15+", "MIT · Free", "1.66 MB · Local-only"],
+      meta: ["macOS 15+", "MIT · Free", "Saved locally"],
       theater: {
         hint: "Click × inside the preview — or step through below",
         hudLive: "00:02 · Recording",
@@ -192,7 +200,7 @@ export const UI: Record<Locale, UiCopy> = {
     },
     install: {
       kicker: "Install",
-      title: "Up and running in one minute on macOS 15+.",
+      title: "Build the stable version on your Mac.",
       note: "Requires Apple Command Line Tools (macOS 15.2+ SDK). Skip brew trust on older Homebrew versions. Recordings stay in ~/Movies/spkaloud.",
       label: "Homebrew install",
     },
@@ -311,15 +319,15 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
       title: "Measured on Apple M1 Max.",
       tableHead: ["Metric", "Result", "Condition"],
       rows: [
-        ["Signed app + CLI + helper + icon", "1.66 MB", "Release bundle"],
-        ["1-min 2560×1440 @ 10 fps + 48 kHz voice", "5.70 MB", "0 drops; varies with motion"],
+        ["App, CLI, helper and icon", `${MEASURED.bundleMB} MB`, `${MEASURED.version} · ad hoc`],
+        ["1-min 2560×1440 @ 10 fps + 48 kHz tone", `${MEASURED.movieMB.toFixed(2)} MB`, "0 drops in a scrolling text test"],
         ["200 ms synthetic popups in 1 min", "20 / 20", "1.49 s scan with distractor"],
-        ["CLI status / synced host event", "2.45 ms / 7.03 ms", "Median of 50 calls"],
+        ["CLI status / synced host event", latency, `${MEASURED.version} · median of 50 calls each`],
         ["Verified page retry (reused: true)", "42 ms vs 1,384 ms", "33× faster on 60 s page"],
       ],
       boundaries: [
         "<strong>Lean 4:</strong> monotone time, display-bounded drag crop, half-open nested cut law, note preservation, host state machine.",
-        "<strong>TLA+ (48,826 states):</strong> fsync before ack, media completion before manifest, note/stop races, stale copy blocking.",
+        "<strong>TLA+</strong> checks recording order (48,826 states), playback (4,236) and source changes during export (61).",
         "<strong>Unproved runtime boundary:</strong> OS permissions, hardware codecs, Korean IME, power loss — tested separately on macOS.",
       ],
     },
@@ -354,7 +362,7 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
       sub: "Mac에서 버그를 말하면서 찍어 넘기세요. 모든 파일은 내 Mac에 남고, 수정 전후는 화면으로 나란히 확인합니다.",
       installCta: "Mac에 설치하기",
       docsCta: "문서 보기",
-      meta: ["macOS 15+", "MIT · 무료", "1.66 MB · 업로드 없음"],
+      meta: ["macOS 15+", "MIT · 무료", "Mac에 저장"],
       theater: {
         hint: "미리보기 우측 상단 ×를 직접 누르거나 아래 단계를 클릭해 보세요",
         hudLive: "00:02 · 녹화 중",
@@ -394,7 +402,7 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
     },
     install: {
       kicker: "설치",
-      title: "Homebrew로 1분 만에 설치합니다.",
+      title: "이 Mac에서 안정판을 빌드합니다.",
       note: "macOS 15 이상과 Apple 명령줄 도구(macOS 15.2+ SDK)가 필요합니다. 구버전 Homebrew에서는 brew trust 줄을 생략하세요. 녹화는 ~/Movies/spkaloud에만 저장됩니다.",
       label: "Homebrew 설치",
     },
@@ -513,15 +521,15 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
       title: "Apple M1 Max 실측치.",
       tableHead: ["항목", "결과", "조건"],
       rows: [
-        ["서명된 앱 + CLI + 도우미 + 아이콘", "1.66 MB", "릴리스 번들"],
-        ["2560×1440 1분 10 fps + 48 kHz 음성", "5.70 MB", "드롭 0건, 움직임에 따라 변동"],
+        ["앱, CLI, 도우미, 아이콘 합계", `${MEASURED.bundleMB} MB`, `${MEASURED.version} · 임시 서명`],
+        ["2560×1440 1분 10 fps + 48 kHz 합성음", `${MEASURED.movieMB.toFixed(2)} MB`, "글자 스크롤 실험에서 누락 0건"],
         ["1분 합성 영상 속 200 ms 팝업", "20 / 20", "방해 요소 포함 1.49초 분석"],
-        ["CLI 상태 조회 / 호스트 이벤트 동기화", "2.45 ms / 7.03 ms", "각 50회 중앙값"],
+        ["CLI 상태 조회 / 호스트 이벤트 동기화", latency, `${MEASURED.version} · 각 50회 중앙값`],
         ["검증된 페이지 재사용 (reused: true)", "42 ms vs 1,384 ms", "60초 페이지 33배 단축"],
       ],
       boundaries: [
         "<strong>Lean 4:</strong> 단조 경과 시간, 화면 내 드래그 크롭, 중첩 발췌 동치, 메모 전량 보존, 호스트 상태 머신.",
-        "<strong>TLA+ (48,826 상태):</strong> 디스크 동기화 후 응답, 미디어 완료 후 발행, 메모·중지 경합, 실패 녹화 오복사 차단.",
+        "<strong>TLA+</strong>로 녹화 순서(48,826개 상태), 재생(4,236개), 발췌 중 원본 변경(61개)을 확인했습니다.",
         "<strong>형식 증명 밖 경계:</strong> OS 권한, 하드웨어 코덱, 한글 IME, 전원 차단 — 합성 시험과 실제 Mac에서 별도 확인.",
       ],
     },

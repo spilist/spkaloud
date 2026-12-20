@@ -1,4 +1,4 @@
-import type { Locale } from "./i18n.ts";
+import { MEASURED, type Locale } from "./i18n.ts";
 import type { IslandName } from "../ssr.ts";
 
 export type IslandRenderer = (name: IslandName, lang: Locale) => string;
@@ -185,26 +185,26 @@ export function renderVisual(name: string, lang: Locale, renderIsland: IslandRen
     <div class="bar-row">
       <div class="bar-label">${ko ? "캐시 페이지 재검증 vs 첫 생성" : "Cached page retry vs fresh render"}</div>
       <div class="bar-track-group">
-        <div class="bar-item"><span class="bar-fill is-blue" style="width:3.2%"></span><span class="mono">42 ms (reused: true · 33×)</span></div>
+        <div class="bar-item"><span class="bar-fill is-blue" style="width:3.03%"></span><span class="mono">42 ms (reused: true · 33×)</span></div>
         <div class="bar-item"><span class="bar-fill is-muted" style="width:100%"></span><span class="mono">1,384 ms (fresh 60s page)</span></div>
       </div>
     </div>
     <div class="bar-row">
       <div class="bar-label">${ko ? "CLI 응답 지연 (중앙값)" : "CLI latency (median, 50 calls)"}</div>
       <div class="bar-track-group">
-        <div class="bar-item"><span class="bar-fill is-blue" style="width:35%"></span><span class="mono">2.45 ms · spka status</span></div>
-        <div class="bar-item"><span class="bar-fill is-red" style="width:100%"></span><span class="mono">7.03 ms · spka event (disk fsync)</span></div>
+        <div class="bar-item"><span class="bar-fill is-blue" style="width:${100 * MEASURED.statusMs / MEASURED.eventMs}%"></span><span class="mono">${MEASURED.statusMs.toFixed(2)} ms · spka status</span></div>
+        <div class="bar-item"><span class="bar-fill is-red" style="width:100%"></span><span class="mono">${MEASURED.eventMs.toFixed(2)} ms · spka event (disk fsync)</span></div>
       </div>
     </div>
     <div class="bar-row">
       <div class="bar-label">${ko ? "번들 크기 vs 1440p 1분 녹화" : "Bundle footprint vs 1-min 1440p movie"}</div>
       <div class="bar-track-group">
-        <div class="bar-item"><span class="bar-fill is-green" style="width:29%"></span><span class="mono">1.66 MB · complete signed app + CLI + helper</span></div>
-        <div class="bar-item"><span class="bar-fill is-muted" style="width:100%"></span><span class="mono">5.70 MB · 2560×1440 @ 10 fps + 48 kHz voice</span></div>
+        <div class="bar-item"><span class="bar-fill is-green" style="width:${100 * MEASURED.bundleMB / MEASURED.movieMB}%"></span><span class="mono">${MEASURED.bundleMB} MB · ${ko ? "앱 번들" : "App bundle"} ${MEASURED.version}</span></div>
+        <div class="bar-item"><span class="bar-fill is-muted" style="width:100%"></span><span class="mono">${MEASURED.movieMB.toFixed(2)} MB · 2560×1440 @ 10 fps + 48 kHz ${ko ? "합성음" : "tone"}</span></div>
       </div>
     </div>
   </div>
-  <figcaption>${ko ? "Apple M1 Max, macOS 15 실측 비교(가로 막대 길이는 각 그룹 내 비례 스케일)." : "Apple M1 Max, macOS 15 measurements (bar lengths proportional within each comparison pair)."}</figcaption>
+  <figcaption>${ko ? "Apple M1 Max에서 측정했습니다. 각 쌍에서 긴 막대가 기준입니다." : "Measured on an Apple M1 Max. Bar lengths are relative to the larger value in each pair."}</figcaption>
 </figure>`;
 
     case "overview-sheet":
