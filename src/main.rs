@@ -133,7 +133,8 @@ fn main() -> Result<()> {
         }
         ["status"] => send(json!(args[0])),
         ["latest"] => {
-            println!("{}", json!({"latest":archive::latest(&root)?}));
+            let id = archive::latest(&root)?.map(|mut r| r.summary["id"].take());
+            println!("{}", json!({"latest":id}));
             Ok(())
         }
         ["recent"] => archive::recent(&root),

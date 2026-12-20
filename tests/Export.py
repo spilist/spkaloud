@@ -47,11 +47,24 @@ def verify(root):
     helper = root / "spka-capture"
     helper.write_text(
         '#!/bin/sh\nset -eu\n"$SPKA_MEDIA" "$@"\n'
-        'touch -t 200001010000 "$SPKA_HOME/input/manifest.json"\n'
+        'if [ "$1" = probe ]; then\n'
+        '  mv "$SPKA_HOME/replacement" "$2"\n'
+        'else\n'
+        '  touch -t 200001010000 "$SPKA_HOME/input/manifest.json"\n'
+        'fi\n'
     )
     helper.chmod(0o700)
     save(staged, revision(folder), b"Recording changed while saving")
     save(cli, revision(folder))
+    muted = root / "muted.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", movie, "-an", "-c:v", "copy", muted], check=True)
+    for operation in ["inspect", "timeline"]:
+        selected = root / "selected.mp4"
+        shutil.copyfile(muted, selected)
+        shutil.copyfile(movie, root / "replacement")
+        result = subprocess.run([staged, operation, selected], capture_output=True, env=env)
+        assert result.returncode and b"Recording changed while opening" in result.stderr, result.stderr
+        assert not result.stdout and selected.read_bytes() == movie.read_bytes()
 
 
 with tempfile.TemporaryDirectory(dir="target") as directory:

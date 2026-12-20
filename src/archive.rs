@@ -9,10 +9,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub fn revision<'a>(files: impl IntoIterator<Item = &'a Path>) -> Result<String> {
-    let mut hash = Sha256::new();
-    for path in files {
-        let m = path.symlink_metadata()?;
+#[derive(Default)]
+pub struct Revision(Sha256);
+
+impl Revision {
+    pub fn include(&mut self, m: &fs::Metadata) -> Result<()> {
         ensure!(m.is_file(), "Expected a regular input file");
         let stamp = [
             m.dev(),
@@ -23,9 +24,21 @@ pub fn revision<'a>(files: impl IntoIterator<Item = &'a Path>) -> Result<String>
             m.mtime() as u64,
             m.mtime_nsec() as u64,
         ];
-        hash.update(stamp.map(u64::to_be_bytes).as_flattened());
+        self.0.update(stamp.map(u64::to_be_bytes).as_flattened());
+        Ok(())
     }
-    Ok(format!("{:x}", hash.finalize()))
+
+    pub fn finish(self) -> String {
+        format!("{:x}", self.0.finalize())
+    }
+}
+
+pub fn revision<'a>(files: impl IntoIterator<Item = &'a Path>) -> Result<String> {
+    let mut revision = Revision::default();
+    for path in files {
+        revision.include(&path.symlink_metadata()?)?;
+    }
+    Ok(revision.finish())
 }
 
 fn timestamp(ms: u64) -> Result<String> {
@@ -89,36 +102,45 @@ pub fn publish(dir: &Path, partial: &Path, mut summary: Value) -> Result<Value> 
     Ok(receipt(summary))
 }
 
-pub fn open(root: &Path, id: &str) -> Result<(PathBuf, Value)> {
-    if id == "latest" {
-        let latest = latest(root)?.context("No complete recording. See spka list")?;
-        return open(root, &latest);
-    }
-    ensure!(valid_id(id), "Invalid recording ID");
-    let dir = root.join(id);
-    let summary = manifest(&dir)?;
-    ensure!(summary["id"] == id, "Recording ID mismatch");
-    Ok((dir, summary))
+pub struct Recording {
+    pub dir: PathBuf,
+    pub summary: Value,
+    pub revision: Revision,
 }
 
-pub fn manifest(dir: &Path) -> Result<Value> {
+pub fn open(root: &Path, id: &str) -> Result<Recording> {
+    if id == "latest" {
+        return latest(root)?.context("No complete recording. See spka list");
+    }
+    ensure!(valid_id(id), "Invalid recording ID");
+    let recording = manifest(root.join(id))?;
+    ensure!(recording.summary["id"] == id, "Recording ID mismatch");
+    Ok(recording)
+}
+
+pub fn manifest(dir: PathBuf) -> Result<Recording> {
     let path = dir.join("manifest.json");
-    ensure!(
-        path.symlink_metadata().is_ok_and(|m| m.is_file()),
-        "Recording missing or incomplete"
-    );
-    let summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
+    let mut revision = Revision::default();
     let file = dir.join("recording.mp4").symlink_metadata()?;
+    revision.include(&file)?;
+    let metadata = path
+        .symlink_metadata()
+        .context("Recording missing or incomplete")?;
+    revision.include(&metadata)?;
+    let summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
     ensure!(
-        file.is_file()
-            && crate::policy::complete(
-                summary["durationMs"].as_u64().unwrap_or_default(),
-                summary["bytes"].as_u64().unwrap_or_default(),
-                file.len()
-            ),
+        crate::policy::complete(
+            summary["durationMs"].as_u64().unwrap_or_default(),
+            summary["bytes"].as_u64().unwrap_or_default(),
+            file.len()
+        ),
         "Recording missing or incomplete"
     );
-    Ok(summary)
+    Ok(Recording {
+        dir,
+        summary,
+        revision,
+    })
 }
 
 fn ids(root: &Path) -> Result<Vec<String>> {
@@ -136,13 +158,11 @@ fn ids(root: &Path) -> Result<Vec<String>> {
     Ok(entries)
 }
 
-pub fn latest(root: &Path) -> Result<Option<String>> {
-    for id in ids(root)?.into_iter().rev() {
-        if open(root, &id).is_ok() {
-            return Ok(Some(id));
-        }
-    }
-    Ok(None)
+pub fn latest(root: &Path) -> Result<Option<Recording>> {
+    Ok(ids(root)?
+        .into_iter()
+        .rev()
+        .find_map(|id| open(root, &id).ok()))
 }
 
 fn receipt(mut summary: Value) -> Value {
@@ -156,8 +176,8 @@ fn receipt(mut summary: Value) -> Value {
 
 pub fn list(root: &Path) -> Result<()> {
     for id in ids(root)? {
-        if let Ok((_, summary)) = open(root, &id) {
-            println!("{}", receipt(summary));
+        if let Ok(recording) = open(root, &id) {
+            println!("{}", receipt(recording.summary));
         } else {
             println!("{}", json!({"id":id,"incomplete":true}));
         }
@@ -202,7 +222,8 @@ pub fn recent(root: &Path) -> Result<()> {
         .into_iter()
         .rev()
         .filter_map(|id| {
-            if let Ok((_, s)) = open(root, &id) {
+            if let Ok(recording) = open(root, &id) {
+                let s = recording.summary;
                 let ms = s["durationMs"].as_u64()?;
                 let preview = strongest_change(&s).unwrap_or(ms/2);
                 let levels = s["audio"]["seconds"].as_array().map(|samples|

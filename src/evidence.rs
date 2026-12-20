@@ -153,7 +153,6 @@ fn sound_map(
 pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     let mut summary = review::read(root, id)?;
     let end = duration(&summary)?;
-    let pinned = review::input_revision(&summary)?;
     if let Some(time) = focus {
         ensure!(time < end, "Time outside recording");
         summary["focusMs"] = json!(time);
@@ -201,11 +200,7 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     ticks.sort_by_key(|v| v["ms"].as_u64());
     summary.as_object_mut().unwrap().remove("eventBlocks");
     summary["ticks"] = ticks.into();
-    ensure!(
-        review::input_revision(&summary)? == pinned,
-        "Recording changed while opening"
-    );
-    summary["inputRevision"] = pinned.into();
+    review::check_revision(&summary, "opening")?;
     Ok(summary)
 }
 

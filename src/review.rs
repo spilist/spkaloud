@@ -69,20 +69,24 @@ pub fn coverage(s: &Value) -> Value {
         "interactions":input, "audio":s["microphone"]})
 }
 
-pub fn input_revision(s: &Value) -> Result<String> {
+pub fn check_revision(s: &Value, operation: &str) -> Result<()> {
     let movie = Path::new(s["video"].as_str().context("Missing movie")?);
     let manifest = (s["external"] != true).then(|| movie.with_file_name("manifest.json"));
     let events = s["eventLog"].as_str().map(Path::new);
-    archive::revision(
+    let current = archive::revision(
         std::iter::once(movie)
             .chain(manifest.as_deref())
             .chain(events),
-    )
+    )?;
+    ensure!(
+        s["inputRevision"] == current,
+        "Recording changed while {operation}. Reopen it before saving."
+    );
+    Ok(())
 }
 
 pub fn inspect(root: &Path, id: &str) -> Result<Value> {
     let mut result = read(root, id)?;
-    result["inputRevision"] = input_revision(&result)?.into();
     if let Some(time) = archive::strongest_change(&result) {
         result["strongestChangeMs"] = time.into();
     }
@@ -115,10 +119,15 @@ pub fn analyze(operation: &str, video: &str, args: &[String]) -> Result<Value> {
 }
 
 pub fn read(root: &Path, id: &str) -> Result<Value> {
+    let summary = load(root, id)?;
+    check_revision(&summary, "opening")?;
+    Ok(summary)
+}
+
+fn load(root: &Path, id: &str) -> Result<Value> {
     let file = Path::new(id);
     if id == "latest" || archive::valid_id(id) {
-        let (dir, summary) = archive::open(root, id)?;
-        return recording(&dir.canonicalize()?, summary);
+        return recording(archive::open(root, id)?);
     }
     let path = file
         .canonicalize()
@@ -131,18 +140,13 @@ pub fn read(root: &Path, id: &str) -> Result<Value> {
                 .is_some_and(archive::valid_id)
                 && root.canonicalize().is_ok_and(|r| path.parent() == Some(&r))
         {
-            recording(&path, archive::manifest(&path)?)?
+            recording(archive::manifest(path.clone())?)?
         } else {
-            let mut summary = movie(&path.join("recording.mp4"))?;
             let events = path.join("events.jsonl");
-            if events.try_exists()? {
-                ensure!(
-                    events.symlink_metadata()?.is_file(),
-                    "Expected a regular events.jsonl"
-                );
-                summary["eventLog"] = json!(events);
-            }
-            summary
+            movie(
+                &path.join("recording.mp4"),
+                events.try_exists()?.then_some(events.as_path()),
+            )?
         };
         summary["id"] = json!(path);
         return Ok(summary);
@@ -153,16 +157,17 @@ pub fn read(root: &Path, id: &str) -> Result<Value> {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("mov")),
         "Choose an MP4, MOV or recording folder"
     );
-    movie(&path)
+    movie(&path, None)
 }
 
-fn movie(file: &Path) -> Result<Value> {
-    ensure!(
-        file.symlink_metadata()?.is_file(),
-        "Choose a local video file"
-    );
+fn movie(file: &Path, events: Option<&Path>) -> Result<Value> {
+    let revision = archive::revision(std::iter::once(file).chain(events))?;
     let name = file.to_str().context("Invalid file name")?;
     let mut summary = analyze("probe", name, &[])?;
+    summary["inputRevision"] = revision.into();
+    if let Some(log) = events {
+        summary["eventLog"] = json!(log);
+    }
     summary["id"] = json!(name);
     summary["video"] = json!(name);
     summary["external"] = json!(true);
@@ -170,7 +175,16 @@ fn movie(file: &Path) -> Result<Value> {
     Ok(summary)
 }
 
-fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
+fn recording(input: archive::Recording) -> Result<Value> {
+    let archive::Recording {
+        dir,
+        mut summary,
+        mut revision,
+    } = input;
+    let dir = dir.canonicalize()?;
+    let fields = summary.as_object_mut().context("Invalid manifest")?;
+    fields.remove("external");
+    let mut sound = fields.remove("audio").unwrap_or_default();
     summary["reviewCrop"] = Value::Null;
     let events = dir.join("events.jsonl");
     summary["eventLog"] = Value::Null;
@@ -178,11 +192,6 @@ fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
     if summary["droppedVideo"].as_u64().unwrap_or(0) > 0 {
         notes.push("droppedVideo");
     }
-    let mut sound = summary
-        .as_object_mut()
-        .context("Invalid manifest")?
-        .remove("audio")
-        .unwrap_or_default();
     if summary["microphone"] == true {
         summary["gapsMs"] = sound["gapsMs"].take();
         if sound["gapMs"].as_u64().unwrap_or(0) >= 500 {
@@ -218,17 +227,21 @@ fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
     if summary["inputUnavailable"] == true {
         notes.push("inputUnavailable");
     }
-    if !events
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_file() && summary["eventBytes"].as_u64().is_none_or(|n| n == m.len()))
+    if let Ok(log) = events.symlink_metadata()
+        && log.is_file()
+        && summary["eventBytes"]
+            .as_u64()
+            .is_none_or(|n| n == log.len())
     {
-        notes.push("checkEventLog");
-    } else {
+        revision.include(&log)?;
         summary["eventLog"] = json!(events);
         if interactions_measured(&summary) && summary["events"]["pointer"] == 0 {
             notes.push("noPointerEvents");
         }
+    } else {
+        notes.push("checkEventLog");
     }
+    summary["inputRevision"] = revision.finish().into();
     summary["video"] = json!(dir.join("recording.mp4"));
     summary["notes"] = json!(notes);
     Ok(summary)
@@ -534,9 +547,9 @@ pub fn export(
     expected: Option<&str>,
 ) -> Result<()> {
     let summary = read(root, id)?;
-    let revision = input_revision(&summary)?;
+    let revision = &summary["inputRevision"];
     ensure!(
-        expected.is_none_or(|key| key == revision),
+        expected.is_none_or(|key| revision == key),
         "Recording changed. Reopen it before saving."
     );
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
@@ -564,10 +577,7 @@ pub fn export(
             log.into_inner()?.sync_all()?;
         }
         write_media(&summary, kind, from, to, &media)?;
-        ensure!(
-            input_revision(&summary)? == revision,
-            "Recording changed while saving. Reopen it before saving."
-        );
+        check_revision(&summary, "saving")?;
         Ok(if kind == "clip" {
             staging.to_owned()
         } else {
