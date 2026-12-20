@@ -201,13 +201,13 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 | Measured on an Apple M1 Max | Result |
 |---|---:|
-| App, CLI, helper and icon | 2.18 MB |
+| App, CLI, helper and icon | 2.19 MB |
 | Synthetic one-minute video with 200 ms popups | 20 of 20 sampled |
 | Scan time with a blinking distractor | 1.49 s |
-| CLI status median | 2.85 ms |
-| Host event write median | 8.00 ms |
+| CLI status median | 3.86 ms |
+| Host event write median | 7.22 ms |
 
-The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. The bundle and CLI numbers are from 0.6.0-dev. Each CLI command ran 50 times during one synthetic capture.
+The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. The bundle and CLI numbers are from 0.6.0-dev. Each command ran 50 times in each of five synthetic sessions. The table shows the median of the five session medians.
 
 [100 cycles, recording CPU and estimated power, accelerated 15-minute workload](docs/Measurements.md)
 

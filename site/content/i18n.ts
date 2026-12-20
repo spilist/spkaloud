@@ -121,9 +121,9 @@ export const SITE_URL = "https://spkaloud.stdy.blog";
 export const REPO_URL = "https://github.com/spilist/spkaloud";
 export const MEASURED = {
   version: "0.6.0-dev",
-  bundleMB: 2.18,
-  statusMs: 2.85,
-  eventMs: 8.00,
+  bundleMB: 2.19,
+  statusMs: 3.86,
+  eventMs: 7.22,
   movieMB: 5.70,
 };
 const latency = `${MEASURED.statusMs.toFixed(2)} ms / ${MEASURED.eventMs.toFixed(2)} ms`;
@@ -323,7 +323,7 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
         ["App, CLI, helper and icon", `${MEASURED.bundleMB} MB`, `${MEASURED.version} · ad hoc`],
         ["1-min 2560×1440 @ 10 fps + 48 kHz tone", `${MEASURED.movieMB.toFixed(2)} MB`, "0 drops in a scrolling text test"],
         ["200 ms synthetic popups in 1 min", "20 / 20", "1.49 s scan with distractor"],
-        ["CLI status / synced host event", latency, `${MEASURED.version} · median of 50 calls each`],
+        ["CLI status / synced host event", latency, `${MEASURED.version} · median of 5 run medians, 50 calls each`],
         ["Verified page retry (reused: true)", "42 ms vs 1,384 ms", "33× faster on 60 s page"],
       ],
       boundaries: [
@@ -525,7 +525,7 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
         ["앱, CLI, 도우미, 아이콘 합계", `${MEASURED.bundleMB} MB`, `${MEASURED.version} · 임시 서명`],
         ["2560×1440 1분 10 fps + 48 kHz 합성음", `${MEASURED.movieMB.toFixed(2)} MB`, "글자 스크롤 실험에서 누락 0건"],
         ["1분 합성 영상 속 200 ms 팝업", "20 / 20", "방해 요소 포함 1.49초 분석"],
-        ["CLI 상태 조회 / 호스트 이벤트 동기화", latency, `${MEASURED.version} · 각 50회 중앙값`],
+        ["CLI 상태 조회 / 호스트 이벤트 동기화", latency, `${MEASURED.version} · 회당 50건씩 5회, 회차별 중앙값의 중앙값`],
         ["검증된 페이지 재사용 (reused: true)", "42 ms vs 1,384 ms", "60초 페이지 33배 단축"],
       ],
       boundaries: [

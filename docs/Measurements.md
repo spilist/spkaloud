@@ -2,9 +2,9 @@
 
 [한국어](Measurements.ko.md) · [README](../README.md)
 
-Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. The 0.6.0-dev ad hoc bundle measured 2,182,426 bytes on Apple M1 Max. In one `make measure` run with 50 calls per command, median and p95 were 2.853 and 4.773 ms for status and 7.999 and 9.870 ms for a synced host event. The synthetic five-second MP4 was 294,579 bytes with zero reported video drops.
+Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. The 0.6.0-dev ad hoc bundle measured 2,192,810 bytes on Apple M1 Max. Each of five runs of the `make measure` tool made 50 calls per command. The median of the five run medians was 3.858 ms for status and 7.221 ms for a synced host event. Per-run p95 values ranged from 6.343 to 21.247 ms for status and 9.832 to 17.020 ms for events. The five-second synthetic MP4 had a median size of 294,603 bytes with zero reported video drops in all runs.
 
-The three executables from `make binaries` grew from 1,890,056 bytes at 2cf9d17 to 2,006,744 bytes at f30acf3 on the same Mac. The menu accounted for 99,920 of the additional 116,688 bytes. These totals exclude the icon, bundle metadata and final signing.
+The three executables from `make binaries` grew from 1,890,056 bytes at 2cf9d17 to 2,017,224 bytes at 733213f on the same Mac. The menu accounted for 110,400 of the additional 127,168 bytes. These totals exclude the icon, bundle metadata and final signing.
 
 In one synthetic run of the 0.2.0 development build the bundle totaled 1,663,478 bytes. Across 50 calls each, status median and p95 were 2.454 and 3.203 ms. Event write median and p95 were 7.031 and 7.996 ms. The five-second fixture produced a 294,603-byte MP4 with zero reported video drops. This fixture does not estimate real desktop sizes.
 
@@ -18,20 +18,22 @@ An hour of synthetic index entries at one equal-score candidate per second previ
 
 Run `make measure-review`. The input copies the five-second synthetic movie and varies only the timeline metadata. It uses five events per second including one note per minute, one indexed change every 400 ms and alternating loud and quiet seconds. A temporary folder supplies the menu's input. This measures the CLI pipe, AppKit construction, viewport calculations and timeline drawing into a bitmap. It excludes video playback, physical display updates and human reaction time.
 
-Medians in milliseconds on one Mac, from 2cf9d17 to the buffered reader, grouped menus and playback marks. Five opens, 25 full-width zoom changes and 125 zoom changes near one minute per length. The baseline used the same harness with the old menu reader exposed and no menu depth assertion. Runs were separate and system load varied.
+Medians in milliseconds on one Mac, from 2cf9d17 to 733213f with the single-response reader, grouped menus and playback marks. Five opens, 25 full-width zoom changes and 125 zoom changes near one minute per length. The baseline used the same harness with the old menu reader exposed and no menu depth assertion. Runs were separate and system load varied.
 
 | Minutes | CLI through decoding | Window and layout | Full zoom | Minute zoom |
 |---:|---:|---:|---:|---:|
-| 30 | 69.57 → 29.77 | 54.40 → 38.50 | 1.370 → 0.333 | 0.088 → 0.025 |
-| 480 | 4506.68 → 379.81 | 309.91 → 42.74 | 21.931 → 3.903 | 0.558 → 0.026 |
+| 30 | 69.57 → 26.75 | 54.40 → 42.34 | 1.370 → 0.267 | 0.088 → 0.019 |
+| 480 | 4506.68 → 356.80 | 309.91 → 41.60 | 21.931 → 2.989 | 0.558 → 0.019 |
 
-Three paired runs of the same opening and zoom workload at 2cf9d17 and f30acf3 used `/usr/bin/time -l` with the order reversed in the middle pair. Each run created both synthetic inputs and opened each five times. This excludes bitmap drawing, replaying marks and checking submenus. Median elapsed time fell from 26.13 to 3.22 s, and median CPU time (user plus system) from 26.14 to 3.05 s. Median maximum resident size rose from 165.3 to 173.7 MB. The three peaks ranged from 157.1 to 166.0 MB before and 167.5 to 189.6 MB after. Median peak memory footprint was 131.9 and 131.7 MB respectively.
+Three paired runs of the same opening and zoom workload at 2cf9d17 and 733213f used `/usr/bin/time -l` with the order reversed in the middle pair. Each run created both synthetic inputs and opened each five times. This excludes bitmap drawing, restoring marks and checking submenus. Median elapsed time fell from 26.43 to 2.72 s, and median CPU time (user plus system) from 26.26 to 2.43 s. Median maximum resident size fell from 158.8 to 127.3 MB. The three peaks ranged from 149.6 to 159.1 MB before and 125.8 to 127.3 MB after. Median peak memory footprint was 129.8 and 81.5 MB respectively.
 
-First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 124.98 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
+A separate repeated-open check at f30acf3 showed growth in empty large allocations in `vmmap`. Only live recording updates now use line-by-line parsing. Single replies are read in full and only notes allocate annotation details. Across three alternating pairs of 20 opens and zoom sequences per run with the 480-minute input, median maximum resident size fell from 218.9 MB at f30acf3 to 127.3 MB at 733213f. Median CPU time per run fell from 10.40 to 8.29 s.
 
-The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.746 and 0.874 ms for 30 minutes, 0.824 and 0.947 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
+First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 125.99 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
 
-Restoring all playback marks took 0.354 ms for 30 minutes and 5.963 ms for 480 minutes (five-run medians, excluding the initial set of sound ranges). A separate 480-minute probe took 10,166 ms at d52a674 and 6.27 ms after switching to a single set intersection and subtraction. Looking up a Swift IndexSet range view separately for each mark repeatedly scanned the set. During playback the player binary searches the playable ranges. Updating the first 60 ms of each of 14,400 sound ranges took 2.959 ms in total, with the first 30 ms unavailable.
+The harness draws the full timeline into a bitmap 50 times each with no playback marks and with every sound marked. Median times were 0.788 and 0.913 ms for 30 minutes, 0.856 and 1.004 ms for 480 minutes. An initial implementation drawing all 14,400 played ranges individually took 3.585 ms in a separate 51-draw median. The current renderer groups neighboring display columns with equal playback status.
+
+Restoring all playback marks took 0.358 ms for 30 minutes and 6.208 ms for 480 minutes (five-run medians, excluding the initial set of sound ranges). A separate 480-minute probe took 10,166 ms at d52a674 and 6.27 ms after switching to a single set intersection and subtraction. Looking up a Swift IndexSet range view separately for each mark repeatedly scanned the set. During playback the player binary searches the playable ranges. Updating the first 60 ms of each of 14,400 sound ranges took 3.182 ms in total, with the first 30 ms unavailable.
 
 Eight alternating pairs of `spka events INPUT` runs on the 480-minute synthetic index returned byte-identical output for 144,000 rows (4,314,843 bytes). Buffering the output reduced median wall time from 217.38 to 93.61 ms, with child system CPU time falling from 77.51 to 9.20 ms. Each output was read through a pipe into memory. A separate one-second clip from an hour of synthetic video at 1 fps and 60,000 drag events preserved the event bytes in time order, with late notes and with 4,000 notes at one time. End-to-end timings varied with encoder load. The measured pipe speedup does not predict encoding time.
 

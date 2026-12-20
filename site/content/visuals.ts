@@ -190,7 +190,7 @@ export function renderVisual(name: string, lang: Locale, renderIsland: IslandRen
       </div>
     </div>
     <div class="bar-row">
-      <div class="bar-label">${ko ? "CLI 응답 지연 (중앙값)" : "CLI latency (median, 50 calls)"}</div>
+      <div class="bar-label">${ko ? "CLI 응답 지연 (50회씩 5세트)" : "CLI latency (5 runs of 50 calls)"}</div>
       <div class="bar-track-group">
         <div class="bar-item"><span class="bar-fill is-blue" style="width:${100 * MEASURED.statusMs / MEASURED.eventMs}%"></span><span class="mono">${MEASURED.statusMs.toFixed(2)} ms · spka status</span></div>
         <div class="bar-item"><span class="bar-fill is-red" style="width:100%"></span><span class="mono">${MEASURED.eventMs.toFixed(2)} ms · spka event (disk fsync)</span></div>
