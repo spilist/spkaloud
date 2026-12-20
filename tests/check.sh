@@ -110,6 +110,7 @@ PYTHON
     grep 'src="after/2200.png"' "$out/explicit-pair/comparison.html"
     grep 'src="after/voice.wav"' "$out/explicit-pair/comparison.html"
     grep 'href="before/evidence.json"' "$out/explicit-pair/comparison.html"
+    grep 'After action: 2300 ms' "$out/explicit-pair/comparison.html"
     grep 'Excerpt window: 458–3458 ms' "$out/explicit-pair/comparison.html"
     if grep -F "$SPKA_HOME" "$out/explicit-pair/comparison.html"; then exit 1; fi
     test -s "$out/explicit-pair/after/2200.png"

@@ -581,8 +581,7 @@ fn comparison_page(before: &Value, after: &Value) -> Result<String> {
                 &format!("{label} at {ms} ms"),
             )
         };
-        let mut context = String::new();
-        let mut nearby_count = 0usize;
+        let mut frame_times = Vec::new();
         for frame in evidence["frames"]
             .as_array()
             .context("Missing comparison frames")?
@@ -592,7 +591,16 @@ fn comparison_page(before: &Value, after: &Value) -> Result<String> {
                 .and_then(|s| s.strip_suffix(".png"))
                 .context("Invalid comparison frame name")?
                 .parse()?;
-            if ms != at {
+            frame_times.push(ms);
+        }
+        let outcome = frame_times.iter().copied().filter(|&ms| ms > at).max();
+        let outcome_html = outcome
+            .map(|ms| frame_picture(ms, &format!("After action: {ms} ms")))
+            .unwrap_or_default();
+        let mut context = String::new();
+        let mut nearby_count = 0usize;
+        for ms in frame_times {
+            if ms != at && Some(ms) != outcome {
                 nearby_count += 1;
                 context.push_str(&frame_picture(ms, &format!("{ms} ms")));
             }
@@ -623,10 +631,10 @@ fn comparison_page(before: &Value, after: &Value) -> Result<String> {
         };
         let nearby = if nearby_count > 0 {
             format!(
-                r#"<details><summary>Nearby frames ({nearby_count})</summary>{context}</details>"#
+                r#"<details><summary>Other sampled frames ({nearby_count})</summary>{context}</details>"#
             )
         } else {
-            "<p>No other nearby frames sampled.</p>".into()
+            String::new()
         };
         let audio = if evidence["audio"].is_string() {
             format!(
@@ -636,7 +644,7 @@ fn comparison_page(before: &Value, after: &Value) -> Result<String> {
             format!("<p>Excerpt window: {from}–{to} ms. No audio excerpt available.</p>")
         };
         Ok(format!(
-            r#"<section><h2>{label}</h2>{}{audio}<p><a href="{dir}/evidence.json">Notes, events and coverage</a></p>{marked}{nearby}</section>"#,
+            r#"<section><h2>{label}</h2>{}{outcome_html}{audio}<p><a href="{dir}/evidence.json">Notes, events and coverage</a></p>{marked}{nearby}</section>"#,
             frame_picture(at, &format!("Selected time: {at} ms")),
         ))
     };
@@ -656,7 +664,7 @@ audio {{ max-width: 100%; }}
 details {{ margin-top: 0.75rem; }}
 </style>
 <h1>Compare recordings</h1>
-<p>Check the same action in both recordings. These are sampled frames, not a verdict. Open the nearby frames to check what happened next.</p>
+<p>Check the same action and the frame after it in both recordings. These are sampled frames, not a verdict.</p>
 <main>{before}{after}</main>
 </html>
 "#
