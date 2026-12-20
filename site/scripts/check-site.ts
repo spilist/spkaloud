@@ -154,11 +154,14 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     const landing = fs.readFileSync(path.join(DIST, locale, "index.html"), "utf8");
     const release = landing.match(/\/releases\/tag\/v([\d.]+)"/)?.[1];
     assert(release && formula.includes(`tag: "v${release}"`), "Release link differs from the Homebrew tag");
+    if (cargoVersion && !cargoVersion.includes("-")) {
+      assert(cargoVersion === release, "Stable Cargo version differs from the Homebrew tag");
+    }
     const sizes = fs.readFileSync(path.join(DIST, locale, "docs/measurements/index.html"), "utf8");
     const markdown = fs.readFileSync(path.join(DIST, locale, "docs/measurements.md"), "utf8");
     for (const page of [landing, sizes, markdown]) {
       const content = page.replace(/<[^>]+>/g, " ");
-      for (const size of ["2 MB", "5.7 MB", "55.2 MB", "166 MB", "331 MB"]) {
+      for (const size of ["2.2 MB", "5.7 MB", "55.2 MB", "166 MB", "331 MB"]) {
         assert(content.includes(size), `Missing ${size} on ${locale || "English"} storage guide`);
       }
       assert(content.includes(locale ? "예상치" : "estimates"), "Missing distinction between recordings and estimates");
@@ -166,7 +169,7 @@ async function checkStaticAndFalsifiability(): Promise<void> {
       assert(!/measurements &|proof boundaries|bench-card|bar-list|Lean 4|TLA\+|검증 경계|1958 ms/i.test(content), "Technical data on a user page");
       assert(!page.includes("data-island="), "Developer interaction loaded on home or storage page");
     }
-    assert(/class="hero-meta-inline".*href="#measurements".*2 MB/.test(landing), "Storage missing from the first screen");
+    assert(/class="hero-meta-inline".*href="#measurements".*2\.2 MB/.test(landing), "Storage missing from the first screen");
     assert(landing.includes("spka menu") && landing.includes("brew install"), "Missing start command on landing page");
     assert(landing.includes(locale ? "/demo/compare/comparison.ko.html" : "/demo/compare/comparison.html"), "Wrong report language");
     for (const guide of ["", "install/", "recording/", "reviewing/"]) {
@@ -176,6 +179,7 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     const cliGuide = fs.readFileSync(path.join(DIST, locale, "docs/cli.md"), "utf8");
     const sample = cliGuide.match(/\(\n  export SPKA_HOME[^]*?\n\)/)?.[0];
     const readme = fs.readFileSync(path.join(ROOT, locale ? "README.ko.md" : "README.md"), "utf8");
+    assert(readme.includes(`/releases/tag/v${release})`), "README release link differs from the Homebrew tag");
     assert(sample && readme.includes(sample), "The CLI example differs from the README");
     const install = fs.readFileSync(path.join(DIST, locale, "docs/install.md"), "utf8");
     assert(install.includes(`stable ${release}`) || install.includes(`안정판 ${release}`), "Wrong stable version in install guide");

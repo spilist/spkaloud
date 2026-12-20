@@ -1,7 +1,7 @@
 class Spkaloud < Formula
   desc "Record and review local screen and microphone feedback"
   homepage "https://github.com/spilist/spkaloud"
-  url "https://github.com/spilist/spkaloud.git", using: :git, tag: "v0.5.0"
+  url "https://github.com/spilist/spkaloud.git", using: :git, tag: "v0.6.0"
   license "MIT"
   head "https://github.com/spilist/spkaloud.git", using: :git, branch: "main"
 

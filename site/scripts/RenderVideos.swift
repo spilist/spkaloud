@@ -512,7 +512,7 @@ func generateFixedSample(outDir: URL) throws {
 
     let bytes = try FileManager.default.attributesOfItem(atPath: mp4URL.path)[.size] as? Int ?? 0
     let manifest = """
-    {"id":"2026-12-20-00-00-00-000","bytes":\(bytes),"durationMs":4000,"microphone":false,"scope":"window","input":"off","droppedVideo":0,"version":"0.5.0"}
+    {"id":"2026-12-20-00-00-00-000","bytes":\(bytes),"durationMs":4000,"microphone":false,"scope":"window","input":"off","droppedVideo":0}
     """
     try manifest.write(to: outDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 }

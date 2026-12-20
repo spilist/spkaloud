@@ -14,7 +14,7 @@
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds [the stable 0.5.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.5.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds [the stable 0.6.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.6.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -44,13 +44,11 @@ The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CL
 
 For local development, quit any running copy and use `make run DEBUG=1`. Look for **Dev · Debug** under Quit. Both `make run` and `make install` use the sole valid Apple Development identity when available. With none, they default to ad hoc signing. With several, set `SIGN_IDENTITY` to a certificate fingerprint or `-` for ad hoc signing. Unlock the login keychain if prompted. Changing from ad hoc signing can require fresh permissions. An incompatible update of a certificate-signed copy stops before replacement. Run `make run` after quitting to disable diagnostics.
 
-**Development build 0.6.0-dev** adds sound cues, playback progress, resume and checks for changed files on export. To try these examples, quit the installed menu and run `make run` from the checkout. Use `target/local/spkaloud Dev.app/Contents/MacOS/spka` for its CLI.
-
 </details>
 
 ## App and recording sizes
 
-The spkaloud 0.5.0 app takes about 2 MB on your Mac.
+The spkaloud 0.6.0 app installed with Homebrew takes about 2.2 MB.
 
 | Recording time | MP4 size |
 |---|---:|
@@ -78,7 +76,7 @@ Missed the moment? Press **⌃⌥A** while recording. Before drawing, use **←*
 
 When the menu bar is hidden, a small indicator can show elapsed time and the available shortcut over a captured window or a verified separate app. Display and region recordings keep the status in the menu bar to avoid filming the indicator.
 
-A checkmark briefly replaces the recording icon after the note reaches disk. Click an orange square in review or open **Notes** to jump to any mark, even when several overlap. Use the five-second rewind button to replay the lead-in within your selection. Vertical bars mark host events. Hover to see their names. Choose **Movie + Events** to include them in an excerpt. Explicit notes are saved separately from the movie even with Interactions off.
+A checkmark briefly replaces the recording icon after the note reaches disk. Click an orange square in review or open **Notes** to jump to any mark, even when several overlap. Use the five-second rewind button to replay the lead-in within your selection. Vertical bars mark host events. Hover to see their names. To include them in a clip, choose a format with **Events** in its name. Explicit notes are saved separately from the movie even with Interactions off.
 
 ### First-run permissions
 
@@ -100,7 +98,7 @@ The development and installed apps have separate Input Monitoring permissions. C
 **Ask an agent on this Mac.** Choose **Save & Copy Request…** for the selection or **Copy Original Review Request** for the entire recording and its event log. Paste the request into your agent. The clipboard contains instructions and local paths. Check where the agent processes files before pasting.
 
 <details>
-<summary>Review controls and playback in 0.6.0-dev</summary>
+<summary>Playback and clip selection</summary>
 
 Open **Recent Recordings** to see a thumbnail, duration and MP4 size for each recording. Hold ⌥ while choosing a recording to copy its original review request. Hover over the timeline to preview, pinch to zoom and scroll sideways to pan. **Select All** restores the full timeline and keeps your place.
 

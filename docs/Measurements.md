@@ -139,9 +139,14 @@ make model TLA_JAR=/absolute/path/to/tla2tools.jar
 
 ## Scrolling text
 
-The signed 0.5.0 app on this Mac totaled 2,103,922 bytes. An ad hoc bundle from the v0.5.0 tag totaled 2,049,062 bytes. Both count the regular files inside the bundle. The README rounds to the nearest decimal MB.
+All sizes are in bytes. App sizes sum the files inside each bundle. MP4 sizes exclude sidecar files.
 
-The v0.5.0 fixture build produced 5,701,870 bytes in one minute and 55,180,364 bytes in ten minutes, with zero reported video drops in both runs. The MP4 counts exclude sidecar files. The 30-minute and one-hour estimates multiply the ten-minute byte count by three and six before rounding.
+| Release | Ad hoc app | Certificate-signed app | 1 min MP4 | 10 min MP4 |
+|---|---:|---:|---:|---:|
+| 0.5.0 | 2,049,062 | 2,103,922 | 5,701,870 | 55,180,364 |
+| 0.6.0 | 2,204,934 | 2,259,794 | 5,701,882 | 55,180,568 |
+
+All four runs reported zero dropped video frames. The README uses the ad hoc build produced by the Homebrew formula and decimal MB. The 30-minute and one-hour estimates multiply the ten-minute byte count by three and six before rounding.
 
 Use the tag's `make check` fixture binaries with `bash tools/Profile.sh` and FFmpeg with drawtext. Repeat with `-t 600` in place of `-t 60`. The encoder gets synthetic scrolling 20 px text at 2560 × 1440 and 10 fps plus a 440 Hz tone at 48 kHz. The final two seconds hold the picture. In both runs Tesseract matched 38 repetitions of the test phrase at `00:30.500`. The input comes from a file. Live screen capture and microphone delivery remain unmeasured here.
 

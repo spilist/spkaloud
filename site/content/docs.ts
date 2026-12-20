@@ -308,7 +308,7 @@ Record the same action after a fix. In the sample report, switch between **At th
 
 ## Compare recordings {#compare}
 
-Use the position of the same action in each video, measured from the start of that file. The sample report uses ${version}. In ${stableVersion} you can view the frames for each recording separately.
+Enter the position of the same action in each recording. Switch between **At the action** and **Just after** in the [sample report](${reportPath("en")}) to compare both recordings at once.
 
 \`\`\`sh
 spka compare before.mp4 after.mp4 00:01.958 00:01.420 --out pair &&
@@ -354,7 +354,7 @@ ${reviewHelp}
 
 ## 비교 보고서 만들기 {#compare}
 
-같은 동작이 각 영상의 몇 분 몇 초에 나오는지 입력하세요. 예시 보고서는 ${version}에서 만들었습니다. ${stableVersion}에서는 각 녹화의 장면을 따로 볼 수 있습니다.
+같은 동작이 각 영상의 몇 분 몇 초에 나오는지 입력하세요. [예시 보고서](${reportPath("ko")})에서 **동작 순간**과 **직후 화면**을 번갈아 누르면 두 영상이 함께 바뀝니다.
 
 \`\`\`sh
 spka compare before.mp4 after.mp4 00:01.958 00:01.420 --out pair &&
