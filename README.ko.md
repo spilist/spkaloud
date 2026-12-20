@@ -1,6 +1,6 @@
 # spkaloud
 
-[English](README.md) · [설치](#설치) · [CLI](#cli) · [성능](#성능) · [MIT](LICENSE)
+[웹사이트 · 문서](https://spkaloud.stdy.blog/ko/) · [English](README.md) · [설치](#설치) · [CLI](#cli) · [성능](#성능) · [llms.txt](https://spkaloud.stdy.blog/ko/llms.txt) · [MIT](LICENSE)
 
 **Mac에서 화면과 목소리를 녹화하고, 내 에이전트에게 문제 전후를 보여 주세요.**
 

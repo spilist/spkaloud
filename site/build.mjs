@@ -356,7 +356,13 @@ function renderLayout({
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:url" content="${SITE_URL}${canonicalPath}">
-  <meta property="og:image" content="${SITE_URL}/media/review.png">
+  <meta property="og:image" content="${SITE_URL}/media/${lang === "ko" ? "og-ko.png" : "og-en.png"}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${escapeHtml(title)}">
+  <meta name="twitter:description" content="${escapeHtml(description)}">
+  <meta name="twitter:image" content="${SITE_URL}/media/${lang === "ko" ? "og-ko.png" : "og-en.png"}">
   <link rel="stylesheet" href="/styles/main.css">
 </head>
 <body>

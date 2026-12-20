@@ -1,6 +1,6 @@
 # spkaloud
 
-[한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [MIT](LICENSE)
+[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [llms.txt](https://spkaloud.stdy.blog/llms.txt) · [MIT](LICENSE)
 
 **Record your Mac screen and voice. Show your agent what happened before and after a problem.**
 

@@ -81,6 +81,8 @@ async function checkStaticAndFalsifiability() {
     "media/share-ko.mp4",
     "media/verify-en.mp4",
     "media/verify-ko.mp4",
+    "media/og-en.png",
+    "media/og-ko.png",
   ]) {
     const full = path.join(DIST, required);
     assert(fs.existsSync(full) && fs.statSync(full).size > 0, `Missing or empty ${required}`);
@@ -264,18 +266,58 @@ class Probe: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             let js = """
-            JSON.stringify({
-              overflow: document.documentElement.scrollWidth - window.innerWidth,
-              brokenImgs: [...document.querySelectorAll('img')].filter(i => {
-                const d = i.closest('details');
-                if (d && !d.open) return false;
-                return i.loading !== 'lazy' && (!i.complete || i.naturalWidth === 0);
-              }).map(i => i.getAttribute('src')),
-              codeColors: [...document.querySelectorAll('.install-block code, .step-cmd code')].slice(0, 2).map(el => {
-                const cs = getComputedStyle(el);
-                return { fg: cs.color, bg: cs.backgroundColor };
-              })
-            })
+            (() => {
+              const res = {
+                overflow: document.documentElement.scrollWidth - window.innerWidth,
+                brokenImgs: [...document.querySelectorAll('img')].filter(i => {
+                  const d = i.closest('details');
+                  if (d && !d.open) return false;
+                  return i.loading !== 'lazy' && (!i.complete || i.naturalWidth === 0);
+                }).map(i => i.getAttribute('src')),
+                codeColors: [...document.querySelectorAll('.install-block code, .step-cmd code')].slice(0, 2).map(el => {
+                  const cs = getComputedStyle(el);
+                  return { fg: cs.color, bg: cs.backgroundColor };
+                }),
+                flowDarkOk: true,
+                timelineOk: true,
+                hostOk: true
+              };
+              const flowNode = document.querySelector('.flow-node');
+              if (flowNode) {
+                const lightBg = getComputedStyle(flowNode).backgroundColor;
+                document.documentElement.setAttribute('data-theme', 'dark');
+                const darkBg = getComputedStyle(flowNode).backgroundColor;
+                const darkFg = getComputedStyle(flowNode).color;
+                res.flowDarkOk = darkBg !== lightBg && darkBg !== darkFg;
+                document.documentElement.removeAttribute('data-theme');
+              }
+              const et = document.querySelector('[data-explorable-timeline]');
+              if (et) {
+                et.querySelector('[data-et-jump="2300"]').click();
+                const tag = et.querySelector('[data-et-frame-tag]').textContent;
+                const around = et.querySelector('[data-et-around-text]').textContent;
+                const clipSlider = et.querySelector('[data-et-clip-slider]');
+                clipSlider.value = '1000';
+                clipSlider.dispatchEvent(new Event('input', { bubbles: true }));
+                const rebase = et.querySelector('[data-et-rebase]').textContent;
+                res.timelineOk = tag === '2300.png' && around === 'around [800, 3800)' && rebase.includes('958 ms');
+              }
+              const eh = document.querySelector('[data-explorable-host]');
+              if (eh) {
+                const st = () => eh.querySelector('[data-eh-status]').textContent;
+                const hit = (k) => eh.querySelector('[data-eh-event="' + k + '"]').click();
+                const seq = [];
+                hit('sent'); seq.push(st());
+                hit('reply'); seq.push(st());
+                hit('apply-v2'); seq.push(st());
+                hit('confirm-v1'); seq.push(st());
+                hit('confirm-v2'); seq.push(st());
+                hit('fail'); seq.push(st());
+                hit('sent'); seq.push(st());
+                res.hostOk = JSON.stringify(seq) === JSON.stringify(['unverified','unverified','applied (v2)','applied (v2)','confirmed','unverified','ambiguous']);
+              }
+              return JSON.stringify(res);
+            })()
             """
             webView.evaluateJavaScript(js) { res, err in
                 if let err { fputs("JS_ERR: \\(err)\\n", stderr); exit(2) }
@@ -317,6 +359,9 @@ app.run()
         const report = JSON.parse(out);
         assert(report.overflow <= 1, `Horizontal overflow (${report.overflow}px) at ${route} (${width}px)`);
         assert(report.brokenImgs.length === 0, `Broken images at ${route}: ${report.brokenImgs.join(", ")}`);
+        assert(report.flowDarkOk, `Dark mode .flow-node contrast regression at ${route}`);
+        assert(report.timelineOk, `Explorable timeline interaction check failed at ${route}`);
+        assert(report.hostOk, `Explorable host state machine check failed at ${route}`);
         for (const pair of report.codeColors) {
           assert(pair.fg !== pair.bg, `Zero-contrast code element at ${route}: ${JSON.stringify(pair)}`);
         }

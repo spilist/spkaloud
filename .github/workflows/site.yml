@@ -1,0 +1,32 @@
+name: Site Verification
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "skills/**"
+      - "Cargo.toml"
+      - "Makefile"
+      - ".github/workflows/site.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "skills/**"
+      - "Cargo.toml"
+      - "Makefile"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+jobs:
+  site-check:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and verify site
+        run: make site-check
