@@ -168,7 +168,9 @@ struct SoundProgress {
         loading = nil
         audio = current
         issue = current == nil ? .audio : nil
-        if let asset = current?.assetTrack, !track.sound.ranges.isEmpty {
+        if current == nil {
+            track.sound.limit(to:IndexSet())
+        } else if let asset = current?.assetTrack, !track.sound.ranges.isEmpty {
             loading = Task { [weak self] in
                 let segments = try? await asset.load(.segments)
                 guard !Task.isCancelled, let self else { return }
@@ -187,6 +189,7 @@ struct SoundProgress {
     private func fail() {
         issue = .movie
         stop()
+        track.sound.limit(to:IndexSet())
         updated?()
     }
 

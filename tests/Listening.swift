@@ -68,6 +68,7 @@ extension MenuFlow {
             track.select(3400)
             output(1)
             precondition(!remaining.isEnabled)
+            precondition(picker.shows(label("무음으로 재생·저장 · 조작 기록 제외","Muted preview and file · No events")))
             picker.toggle()
             await waitForPlayback { track.cursor >= 3650 }
             picker.toggle()
@@ -186,7 +187,11 @@ extension MenuFlow {
                 await waitForPlayback { failed.panel.isVisible && failed.shows(warning) }
                 precondition(!failed.button("playRemaining").isEnabled)
                 precondition(failed.button("toggle").isEnabled == canPlay)
-                precondition(failed.track.sound.played.isEmpty)
+                let sound = failed.track.sound
+                precondition(sound.played.isEmpty && sound.unavailable == IndexSet(integersIn:0..<1000))
+                precondition(sound.remaining(in:failed.track.selection) == 0)
+                let row = failed.jumps(label("소리 ","Sound ")).items[1]
+                precondition(row.title.hasSuffix(label("소리 재생 불가","Audio unavailable")))
                 failed.panel.performClose(nil)
             }
             _ = await failed.choose()
