@@ -1,13 +1,29 @@
 import AppKit
 
 struct Tick: Decodable {
+    enum Kind:String { case action, drag, host, annotation }
+    final class Note: Decodable, Sendable {
+        let ms:Int
+        let rect:[Double]?
+        let untilMs:Int?
+        let markedMs:Int?
+        let text:String?
+    }
+
     let ms:Int
-    let kind:String
+    let kind:Kind
     let name:String?
-    let rect:[Double]?
-    let untilMs:Int?
-    let markedMs:Int?
-    let text:String?
+    let note:Note?
+
+    private enum Key:CodingKey { case ms, kind, name }
+
+    init(from decoder:Decoder) throws {
+        let fields = try decoder.container(keyedBy:Key.self)
+        ms = try fields.decode(Int.self,forKey:.ms)
+        kind = Kind(rawValue:try fields.decode(String.self,forKey:.kind)) ?? .action
+        name = kind == .host ? try fields.decodeIfPresent(String.self,forKey:.name) : nil
+        note = kind == .annotation ? try Note(from:decoder) : nil
+    }
 }
 
 func clockLabel(_ ms:Int) -> String {
@@ -33,7 +49,7 @@ func clockLabel(_ ms:Int) -> String {
     private let step:Int
     private let levels:[Int?]
     private let changes:[Int]
-    let notes:[Tick]
+    let notes:[Tick.Note]
     private var handle = 0
     private(set) var origin = 0
     private(set) var span:Int
@@ -57,7 +73,7 @@ func clockLabel(_ ms:Int) -> String {
         end = position?.selection.upperBound ?? duration
         cursor = min(duration-1,max(0,summary.focusMs ?? position?.cursor ?? 0))
         ticks = summary.ticks ?? []
-        notes = ticks.filter { $0.kind == "annotation" }
+        notes = ticks.compactMap(\.note)
         step = max(1,summary.intervalMs ?? 1000)
         levels = summary.levels ?? []
         changes = (summary.changes ?? []).compactMap { $0.count == 2 ? $0[0] : nil }.sorted()
@@ -75,7 +91,7 @@ func clockLabel(_ ms:Int) -> String {
         rebuild()
     }
 
-    var currentNote:Tick? {
+    var currentNote:Tick.Note? {
         let index = notes.lowerBound(cursor+1) { $0.ms }
         return index == 0 ? nil : notes[index-1]
     }
@@ -87,18 +103,18 @@ func clockLabel(_ ms:Int) -> String {
     private func rebuild() {
         var points = [Int](repeating:-1,count:2*(Int((8+usable)/4)+1))
         visibleTicks.removeAll(keepingCapacity:true)
-        for tick in visible(ticks,{ $0.ms }) {
-            if tick.kind == "annotation" {
-                visibleTicks.append(tick)
+        for i in visible(ticks,{ $0.ms }).indices {
+            if ticks[i].kind == .annotation {
+                visibleTicks.append(ticks[i])
                 continue
             }
-            let col = Int(x(tick.ms)/4)*2 + (tick.kind == "host" ? 1 : 0)
+            let col = Int(x(ticks[i].ms)/4)*2 + (ticks[i].kind == .host ? 1 : 0)
             let index = points[col]
             if index < 0 {
                 points[col] = visibleTicks.count
-                visibleTicks.append(tick)
-            } else if visibleTicks[index].kind == "drag" {
-                visibleTicks[index] = tick
+                visibleTicks.append(ticks[i])
+            } else if visibleTicks[index].kind == .drag {
+                visibleTicks[index] = ticks[i]
             }
         }
         visibleChanges.removeAll(keepingCapacity:true)
@@ -174,7 +190,7 @@ func clockLabel(_ ms:Int) -> String {
         guard abs(p.y-15)<7 else { return nil }
         let matches = visibleTicks.lazy.filter { abs(self.x($0.ms)-p.x)<=6 }
         func distance(_ tick:Tick) -> CGFloat {
-            abs(x(tick.ms)-p.x) + (tick.kind == "annotation" ? 0 : tick.kind == "host" ? 7 : 14)
+            abs(x(tick.ms)-p.x) + (tick.kind == .annotation ? 0 : tick.kind == .host ? 7 : 14)
         }
         return matches.min { distance($0)<distance($1) }
     }
@@ -187,7 +203,7 @@ func clockLabel(_ ms:Int) -> String {
         if p.y >= 21, let gap = sound.gap(at:ms) {
             toolTip = label("녹음 누락 ","Recording gap ")+clockLabel(gap.lowerBound)+" – "+clockLabel(gap.upperBound)
         } else {
-            toolTip = (tick?.name ?? tick?.text).map { clockLabel(ms)+" · "+$0 } ?? baseHint
+            toolTip = (tick?.name ?? tick?.note?.text).map { clockLabel(ms)+" · "+$0 } ?? baseHint
         }
         hover?(ms,p.x)
     }
@@ -225,18 +241,18 @@ func clockLabel(_ ms:Int) -> String {
             NSRect(x:8+usable*CGFloat(origin)/CGFloat(duration),y:0,width:max(2,usable*CGFloat(span)/CGFloat(duration)),height:2).fill()
         }
         NSColor.controlAccentColor.setFill()
-        for tick in visibleTicks where tick.kind != "annotation" {
+        for tick in visibleTicks where tick.kind != .annotation {
             let point = x(tick.ms)
-            if tick.kind == "drag" { NSRect(x:point,y:13,width:2,height:4).fill() }
-            else if tick.kind == "host" { NSRect(x:point-1,y:10,width:2,height:10).fill() }
+            if tick.kind == .drag { NSRect(x:point,y:13,width:2,height:4).fill() }
+            else if tick.kind == .host { NSRect(x:point-1,y:10,width:2,height:10).fill() }
             else { NSBezierPath(ovalIn:NSRect(x:point-2.5,y:12,width:5,height:5)).fill() }
         }
         for ms in [start,end] { NSBezierPath(roundedRect:NSRect(x:x(ms)-4,y:0,width:8,height:bounds.height),xRadius:3,yRadius:3).fill() }
         NSColor.systemRed.setFill()
         for gap in missing { NSRect(x:gap.minX,y:21,width:gap.width,height:3).fill() }
         NSColor.systemOrange.setFill()
-        for tick in visibleTicks where tick.kind == "annotation" {
-            if let until = tick.untilMs {
+        for tick in visibleTicks where tick.kind == .annotation {
+            if let until = tick.note?.untilMs {
                 NSRect(x:x(tick.ms),y:14,width:max(0,x(until)-x(tick.ms)),height:2).fill()
             }
             NSRect(x:x(tick.ms)-4,y:11,width:8,height:8).fill()
@@ -252,7 +268,7 @@ func clockLabel(_ ms:Int) -> String {
         let a = abs(x(start)-p.x), b = abs(x(end)-p.x)
         handle = min(a,b) <= 8 ? (a < b ? -1 : 1) : 0
         if let tick = hit(p),
-           handle == 0 || tick.kind == "annotation" {
+           handle == 0 || tick.kind == .annotation {
             handle = 0
             select(tick.ms)
         } else { mouseDragged(with:event) }

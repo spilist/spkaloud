@@ -56,9 +56,9 @@ struct Recent: Decodable {
     let picture = NSView()
     let type = NSPopUpButton()
     let panel:NSPanel
-    private var notes:[Tick] { track.notes }
+    private var notes:[Tick.Note] { track.notes }
     private var sounds:[Range<Int>] { track.sound.ranges }
-    private var chosenNote:Tick?
+    private var chosenNote:Tick.Note?
     private let outline = NSView()
     private let caption = NSTextField(labelWithString:"")
     private var ready:NSKeyValueObservation?

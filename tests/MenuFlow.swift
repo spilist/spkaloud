@@ -20,6 +20,14 @@ import AppKit
         precondition(updates.count == 4 && updates[0].elapsedMs == 10 && updates[1].level == 7)
         precondition(updates[2].savedAnnotationMs == 40 && final?.durationMs == 100)
         precondition((try? Response.read(input(replies))) == nil)
+        let timeline = """
+        {"ticks":[{"ms":1,"kind":"drag"},{"ms":2,"kind":"host","name":"annotation"},
+                  {"ms":2,"kind":"annotation","text":"여기"},{"ms":3,"kind":"click"}]}
+        """
+        let ticks = try! Response.read(input(timeline)).ticks!
+        precondition(ticks.map(\.kind) == [.drag,.host,.annotation,.action])
+        precondition(ticks[1].name == "annotation" && ticks[1].note == nil)
+        precondition(ticks[2].note?.ms == 2 && ticks[2].note?.text == "여기")
     }
 
     static func main() {
@@ -128,7 +136,7 @@ import AppKit
                 }
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
                 track.hover?(nil,0)
-                precondition(summary.ticks?.first(where:{ $0.kind == "annotation" })?.text == "여기")
+                precondition(track.notes.first?.text == "여기")
                 let menu = picker.jumps(label("메모 ","Notes "))
                 menu.performActionForItem(at:1)
                 precondition(track.cursor == 1250)
