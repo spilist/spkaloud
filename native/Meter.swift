@@ -3,9 +3,9 @@ import Accelerate
 
 struct Meter {
     private var peaks = [Float?]()
-    private let interval:Double
+    private let decodedInterval:Double?
 
-    init(intervalMs:Int = 1000) { interval = Double(intervalMs)/1000 }
+    init(intervalMs:Int? = nil) { decodedInterval = intervalMs.map { Double($0)/1000 } }
     private var through = 0.0
     private var gaps = [[Int]]()
     private var gap = 0.0
@@ -59,15 +59,15 @@ struct Meter {
                 guard let data = buffer.mData, buffer.mDataByteSize > 0 else { continue }
                 let size = Int(buffer.mDataByteSize)
                 var value:Float = 0
-                switch format.mBitsPerChannel {
-                case 32 where float:
+                switch (format.mBitsPerChannel,decodedInterval) {
+                case (32,_) where float:
                     vDSP_maxmgv(data.assumingMemoryBound(to:Float.self),1,&value,vDSP_Length(size/4))
-                case 16 where signed && interval != 1:
+                case (16,let interval?) where signed:
                     let data = data.assumingMemoryBound(to:Int16.self)
                     var pos = 0
                     while pos < size/2 {
                         let t = time + Double(pos)/format.mSampleRate
-                        guard t <= 1801 else { break }
+                        guard t < 604800, t/interval < 604800 else { break }
                         let index = Int(t/interval)
                         let stop = min(size/2,pos+max(1,Int(((Double(index+1)*interval-t)*format.mSampleRate).rounded())))
                         var top:UInt16 = 0
@@ -76,11 +76,11 @@ struct Meter {
                         pos = stop
                     }
                     continue
-                case 16 where signed:
+                case (16,nil) where signed:
                     for x in UnsafeBufferPointer(start:data.assumingMemoryBound(to:Int16.self),count:size/2) {
                         value = max(value,Float(x.magnitude)/32768)
                     }
-                case 32 where signed:
+                case (32,_) where signed:
                     for x in UnsafeBufferPointer(start:data.assumingMemoryBound(to:Int32.self),count:size/4) {
                         value = max(value,Float(x.magnitude)/2147483648)
                     }
@@ -93,7 +93,7 @@ struct Meter {
         window = max(window,peak)
         hot = peak >= 0.99 ? hot+duration : 0
         longestHot = max(longestHot,hot)
-        record(peak,Int(time/interval))
+        record(peak,Int(time/(decodedInterval ?? 1)))
     }
 
     mutating func report(_ now:Double) {

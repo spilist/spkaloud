@@ -161,6 +161,7 @@ PYTHON
     target/release/spka compare "$out/silent.mp4" "$out/silent.mp4" 100 500 --out "$out/silent-pair" | grep 'comparison.html'
     grep 'No audio excerpt available.' "$out/silent-pair/comparison.html"
     if grep '<audio' "$out/silent-pair/comparison.html"; then exit 1; fi
+    target/release/spka-capture levels "$movie" 1000 | python3 -c 'import json,sys; a,b,c=json.load(sys.stdin); assert min(a,c) > -50 and b < -80'
     target/release/spka moments "$movie" | grep '"ms":1000'
     target/release/spka compare latest "$movie" 1000 0:01 | grep '"alignment":"explicit times"'
 )
