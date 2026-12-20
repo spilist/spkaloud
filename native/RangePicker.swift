@@ -244,7 +244,7 @@ struct Recent: Decodable {
     }
 
     @objc private func changeType() {
-        playback.mute(kind == "silent")
+        playback.preview(silent:kind == "silent")
         detail.stringValue = switch kind {
         case "audio": label("소리만 저장합니다. 화면과 조작 기록은 제외합니다.","Only audio will be saved. No picture or events.")
         case "clip": label("연결 앱의 데이터가 포함됩니다. 공유 전 기록을 확인하세요.","Includes app data. Check events before sharing.")

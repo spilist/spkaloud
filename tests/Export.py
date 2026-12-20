@@ -66,6 +66,31 @@ def verify(root):
         assert result.returncode and b"Recording changed while opening" in result.stderr, result.stderr
         assert not result.stdout and selected.read_bytes() == movie.read_bytes()
 
+    manifest = folder / "manifest.json"
+    info = json.loads(manifest.read_text())
+    for kind, name in [("video", "video.mp4"), ("clip", "clip")]:
+        if kind == "video":
+            info["microphone"] = False
+        else:
+            del info["microphone"]
+        manifest.write_text(json.dumps(info))
+        output = root / name
+        result = subprocess.check_output([cli, kind, folder, "0", "500", output], env=env)
+        assert json.loads(result)["includesAudio"] is False
+        path = output / "recording.mp4" if output.is_dir() else output
+        assert subprocess.check_output([
+            "ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", path,
+        ]).splitlines() == [b"video"]
+
+    shutil.copyfile(muted, movie)
+    info.update(microphone=True, bytes=movie.stat().st_size)
+    manifest.write_text(json.dumps(info))
+    output = root / "missing-audio.mp4"
+    result = subprocess.run([cli, "video", folder, "0", "500", output], capture_output=True, env=env)
+    assert result.returncode and not result.stdout and not output.exists() and not list(root.glob(".spka-*"))
+    receipt = subprocess.check_output([cli, "silent", folder, "0", "500", output], env=env)
+    assert json.loads(receipt)["includesAudio"] is False and output.exists()
+
 
 with tempfile.TemporaryDirectory(dir="target") as directory:
     verify(Path(directory).resolve())

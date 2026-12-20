@@ -160,7 +160,7 @@ struct Capture {
                 try await Media(args[1]).select(ms)
             case "frame" where args.count >= 4: try await frames(args)
             case "review" where args.count == 2: try await Media(args[1]).review()
-            case "clip", "audio", "video", "silent":
+            case "audio", "video", "silent":
                 guard args.count == 5, let lo = Int64(args[2]), let hi = Int64(args[3]) else { throw Failure("Invalid interval") }
                 try await Media(args[1]).export(args[0],lo,hi,URL(fileURLWithPath:args[4]))
             default: throw Failure("Use spka")

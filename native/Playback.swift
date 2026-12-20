@@ -195,7 +195,8 @@ struct SoundProgress {
         return now
     }
 
-    func mute(_ muted:Bool) {
+    func preview(silent:Bool) {
+        let muted = !includeAudio(declared:expectsAudio,silent:silent)
         guard player.isMuted != muted else { return }
         _ = sample()
         player.isMuted = muted

@@ -23,6 +23,7 @@ struct Response: Decodable {
     let changes:[[Int]]?
     let recent:[Recent]?
     let output:String?
+    let includesAudio:Bool?
     let home: String?
     let durationMs: Int?
     let configured: Bool?
@@ -653,19 +654,19 @@ struct Response: Decodable {
             do {
                 guard let entry = try await run(["inspect",id]), entry.id == id,
                       canReview(idle:phase == .idle,observed:chosen ?? reviewable?.id,saved:entry.id), let path = entry.video else { return }
-                copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path)
+                copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path,includesAudio:entry.microphone == true)
             } catch { alert(error.localizedDescription) }
         }
     }
 
-    private func copyRequest(_ output:String, kind:String = "clip") {
+    private func copyRequest(_ output:String, includesAudio:Bool, audioOnly:Bool = false) {
         let request:String
-        if kind == "audio" {
+        if audioOnly {
             request = label(
                 "이 Mac에서 아래 음성만 직접 듣고 피드백을 시각과 함께 정리해 줘. 외부로 전송하지 마. 화면과 조작은 확인할 수 없으니 구분해 줘.",
                 "Listen to this local audio file only. Keep it offline. Summarize feedback with timestamps and distinguish what cannot be verified without the screen or events.")
         } else {
-            let task = kind == "silent" ? label("무음 영상의 화면 변화","visible changes in this silent video") : label("실제로 들리는 말과 전후 화면","audible feedback and surrounding frames")
+            let task = includesAudio ? label("실제로 들리는 말과 전후 화면","audible feedback and surrounding frames") : label("화면 변화","visible changes on screen")
             let review = label(
                 "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. spka review로 구간마다 \(task)를 확인하고 문제별 시각과 spka open 명령을 알려 줘. 건너뛴 구간과 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
                 "Review only this local input offline. Use spka review to check \(task) on each page. Cite times, spka open commands and any gaps. After a fix, reproduce the interaction and compare.")
@@ -677,11 +678,13 @@ struct Response: Decodable {
         }
     }
 
-    func save(_ input:ReviewInput,_ choice:(args:[String],path:String,copy:Bool)) async throws -> URL? {
+    func save(_ input:ReviewInput,_ choice:(args:[String],path:String,copy:Bool)) async throws -> URL {
         guard let result = try await run(choice.args+["--if-revision",input.revision]),
               canReview(idle:phase == .idle,observed:input,saved:result.reviewInput),
-              let output = result.output, output == choice.path else { return nil }
-        if choice.copy { copyRequest(output,kind:choice.args[0]) }
+              let output = result.output, output == choice.path, let audio = result.includesAudio else {
+            throw Failure(label("저장 결과를 확인하지 못했습니다. 저장 위치를 확인하세요.","Couldn’t verify the saved excerpt. Check the destination."))
+        }
+        if choice.copy { copyRequest(output,includesAudio:audio,audioOnly:choice.args[0] == "audio") }
         return URL(fileURLWithPath:output)
     }
 
@@ -709,9 +712,8 @@ struct Response: Decodable {
         let choice = await picker.choose()
         lastReview = picker.position
         guard let choice, phase == .idle else { return }
-        if let output = try await save(picker.input,choice) {
-            NSWorkspace.shared.activateFileViewerSelecting([output])
-        }
+        let output = try await save(picker.input,choice)
+        NSWorkspace.shared.activateFileViewerSelecting([output])
     }
 
     @objc private func start(_ sender:NSMenuItem) {

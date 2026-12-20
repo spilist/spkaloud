@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 extension RangePicker {
     var controls:[NSView] {
@@ -127,6 +128,29 @@ extension MenuFlow {
         precondition(changed.track.cursor == 0 && changed.track.sound.played.isEmpty)
         precondition(changed.track.selection == 0..<181000)
         changed.panel.close()
+        try await checkScreenOnly(menu,folder)
+        try await checkAudioAvailability(folder)
+        print("Playback, gaps and resume verified")
+    }
+
+    static func checkScreenOnly(_ menu:Menu,_ folder:String) async throws {
+        let manifest = URL(fileURLWithPath:folder).appendingPathComponent("manifest.json")
+        var fields = try JSONSerialization.jsonObject(with:Data(contentsOf:manifest)) as! [String:Any]
+        fields["microphone"] = false
+        try JSONSerialization.data(withJSONObject:fields).write(to:manifest)
+        let screenOnly = RangePicker(try await menu.timeline(folder)!)!
+        precondition((screenOnly.picture.layer as? AVPlayerLayer)?.player?.isMuted == true)
+        precondition(screenOnly.type.numberOfItems == 1 && screenOnly.track.sound.ranges.isEmpty)
+        let movie = folder+"/screen-only.mp4"
+        screenOnly.track.select(500,1)
+        let saved = try await menu.save(screenOnly.input,(screenOnly.arguments(movie),movie,true))
+        let request = menu.pasteboard.string(forType:.string)!
+        precondition(saved.path == movie && request.contains(label("화면 변화","visible changes on screen")))
+        precondition(!request.contains(label("실제로 들리는 말","audible feedback")))
+        screenOnly.panel.close()
+    }
+
+    static func checkAudioAvailability(_ folder:String) async throws {
         func syntheticPicker(_ name:String) throws -> RangePicker {
             let synthetic:[String:Any] = ["id":name,"inputRevision":"synthetic","video":folder+"/"+name,"durationMs":1000,
                                           "microphone":true,"soundMs":[[0,1000]]]
@@ -168,6 +192,5 @@ extension MenuFlow {
             _ = await failed.choose()
             await check.value
         }
-        print("Playback, gaps and resume verified")
     }
 }

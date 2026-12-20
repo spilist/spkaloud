@@ -29,6 +29,10 @@ pub fn advance(state: Progress, fact: Fact) -> Progress {
     }
 }
 
+pub fn include_audio(declared: bool, silent: bool) -> bool {
+    declared && !silent
+}
+
 pub fn project_time(ms: u64, origin: u64, stop: u64) -> u64 {
     ms.min(stop).saturating_sub(origin)
 }

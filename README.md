@@ -136,7 +136,7 @@ The last command matches `closePreview` at 1.958 s in the recording to 0.408 s i
 
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
 
-**Save the input you reviewed.** The menu checks for changes before saving. On the CLI, keep the `inputRevision` from `spka inspect "$ID"` when you begin review. Append `--if-revision "$REV"` after the destination for `video`, `silent`, `audio` or `clip`, with `REV` set to that value. If the files change, reopen the recording and check your selection.
+**Save the input you reviewed.** The menu checks for changes before saving. On the CLI, keep the `inputRevision` from `spka inspect "$ID"` when you begin review. Append `--if-revision "$REV"` after the destination for `video`, `silent`, `audio` or `clip`, with `REV` set to that value. If the files change, reopen the recording and check your selection. The receipt’s `includesAudio` tells you whether the excerpt contains sound. A recording folder without a positive microphone declaration exports video without sound.
 
 **Find sound on a still screen.** In the player, choose a time range under **Sound** to move the playhead without changing the export selection. In `spka moments "$ID"`, `soundMs` lists measured sound ranges in milliseconds. They can include noise and miss quiet words. A null value means no usable meter readings. Check `captureGapsMs` for missing input. A null gap list means locations are unavailable.
 

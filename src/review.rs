@@ -557,13 +557,19 @@ pub fn export(
         policy::valid_window(from, to, duration),
         "Expected START < END <= {duration} ms"
     );
-    let audio = kind == "audio";
-    ensure!(
-        !audio || summary["microphone"] == true,
-        "Recording has no microphone"
-    );
+    let includes_audio = policy::include_audio(summary["microphone"] == true, kind == "silent");
+    let tracks = match kind {
+        "audio" if !includes_audio => anyhow::bail!("Recording has no microphone"),
+        "audio" => "audio",
+        _ if includes_audio => "video",
+        _ => "silent",
+    };
     stage(destination, |staging| {
-        let media = staging.join(if audio { "audio.wav" } else { "recording.mp4" });
+        let media = staging.join(if tracks == "audio" {
+            "audio.wav"
+        } else {
+            "recording.mp4"
+        });
         if kind == "clip" && (summary["eventLog"].is_string() || summary["external"] != true) {
             let mut log = BufWriter::new(File::create_new(staging.join("events.jsonl"))?);
             visit(&summary, from, to, |mut row, ms| {
@@ -576,7 +582,7 @@ pub fn export(
             })?;
             log.into_inner()?.sync_all()?;
         }
-        write_media(&summary, kind, from, to, &media)?;
+        write_media(&summary, tracks, from, to, &media)?;
         check_revision(&summary, "saving")?;
         Ok(if kind == "clip" {
             staging.to_owned()
@@ -586,7 +592,7 @@ pub fn export(
     })?;
     println!(
         "{}",
-        json!({"id":summary["id"],"inputRevision":revision,"output":destination,"durationMs":to-from})
+        json!({"id":summary["id"],"inputRevision":revision,"output":destination,"durationMs":to-from,"includesAudio":includes_audio})
     );
     Ok(())
 }

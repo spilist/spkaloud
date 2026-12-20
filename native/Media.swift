@@ -72,8 +72,7 @@ struct Media {
         video.preferredTransform = try await source.load(.preferredTransform)
         try video.insertTimeRange(range,of:source,at:.zero)
         let wav = file.deletingLastPathComponent().appendingPathComponent("selected.wav")
-        let tracks = try await asset.loadTracks(withMediaType:.audio)
-        let hasAudio = kind != "silent" && !tracks.isEmpty
+        let hasAudio = kind == "video"
         let selected = CMTimeRange(start:.zero,duration:range.duration)
         if hasAudio { _ = try await audio(range,wav) }
         let sound = AVURLAsset(url:wav)

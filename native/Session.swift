@@ -6,6 +6,10 @@ func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {
     same && !marked && !acted
 }
 
+func includeAudio(declared:Bool, silent:Bool) -> Bool {
+    declared && !silent
+}
+
 func playbackStep(moving:Bool, unmuted:Bool, selection:Range<Int>, previous:Int, now:Int) -> Bool {
     moving && unmuted && selection.lowerBound <= previous && previous < now && now <= selection.upperBound && now - previous <= 250
 }

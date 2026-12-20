@@ -57,6 +57,13 @@ theorem adjacentIntervals (ms lo mid hi : Nat) :
 def canReview {B : Type} (both : B → B → B) (idle observed same : B) :=
   both idle (both observed same)
 
+def includeAudio {B : Type} (both : B → B → B) (negate : B → B) (declared silent : B) :=
+  both declared (negate silent)
+
+theorem audioScope (declared silent : Bool) :
+    includeAudio (· && ·) (!·) declared silent = true ↔
+    declared = true ∧ silent = false := by simp [includeAudio]
+
 theorem pinned (idle observed same : Bool) :
     canReview (· && ·) idle observed same = true ↔
     idle = true ∧ observed = true ∧ same = true := by simp [canReview]
@@ -344,6 +351,7 @@ theorem projectTwice (ms origin stop lo hi : Nat) (contained : origin + hi ≤ s
 def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
+  let audio := includeAudio both (fun a => "!" ++ a) "declared" "silent"
   match args with
   | ["swift"] =>
     let back := rewind (fun a b : String => s!"max(0, {a} - {b})") "ms" "5000"
@@ -352,6 +360,8 @@ def main (args : List String) : IO Unit := do
     let fold := foldSample both (fun a => "!" ++ a) "same" "marked" "acted"
     IO.println "func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {"
     IO.println ("    " ++ fold ++ "\n}\n")
+    IO.println "func includeAudio(declared:Bool, silent:Bool) -> Bool {"
+    IO.println ("    " ++ audio ++ "\n}\n")
     let step := playbackStep both (fun a b => a ++ " <= " ++ b)
       (fun a b => a ++ " < " ++ b) (fun a b => a ++ " - " ++ b)
       "moving" "unmuted" "selection.lowerBound" "previous" "now" "selection.upperBound" "250"
@@ -381,6 +391,8 @@ def main (args : List String) : IO Unit := do
     IO.println ("    " ++ area ++ "\n}")
   | ["rust"] =>
     emitProgress
+    IO.println "pub fn include_audio(declared: bool, silent: bool) -> bool {"
+    IO.println ("    " ++ audio ++ "\n}\n")
     let stamp := projectTime (fun a b : String => s!"{a}.saturating_sub({b})")
       (fun a b => s!"{a}.min({b})") "ms" "origin" "stop"
     IO.println "pub fn project_time(ms: u64, origin: u64, stop: u64) -> u64 {"
