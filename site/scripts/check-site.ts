@@ -96,8 +96,15 @@ function checkAssetsAndMedia(htmlFiles: string[]): void {
     }
   }
 
-  const compareHtml = fs.readFileSync(path.join(DIST, "demo/compare/comparison.html"), "utf8");
-  assert(!compareHtml.includes("<audio"), "Public web demo comparison.html must not embed synthetic <audio>");
+  for (const report of ["comparison.html", "comparison.ko.html"]) {
+    const html = fs.readFileSync(path.join(DIST, "demo/compare", report), "utf8");
+    assert(!html.includes("<audio") && !html.includes("<script"), `Expected a silent, script-free demo in ${report}`);
+    assert(!/\d+ ms\b/.test(html), `Unlabeled milliseconds in ${report}`);
+    for (const image of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      assert(fs.existsSync(path.join(DIST, "demo/compare", image[1])), `Broken media in ${report}`);
+    }
+  }
+
 }
 
 async function checkStaticAndFalsifiability(): Promise<void> {
@@ -297,6 +304,7 @@ interface ProbeReport {
   codeColors: { fg: string; bg: string }[];
   videoOk: boolean;
   flowDarkOk: boolean;
+  comparisonOk: boolean;
   timelineOk: boolean;
   hostOk: boolean;
   ctaRowOk: boolean;
@@ -371,7 +379,7 @@ class Probe: NSObject, WKNavigationDelegate {
               codeColors: [],
               videoOk: true,
               flowDarkOk: true,
-              timelineOk: true,
+              comparisonOk: true, timelineOk: true,
               hostOk: true,
               ctaRowOk: true,
               theaterOk: true,
@@ -395,7 +403,7 @@ class Probe: NSObject, WKNavigationDelegate {
                 }),
                 videoOk: true,
                 flowDarkOk: true,
-                timelineOk: true,
+                comparisonOk: true, timelineOk: true,
                 hostOk: true,
                 ctaRowOk: true,
                 theaterOk: true,
@@ -407,6 +415,18 @@ class Probe: NSObject, WKNavigationDelegate {
               if (actions.length >= 2 && window.innerWidth >= 1040) {
                 const rects = actions.map(a => a.getBoundingClientRect());
                 res.ctaRowOk = Math.abs(rects[0].top - rects[1].top) <= 2 && rects[0].right <= rects[1].left + 1;
+              }
+              if (location.pathname.startsWith('/demo/compare/')) {
+                const visible = () => [...document.querySelectorAll('.pair > figure')]
+                  .filter(el => el.getBoundingClientRect().width > 0)
+                  .map(el => el.querySelector('img').getAttribute('src') + ' ' + el.querySelector('span').textContent.slice(-9))
+                  .join(' ');
+                const later = visible();
+                document.querySelector('label:has(#at)').click();
+                const selected = visible();
+                document.querySelector('label:has(#later)').click();
+                res.comparisonOk = later === 'before/2300.png 00:02.300 after/1800.png 00:01.800'
+                  && selected === 'before/1958.png 00:01.958 after/1420.png 00:01.420' && visible() === later;
               }
               const theater = document.querySelector('[data-spka-theater]');
               if (theater) {
@@ -531,6 +551,7 @@ app.run()
         ["/docs/measurements/", 1440, false],
         ["/ko/docs/cli/", 1440, false],
         ["/demo/compare/comparison.html", 1280, false],
+        ["/demo/compare/comparison.ko.html", 390, false],
       ];
       for (const [route, width, noJs] of checks) {
         const probeArgs = [`http://127.0.0.1:${port}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
@@ -541,6 +562,7 @@ app.run()
         assert(report.brokenImgs.length === 0, `Broken images at ${label}: ${report.brokenImgs.join(", ")}`);
         assert(report.videoOk, `Video failed to decode at ${label}`);
         assert(report.flowDarkOk, `Dark mode .flow-node contrast regression at ${label}`);
+        assert(report.comparisonOk, `Wrong frame or recording position at ${label}`);
         assert(report.timelineOk, `Explorable timeline interaction check failed at ${label}`);
         assert(report.hostOk, `Explorable host state machine check failed at ${label}`);
         assert(report.ctaRowOk, `Desktop hero CTAs wrapped or overlapped at ${label}`);

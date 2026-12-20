@@ -14,6 +14,7 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [session.rs](../src/session.rs) | One writer per directory, session IDs, clock, events, local socket and completion |
 | [archive.rs](../src/archive.rs) | Exclusive naming, publication, validity and lookup |
 | [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |
+| [comparison.rs](../src/comparison.rs) | Offline comparison report, human-readable recording positions and paired frame selection |
 | [evidence.rs](../src/evidence.rs) | Candidate ranking, action alignment, media references and incident folders |
 | [Visual.swift](../native/Visual.swift) | One change detector for capture buffers and local movies |
 | [Annotation.swift](../native/Annotation.swift) | A frozen frame from the active recording |

@@ -1,5 +1,6 @@
 mod activity;
 mod archive;
+mod comparison;
 mod evidence;
 mod policy;
 mod review;

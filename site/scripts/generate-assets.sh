@@ -55,7 +55,9 @@ src["bytes"] = pathlib.Path(sys.argv[2]).stat().st_size
 pathlib.Path(sys.argv[3]).write_text(json.dumps(src) + "\n")
 PYTHON
 
-"$CLI" compare "$TMP/before-session" "$TMP/after-session" --event closePreview --out "$DEMO/compare" > "$TMP/compare.json"
+LC_ALL=C "$CLI" compare "$TMP/before-session" "$TMP/after-session" --event closePreview --out "$DEMO/compare" > "$TMP/compare.json"
+LC_ALL=ko_KR.UTF-8 "$CLI" compare "$TMP/before-session" "$TMP/after-session" --event closePreview --out "$TMP/ko" > /dev/null
+cp "$TMP/ko/comparison.html" "$DEMO/compare/comparison.ko.html"
 
 grep -q '"id":"2026-12-17-06-04-46-633"' "$TMP/inspect.json"
 grep -q '"closePreview"' "$TMP/events.jsonl"
@@ -64,9 +66,9 @@ grep -q '"beforeMs":1958' "$TMP/compare.json"
 grep -q '"afterMs":1420' "$TMP/compare.json"
 grep -q 'src="before/1958.png"' "$DEMO/compare/comparison.html"
 grep -q 'src="after/1420.png"' "$DEMO/compare/comparison.html"
-grep -q 'After action: 2300 ms' "$DEMO/compare/comparison.html"
-grep -q 'After action: 1800 ms' "$DEMO/compare/comparison.html"
-if grep -Fq "$ROOT" "$DEMO/compare/comparison.html"; then
+grep -Fq 'Position 00:02.300' "$DEMO/compare/comparison.html"
+grep -Fq '녹화 시점 00:01.800' "$DEMO/compare/comparison.ko.html"
+if grep -Fq "$ROOT" "$DEMO/compare/"*.html; then
     echo "Unexpected absolute path leaked into comparison.html" >&2
     exit 1
 fi

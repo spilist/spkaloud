@@ -105,13 +105,13 @@ PYTHON
     target/release/spka compare latest latest --event closePreview --out "$out/pair"
     cmp "$out/pair/before/1958.png" "$out/pair/after/1958.png"
     cmp "$out/pair/before/voice.wav" "$out/pair/after/voice.wav"
-    target/release/spka compare latest latest 1958 2200 --out "$out/explicit-pair" | grep 'comparison.html'
+    LC_ALL=C target/release/spka compare latest latest 00:01.958 00:02.200 --out "$out/explicit-pair" | grep 'comparison.html'
     grep 'src="before/1958.png"' "$out/explicit-pair/comparison.html"
     grep 'src="after/2200.png"' "$out/explicit-pair/comparison.html"
     grep 'src="after/voice.wav"' "$out/explicit-pair/comparison.html"
     grep 'href="before/evidence.json"' "$out/explicit-pair/comparison.html"
-    grep 'After action: 2300 ms' "$out/explicit-pair/comparison.html"
-    grep 'Excerpt window: 458–3458 ms' "$out/explicit-pair/comparison.html"
+    grep -F 'Position 00:02.300' "$out/explicit-pair/comparison.html"
+    grep -F '00:00.458 – 00:03.458' "$out/explicit-pair/comparison.html"
     if grep -F "$SPKA_HOME" "$out/explicit-pair/comparison.html"; then exit 1; fi
     test -s "$out/explicit-pair/after/2200.png"
     if target/release/spka compare latest latest 1958 9999 --out "$out/broken"; then exit 1; fi
@@ -158,8 +158,8 @@ PYTHON
     movie="$dir/recording.mp4"
     target/release/spka silent "$movie" 0 950 "$out/silent.mp4"
     test "$(ffprobe -v error -show_entries stream=codec_type -of csv=p=0 "$out/silent.mp4")" = video
-    target/release/spka compare "$out/silent.mp4" "$out/silent.mp4" 100 500 --out "$out/silent-pair" | grep 'comparison.html'
-    grep 'No audio excerpt available.' "$out/silent-pair/comparison.html"
+    LC_ALL=ko_KR.UTF-8 target/release/spka compare "$out/silent.mp4" "$out/silent.mp4" 100 500 --out "$out/silent-pair" | grep 'comparison.html'
+    grep -F '오디오 미포함' "$out/silent-pair/comparison.html"
     if grep '<audio' "$out/silent-pair/comparison.html"; then exit 1; fi
     target/release/spka-capture levels "$movie" 1000 | python3 -c 'import json,sys; a,b,c=json.load(sys.stdin); assert min(a,c) > -50 and b < -80'
     target/release/spka moments "$movie" | grep '"ms":1000'

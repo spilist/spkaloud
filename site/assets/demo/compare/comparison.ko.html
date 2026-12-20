@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'">
+<title>녹화 비교 · spkaloud</title>
+<style>:root {
+  color-scheme: light dark;
+  --paper: #fff;
+  --ink: #202124;
+  --muted: #575d66;
+  --line: #d9dde2;
+  --soft: #f2f3f5;
+  --link: #185bbb;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #141516; --ink: #f4f4f5; --muted: #b7bcc4; --line: #3e4247; --soft: #292c30; --link: #8ab9ff; }
+}
+* { box-sizing: border-box; }
+body {
+  max-width: 88rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  font: 1rem/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  background: var(--paper);
+  color: var(--ink);
+}
+header, figcaption { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .3rem 1rem; }
+header { padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); margin-bottom: 1rem; gap: 1rem; }
+h1, p, figure, fieldset { margin: 0; }
+h1 { font-size: 1.45rem; letter-spacing: -.03em; }
+p, figcaption span, .clip, .more figcaption { font-size: .875rem; color: var(--muted); }
+bdi { color: var(--ink); overflow-wrap: anywhere; }
+fieldset { display: flex; padding: .2rem; gap: .2rem; background: var(--soft); border: 0; border-radius: .65rem; min-width: 0; }
+label { position: relative; padding: .55rem .9rem; border-radius: .48rem; cursor: pointer; font-size: .92rem; font-weight: 600; }
+label:has(:checked) { background: var(--ink); color: var(--paper); }
+label:has(:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px; }
+input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+body:has(#later:checked) .at, body:has(#at:checked) .later { display: none; }
+.pair, .more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+figcaption { margin-bottom: .5rem; align-items: baseline; }
+strong { color: var(--ink); font-size: 1.05rem; }
+a { color: var(--link); }
+figure a { display: block; cursor: zoom-in; }
+img { display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain; background: var(--soft); border: 1px solid var(--line); border-radius: .5rem; }
+.clip > strong { display: none; }
+.silent { grid-column: 1 / -1; }
+.audio { display: flex; flex-direction: column; gap: .5rem; }
+.range { margin-left: .3rem; }
+audio { width: 100%; }
+details { margin-top: 1rem; border-top: 1px solid var(--line); }
+summary { padding: .7rem 0; cursor: pointer; color: var(--ink); font-weight: 500; }
+details .pair { margin-top: .75rem; }
+.more { margin: .6rem 0; gap: .7rem; }
+.more figcaption { margin-top: .25rem; }
+@media (max-width: 640px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  img { max-height: 34svh; }
+  .clip > strong { display: block; margin-bottom: .4rem; }
+  fieldset { width: 100%; }
+  label { flex: 1; text-align: center; padding-inline: .3rem; }
+}
+</style>
+</head>
+<body>
+<header><h1>녹화 비교</h1><fieldset aria-label="두 녹화의 비교 시점">
+<label><input type="radio" name="moment" id="at">동작 순간</label>
+<label><input type="radio" name="moment" id="later" checked>직후 화면</label>
+</fieldset></header>
+<main>
+<div class="pair"><figure class="at"><figcaption><strong>수정 전</strong><span>녹화 시점 00:01.958</span></figcaption><a href="before/1958.png"><img src="before/1958.png" alt="수정 전 · 녹화 시점 00:01.958"></a></figure><figure class="later"><figcaption><strong>수정 전</strong><span>녹화 시점 00:02.300</span></figcaption><a href="before/2300.png"><img src="before/2300.png" alt="수정 전 · 녹화 시점 00:02.300"></a></figure><figure class="at"><figcaption><strong>수정 후</strong><span>녹화 시점 00:01.420</span></figcaption><a href="after/1420.png"><img src="after/1420.png" alt="수정 후 · 녹화 시점 00:01.420"></a></figure><figure class="later"><figcaption><strong>수정 후</strong><span>녹화 시점 00:01.800</span></figcaption><a href="after/1800.png"><img src="after/1800.png" alt="수정 후 · 녹화 시점 00:01.800"></a></figure><p class="silent">오디오 미포함</p></div>
+<details><summary>주변 화면과 녹화 정보</summary><p>공통 동작 <bdi>closePreview</bdi></p><div class="pair"><section><strong>수정 전</strong><div class="more"><figure><a href="before/1708.png"><img src="before/1708.png" alt="수정 전 · 00:01.708"></a><figcaption>00:01.708</figcaption></figure><figure><a href="before/2000.png"><img src="before/2000.png" alt="수정 전 · 00:02.000"></a><figcaption>00:02.000</figcaption></figure></div><a href="before/evidence.json">녹화 정보 (JSON)</a></section><section><strong>수정 후</strong><div class="more"><figure><a href="after/1170.png"><img src="after/1170.png" alt="수정 후 · 00:01.170"></a><figcaption>00:01.170</figcaption></figure><figure><a href="after/1500.png"><img src="after/1500.png" alt="수정 후 · 00:01.500"></a><figcaption>00:01.500</figcaption></figure></div><a href="after/evidence.json">녹화 정보 (JSON)</a></section></div></details>
+</main>
+</body>
+</html>
