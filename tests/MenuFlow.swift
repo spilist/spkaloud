@@ -1,7 +1,29 @@
 import AppKit
 
 @main @MainActor struct MenuFlow {
+    static func checkReplies() {
+        func input(_ data:String) -> FileHandle {
+            let pipe = Pipe()
+            pipe.fileHandleForWriting.write(Data(data.utf8))
+            pipe.fileHandleForWriting.closeFile()
+            return pipe.fileHandleForReading
+        }
+        let replies = """
+        {"id":"합성","elapsedMs":10}
+        {"level":7}
+        {"id":"합성","annotation":"saved","savedAnnotationMs":40}
+        {"id":"합성","durationMs":100}
+
+        """
+        var updates = [Response]()
+        let final = Response.readSession(input(replies)) { updates.append($0) }
+        precondition(updates.count == 4 && updates[0].elapsedMs == 10 && updates[1].level == 7)
+        precondition(updates[2].savedAnnotationMs == 40 && final?.durationMs == 100)
+        precondition((try? Response.read(input(replies))) == nil)
+    }
+
     static func main() {
+        checkReplies()
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let delegate = Menu()

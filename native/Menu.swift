@@ -45,6 +45,31 @@ struct Response: Decodable {
     let input: String?
     let inputUnavailable:Bool?
     let elapsedMs: Int?
+
+    static func read(_ input:FileHandle) throws -> Self {
+        try JSONDecoder().decode(Self.self,from:input.readDataToEndOfFile())
+    }
+
+    static func readSession(_ input:FileHandle, receive:(Self)->Void) -> Self? {
+        let decoder = JSONDecoder()
+        var pending = Data()
+        var last:Self?
+        while true {
+            let chunk = input.availableData
+            if chunk.isEmpty { return last }
+            var rest = chunk[...]
+            while let end = rest.firstIndex(of:10) {
+                pending.append(rest[..<end])
+                rest = rest[(end+1)...]
+                if let state = try? decoder.decode(Self.self,from:pending) {
+                    if state.annotation == nil && state.level == nil { last = state }
+                    receive(state)
+                }
+                pending.removeAll(keepingCapacity:true)
+            }
+            pending.append(rest)
+        }
+    }
 }
 
 #if !FIXTURE
@@ -128,7 +153,7 @@ struct Response: Decodable {
         if CommandLine.arguments.dropFirst().first == "--review" {
             Task {
                 do {
-                    let summary = try JSONDecoder().decode(Response.self,from:FileHandle.standardInput.readDataToEndOfFile())
+                    let summary = try await Task.detached { try Response.read(.standardInput) }.value
                     try await present(summary)
                     NSApp.terminate(nil)
                 } catch {
@@ -155,7 +180,7 @@ struct Response: Decodable {
         },1,&key,nil,nil)
         Task { [self] in
             do {
-                guard let path = try await run(["home"])?.home else { throw Failure("No recordings folder") }
+                guard let path = try await run(["home"]).home else { throw Failure("No recordings folder") }
                 let home = URL(fileURLWithPath:path)
                 self.home = home
                 let fd = open(home.path,O_EVTONLY)
@@ -289,11 +314,29 @@ struct Response: Decodable {
         }
     }
 
-    private func run(_ args:[String]) async throws -> Response? {
+    private func receive(_ state:Response) {
+        guard owned else { return }
+        if let outcome = state.annotation {
+            guard let id = state.id, active?.id == id else { return }
+            savedUntil = state.savedAnnotationMs == nil ? 0 : ProcessInfo.processInfo.systemUptime + 1.5
+            if outcome == "failed" { alert(label("메모를 열거나 저장하지 못했습니다.","Couldn’t open or save the note.")) }
+            tick()
+        } else if let level = state.level, active != nil {
+            if (level > 1) != ((self.level ?? 0) > 1) { quietSince = ProcessInfo.processInfo.systemUptime }
+            self.level = level
+            tick()
+        } else if state.elapsedMs != nil {
+            busy = false
+            update(state)
+        }
+    }
+
+    private func run(_ args:[String]) async throws -> Response {
         let process = Process()
         process.executableURL = cli
         process.arguments = args
-        if args.first == "start" {
+        let recording = args.first == "start"
+        if recording {
             var env = ProcessInfo.processInfo.environment
             env["SPKA_MENU_PID"] = String(getpid())
             if !args.contains("--screen-only") { env["SPKA_METER"] = "1" }
@@ -311,45 +354,14 @@ struct Response: Decodable {
         }
         let result:Response? = await withCheckedContinuation { reply in
             DispatchQueue.global().async {
-                var pending = Data()
-                var last: Response?
-                while true {
-                    let chunk = output.fileHandleForReading.availableData
-                    if chunk.isEmpty { break }
-                    var rest = chunk[...]
-                    while let end = rest.firstIndex(of:10) {
-                        pending.append(rest[..<end])
-                        rest = rest[(end+1)...]
-                        let line = pending
-                        pending = Data()
-                        guard let state = try? JSONDecoder().decode(Response.self,from:line) else { continue }
-                        if let outcome = state.annotation, outcome != "accepted" {
-                            DispatchQueue.main.async {
-                                guard self.owned, let id = state.id, self.active?.id == id else { return }
-                                self.savedUntil = state.savedAnnotationMs == nil ? 0 : ProcessInfo.processInfo.systemUptime + 1.5
-                                if outcome == "failed" { self.alert(label("메모를 열거나 저장하지 못했습니다.","Couldn’t open or save the note.")) }
-                                self.tick()
-                            }
-                            continue
-                        }
-                        if let level = state.level {
-                            DispatchQueue.main.async {
-                                guard self.owned && self.active != nil else { return }
-                                if (level > 1) != ((self.level ?? 0) > 1) { self.quietSince = ProcessInfo.processInfo.systemUptime }
-                                self.level = level
-                                self.tick()
-                            }
-                            continue
-                        }
-                        last = state
-                        if args.first == "start", state.elapsedMs != nil {
-                            DispatchQueue.main.async {
-                                self.busy = false
-                                self.update(state)
-                            }
-                        }
+                let input = output.fileHandleForReading
+                let last:Response?
+                if recording {
+                    last = Response.readSession(input) { state in
+                        DispatchQueue.main.async { self.receive(state) }
                     }
-                    pending.append(rest)
+                } else {
+                    last = try? Response.read(input)
                 }
                 process.waitUntilExit()
                 reply.resume(returning:last)
@@ -358,6 +370,7 @@ struct Response: Decodable {
         let message = await diagnostics
         guard process.terminationStatus == 0, let result else {
             if let issue = CaptureIssue(rawValue:process.terminationStatus) { throw issue }
+            if message.isEmpty { throw Failure(label("명령 결과를 확인할 수 없습니다.","Couldn’t verify the command result.")) }
             throw Failure(String(decoding:message,as:UTF8.self))
         }
         return result
@@ -652,7 +665,8 @@ struct Response: Decodable {
         Task {
             defer { exporting = false; describeLast() }
             do {
-                guard let entry = try await run(["inspect",id]), entry.id == id,
+                let entry = try await run(["inspect",id])
+                guard entry.id == id,
                       canReview(idle:phase == .idle,observed:chosen ?? reviewable?.id,saved:entry.id), let path = entry.video else { return }
                 copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path,includesAudio:entry.microphone == true)
             } catch { alert(error.localizedDescription) }
@@ -679,8 +693,8 @@ struct Response: Decodable {
     }
 
     func save(_ input:ReviewInput,_ choice:(args:[String],path:String,copy:Bool)) async throws -> URL {
-        guard let result = try await run(choice.args+["--if-revision",input.revision]),
-              canReview(idle:phase == .idle,observed:input,saved:result.reviewInput),
+        let result = try await run(choice.args+["--if-revision",input.revision])
+        guard canReview(idle:phase == .idle,observed:input,saved:result.reviewInput),
               let output = result.output, output == choice.path, let audio = result.includesAudio else {
             throw Failure(label("저장 결과를 확인하지 못했습니다. 저장 위치를 확인하세요.","Couldn’t verify the saved excerpt. Check the destination."))
         }
@@ -689,8 +703,8 @@ struct Response: Decodable {
     }
 
     func timeline(_ id:String) async throws -> Response? {
-        guard let summary = try await run(["timeline",id]),
-              canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return nil }
+        let summary = try await run(["timeline",id])
+        guard canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return nil }
         return summary
     }
 
