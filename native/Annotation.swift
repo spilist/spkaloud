@@ -114,9 +114,15 @@ struct Annotation: Encodable {
     private var stamp:Int { selected == history.count ? ms : history[selected].ms }
 
     private func updateHint() {
-        let scene = selected == history.count ? label("지금","Now") : String(format:"−%.1fs",Double(ms-stamp)/1000)
-        let prefix = history.isEmpty ? "" : scene + "   ·   "
-        hint.stringValue = selecting ? label("드래그로 검토 영역 선택 · Esc 취소","Drag to select the review area · Esc cancels") : prefix + label("드래그로 표시 · Esc 취소","Drag to mark · Esc cancels") + "   ·   " + status
+        var parts:[String] = []
+        if !history.isEmpty {
+            let scene = selected == history.count ? label("지금","Now") : durationLabel(ms-stamp)+label(" 전"," ago")
+            parts.append(scene)
+        }
+        parts.append(selecting ? label("드래그로 검토 영역 선택 · Esc 취소","Drag to select the review area · Esc cancels")
+                               : label("드래그로 표시 · Esc 취소","Drag to mark · Esc cancels"))
+        if !status.isEmpty { parts.append(status) }
+        hint.stringValue = parts.joined(separator:"   ·   ")
         hint.sizeToFit()
         let width = min(max(1,bounds.width-104),hint.frame.width+24)
         hint.frame = CGRect(x:(bounds.width-width)/2,y:max(0,bounds.height-58),width:width,height:32)

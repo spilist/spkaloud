@@ -45,6 +45,8 @@ import ScreenCaptureKit
         precondition(left.isEnabled && !right.isEnabled)
         left.performClick(nil)
         precondition(!left.isEnabled && right.isEnabled)
+        let hint = view.subviews.compactMap { $0 as? NSTextField }.first { !$0.isHidden && !$0.isEditable }
+        precondition(hint?.stringValue.hasPrefix(label("0.75초 전","0.75s ago")) == true)
         func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat,_ view:AnnotationView) -> NSEvent {
             let p = view.convert(CGPoint(x:x*view.bounds.width,y:y*view.bounds.height),to:nil)
             return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:view.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!

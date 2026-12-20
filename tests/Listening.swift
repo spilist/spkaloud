@@ -56,6 +56,7 @@ extension MenuFlow {
             track.select(500,-1)
             track.select(4500,1)
             let sounds = picker.jumps(title)
+            precondition(sounds.items[0].title == label("소리 구간 3개","Sound (3)"))
             precondition(sounds.items[1].title.hasSuffix(label("미재생","Unplayed")))
             sounds.performActionForItem(at:1)
             precondition(track.cursor == 0 && track.selection == 500..<4500)

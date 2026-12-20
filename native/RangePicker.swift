@@ -152,7 +152,9 @@ struct Recent: Decodable {
         bounds.font = time.font
         detail.font = .systemFont(ofSize:12)
         detail.textColor = .secondaryLabelColor
-        for (key,title) in [("video",sound ? label("영상과 소리","Video + Sound") : label("영상","Video")),("silent",label("무음 영상","Silent Video")),("audio",label("소리만","Audio Only")),("clip",label("영상과 조작 기록","Movie + Events"))] {
+        let movie = sound ? label("영상과 소리","Video + Sound") : label("영상","Video")
+        let clip = sound ? label("영상·소리·조작 기록","Video + Sound + Events") : label("영상과 조작 기록","Video + Events")
+        for (key,title) in [("video",movie),("silent",label("무음 영상","Silent Video")),("audio",label("소리만","Audio Only")),("clip",clip)] {
             if !sound && (key=="silent" || key=="audio") || key=="clip" && summary.eventLog == nil { continue }
             type.addItem(withTitle:title)
             type.lastItem?.representedObject = key
@@ -170,15 +172,17 @@ struct Recent: Decodable {
         func jumps(_ source:JumpMenu.Source,_ title:String,_ count:Int) -> NSPopUpButton {
             let button = NSPopUpButton(frame:.zero,pullsDown:true)
             button.menu = JumpMenu(source,0..<count,self)
-            button.addItem(withTitle:title+String(count))
+            let unit = source == .gaps ? "곳" : "개"
+            button.addItem(withTitle:title+label("\(count)\(unit)","(\(count))"))
             return button
         }
         if !notes.isEmpty {
             controls.append(jumps(.notes,label("메모 ","Notes "),notes.count))
         }
         if !sounds.isEmpty {
-            controls.append(jumps(.sound,label("소리 ","Sound "),sounds.count))
-            let widestTime = (duration/60000)*60 + 59
+            controls.append(jumps(.sound,label("소리 구간 ","Sound "),sounds.count))
+            let unit = duration < 3_600_000 ? 60 : 3600
+            let widestTime = (duration/1000/unit+1)*unit-1
             _ = button(remaining,remainingLabel(widestTime),#selector(playRemaining))
             remaining.image = NSImage(systemSymbolName:"play.fill",accessibilityDescription:label("재생","Play"))
             remaining.imagePosition = .imageLeading

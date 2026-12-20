@@ -298,7 +298,7 @@ struct Media {
             let repeats = (i+1 < visible.count ? visible[i+1] : frames.count)-index
             let x = 12+i%columns*332, y = height-12-i/columns*216
             context.cgContext.draw(image,in:CGRect(x:x+(320-image.width)/2,y:y-90-image.height/2,width:image.width,height:image.height))
-            let stamp = String(format:"%02lld:%02lld.%03lld",ms/60000,ms/1000%60,ms%1000)
+            let stamp = clockLabel(Int(ms))
             if samples[index].marks > 0 {
                 NSColor(red:0.74,green:0.30,blue:0.03,alpha:1).setFill()
                 NSRect(x:x+126,y:y-196,width:9,height:9).fill()
