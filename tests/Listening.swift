@@ -1,17 +1,21 @@
 import AppKit
 
 extension RangePicker {
-    var buttons:[NSButton] {
+    var controls:[NSView] {
         panel.contentView!.subviews.compactMap { $0 as? NSStackView }
-            .flatMap { $0.arrangedSubviews }.compactMap { $0 as? NSButton }
+            .flatMap { $0.arrangedSubviews }
+    }
+
+    func shows(_ text:String) -> Bool {
+        controls.compactMap { $0 as? NSTextField }.contains { !$0.isHidden && $0.stringValue == text }
     }
 
     func button(_ selector:String) -> NSButton {
-        buttons.first { $0.action == NSSelectorFromString(selector) }!
+        controls.compactMap { $0 as? NSButton }.first { $0.action == NSSelectorFromString(selector) }!
     }
 
     func jumps(_ title:String) -> NSMenu {
-        let menu = buttons.compactMap { $0 as? NSPopUpButton }
+        let menu = controls.compactMap { $0 as? NSPopUpButton }
             .first { $0.pullsDown && $0.item(at:0)?.title.hasPrefix(title) == true }!.menu!
         menu.delegate?.menuNeedsUpdate?(menu)
         return menu
@@ -123,13 +127,40 @@ extension MenuFlow {
         precondition(changed.track.cursor == 0 && changed.track.sound.played.isEmpty)
         precondition(changed.track.selection == 0..<181000)
         changed.panel.close()
-        for (name,canPlay) in [("noaudio.mp4",true),("missing.mp4",false)] {
-            let synthetic:[String:Any] = ["id":name,"inputRevision":"synthetic","video":folder+"/"+name,"durationMs":181000,
+        func syntheticPicker(_ name:String) throws -> RangePicker {
+            let synthetic:[String:Any] = ["id":name,"inputRevision":"synthetic","video":folder+"/"+name,"durationMs":1000,
                                           "microphone":true,"soundMs":[[0,1000]]]
             let input = try JSONDecoder().decode(Response.self,from:JSONSerialization.data(withJSONObject:synthetic))
-            let failed = RangePicker(input)!
+            return RangePicker(input)!
+        }
+        let partial = try syntheticPicker("partial.mov")
+        let listen = Task { @MainActor in
+            let remaining = partial.button("playRemaining")
+            let warning = label("일부 소리 재생 불가","Some audio unavailable")
+            await waitForPlayback { partial.panel.isVisible && remaining.isEnabled && partial.shows(warning) }
+            let t = partial.track
+            precondition(t.sound.remaining(in:t.selection) == 500)
+            remaining.performClick(nil)
+            precondition(t.cursor == 250 && t.selection == 0..<1000)
+            await waitForPlayback { t.cursor > 800 }
+            precondition(!remaining.isEnabled && t.sound.played == IndexSet(integersIn:250..<750))
+            precondition(t.sound.state(in:t.selection) == .partial)
+            precondition(partial.jumps(label("소리 ","Sound ")).items[1].title.hasSuffix(warning))
+            t.select(250,1)
+            precondition(partial.shows(label("소리 재생 불가","Audio unavailable")))
+            t.select(750,1)
+            t.select(250,-1)
+            precondition(!partial.shows(warning) && t.sound.state(in:t.selection) == .played)
+            partial.panel.performClose(nil)
+        }
+        _ = await partial.choose()
+        await listen.value
+        for (name,canPlay) in [("noaudio.mp4",true),("missing.mp4",false)] {
+            let failed = try syntheticPicker(name)
             let check = Task { @MainActor in
-                await waitForPlayback { failed.panel.isVisible && !failed.button("playRemaining").isEnabled }
+                let warning = canPlay ? label("소리 재생 불가","Audio unavailable") : label("재생할 수 없음","Playback failed")
+                await waitForPlayback { failed.panel.isVisible && failed.shows(warning) }
+                precondition(!failed.button("playRemaining").isEnabled)
                 precondition(failed.button("toggle").isEnabled == canPlay)
                 precondition(failed.track.sound.played.isEmpty)
                 failed.panel.performClose(nil)

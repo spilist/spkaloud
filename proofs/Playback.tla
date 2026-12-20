@@ -2,9 +2,10 @@
 EXTENDS Naturals
 VARIABLES now, previous, wanted, started, seeking, late, muted, traversed, played, failed
 vars == <<now, previous, wanted, started, seeking, late, muted, traversed, played, failed>>
-Times == 0..3
-Sound == {0, 2}
-None == 4
+Times == 0..4
+Sound == {0, 1, 2}
+Available == {0, 2, 3}
+None == 5
 Anchor(t) == IF muted THEN None ELSE t
 Init == /\ previous = None /\ wanted = FALSE /\ started = FALSE /\ seeking = FALSE /\ late = FALSE
         /\ muted = FALSE /\ now = 0 /\ traversed = {} /\ played = {} /\ failed = FALSE
@@ -23,12 +24,12 @@ Stale == /\ late /\ late' = FALSE /\ started' = started
          /\ UNCHANGED <<now, previous, wanted, seeking, muted, traversed, played, failed>>
 Mute == /\ muted' = ~muted /\ previous' = None
         /\ UNCHANGED <<now, wanted, started, seeking, late, traversed, played>>
-Advance == /\ started /\ now < 3 /\ now' = now + 1
+Advance == /\ started /\ now < 4 /\ now' = now + 1
            /\ traversed' = IF muted THEN traversed ELSE traversed \cup {now}
            /\ UNCHANGED <<previous, wanted, started, seeking, late, muted, played>>
 Sample == /\ started /\ previous' = Anchor(now)
           /\ played' = IF ~muted /\ previous < now /\ now <= previous + 2
-                       THEN played \cup {i \in Sound : previous <= i /\ i < now}
+                       THEN played \cup {i \in Sound \cap Available : previous <= i /\ i < now}
                        ELSE played
           /\ UNCHANGED <<now, wanted, started, seeking, late, muted, traversed>>
 Fail == /\ ~failed /\ failed' = TRUE /\ wanted' = FALSE /\ started' = FALSE
@@ -47,5 +48,5 @@ Spec == Init /\ [][Next]_vars
 Safe == /\ started = (wanted /\ ~seeking)
         /\ (failed => (~wanted /\ ~seeking))
         /\ ((~started \/ muted) => previous = None)
-        /\ played \subseteq (traversed \cap Sound)
+        /\ played \subseteq (traversed \cap Sound \cap Available)
 ====

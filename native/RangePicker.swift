@@ -147,7 +147,7 @@ struct Recent: Decodable {
         }
         if !sounds.isEmpty {
             controls.append(jumps(.sound,label("소리 ","Sound "),sounds.count))
-            _ = button(remaining,remainingLabel((duration+999)/1000),#selector(playRemaining))
+            _ = button(remaining,remainingLabel(ceilingSeconds(duration)),#selector(playRemaining))
             remaining.image = NSImage(systemSymbolName:"play.fill",accessibilityDescription:label("재생","Play"))
             remaining.imagePosition = .imageLeading
             remaining.toolTip = label("선택 범위에서 아직 재생하지 않은 첫 소리부터 재생합니다.","Play from the first unplayed sound in the selection.")
@@ -257,14 +257,32 @@ struct Recent: Decodable {
         label("미재생 소리 ","Unplayed sound ")+String(format:"%d:%02d",seconds/60,seconds%60)
     }
 
+    private func ceilingSeconds(_ ms:Int) -> Int {
+        ms > 0 ? (ms-1)/1000+1 : 0
+    }
+
+    private func missingAudio(_ span:Range<Int>) -> String {
+        guard track.sound.unavailable.intersects(integersIn:span) else { return "" }
+        if track.sound.played.intersects(integersIn:span) || track.sound.next(in:span) != nil {
+            return label("일부 소리 재생 불가","Some audio unavailable")
+        }
+        return label("소리 재생 불가","Audio unavailable")
+    }
+
     private func refresh() {
         showNote()
         let title = playback.playing ? label("일시정지","Pause") : label("반복 재생","Loop")
         if play.title != title { play.title = title }
-        if let issue = playback.issue {
-            warning.stringValue = issue == .movie ? label("재생할 수 없음","Playback failed") : label("소리 재생 불가","Audio unavailable")
+        let problem = switch playback.issue {
+        case .movie: label("재생할 수 없음","Playback failed")
+        case .audio: label("소리 재생 불가","Audio unavailable")
+        case .timing: label("소리 구간 확인 불가","Audio timing unknown")
+        case nil: missingAudio(track.selection)
         }
-        warning.isHidden = playback.issue == nil
+        if warning.stringValue != problem {
+            warning.stringValue = problem
+            warning.isHidden = problem.isEmpty
+        }
         play.isEnabled = playback.issue != .movie
         back.isEnabled = play.isEnabled
         time.stringValue = clockLabel(track.cursor)
@@ -273,12 +291,12 @@ struct Recent: Decodable {
             displayedSelection = track.selection
         }
         if !sounds.isEmpty {
-            let seconds = (track.sound.remaining(in:track.selection)+999)/1000
+            let seconds = ceilingSeconds(track.sound.remaining(in:track.selection))
             if seconds != displayedSeconds {
                 remaining.title = remainingLabel(seconds)
                 displayedSeconds = seconds
             }
-            remaining.isEnabled = seconds > 0 && !playback.player.isMuted && playback.issue == nil
+            remaining.isEnabled = seconds > 0 && playback.canListen
         }
         track.needsDisplay = true
     }
@@ -312,6 +330,8 @@ struct Recent: Decodable {
                     case .partial: name += label("  ·  일부 재생","  ·  Partly played")
                     case .unplayed: name += label("  ·  미재생","  ·  Unplayed")
                     }
+                    let missing = missingAudio(span)
+                    if !missing.isEmpty { name += "  ·  "+missing }
                 }
                 item.title = name
                 item.tag = span.lowerBound

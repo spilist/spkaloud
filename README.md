@@ -81,7 +81,9 @@ Open Recent Recordings for thumbnails and audio levels. Hold ⌥ while choosing 
 
 ![Synthetic timeline with a 0.9–3.6 second selection and a blue playback mark up to 2 seconds](docs/media/controls-en.png)
 
-**Unplayed sound** plays from the first remaining sound in your selection. It keeps the pauses that follow. The blue line shows measured sound played with audio enabled. **Recording gaps** takes you to missing input marked in red. Reopen the same recording from the menu to return to your last position, zoom, selection and export choice. Only the last review stays in memory until you quit. The player stays paused when reopened.
+**Unplayed sound** plays from the first remaining sound in your selection. It keeps the pauses that follow. The line under the waveform shows measured sound played with audio enabled. The counter skips unavailable audio and the player flags it separately. **Recording gaps** takes you to missing input marked in red.
+
+Reopen the same recording from the menu to return to your last position, zoom, selection and export choice. Only the last review stays in memory until you quit. The player stays paused when reopened.
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
 2. Choose video with sound, silent video, audio alone or a movie with its events. Choices depend on the tracks available.

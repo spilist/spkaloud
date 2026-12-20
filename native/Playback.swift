@@ -31,6 +31,7 @@ struct SoundProgress {
     let gaps:[Range<Int>]
     let unknownGap:Bool
     private(set) var played = IndexSet()
+    private(set) var unavailable = IndexSet()
     private var unplayed = IndexSet()
 
     init(_ summary:Response,_ duration:Int) {
@@ -50,6 +51,16 @@ struct SoundProgress {
         for range in previous.rangeView { record(range) }
     }
 
+    mutating func limit(to media:IndexSet) {
+        if !unavailable.isEmpty {
+            unplayed.formUnion(unavailable)
+            unavailable.removeAll()
+        }
+        guard let first = unplayed.first, let last = unplayed.last, !media.contains(integersIn:first...last) else { return }
+        unavailable = unplayed.subtracting(media)
+        unplayed.subtract(unavailable)
+    }
+
     func gap(at ms:Int) -> Range<Int>? {
         let index = gaps.lowerBound(ms+1) { $0.upperBound }
         return index < gaps.count && gaps[index].contains(ms) ? gaps[index] : nil
@@ -57,11 +68,7 @@ struct SoundProgress {
 
     mutating func record(_ range:Range<Int>) {
         guard unplayed.intersects(integersIn:range) else { return }
-        let first = ranges.lowerBound(range.lowerBound+1) { $0.upperBound }
-        for sound in ranges[first...] {
-            if sound.lowerBound >= range.upperBound { break }
-            played.insert(integersIn:sound.clamped(to:range))
-        }
+        for span in unplayed.rangeView(of:range) { played.insert(integersIn:span) }
         unplayed.remove(integersIn:range)
     }
 
@@ -71,7 +78,7 @@ struct SoundProgress {
 
     func state(in span:Range<Int>) -> State {
         guard played.intersects(integersIn:span) else { return .unplayed }
-        return unplayed.intersects(integersIn:span) ? .partial : .played
+        return unplayed.intersects(integersIn:span) || unavailable.intersects(integersIn:span) ? .partial : .played
     }
 
     func next(in selection:Range<Int>) -> Int? {
@@ -81,7 +88,7 @@ struct SoundProgress {
 }
 
 @MainActor final class Playback {
-    enum Issue { case movie, audio }
+    enum Issue { case movie, audio, timing }
     let player:AVPlayer
     private let item:AVPlayerItem
     private let track:Track
@@ -90,6 +97,8 @@ struct SoundProgress {
     private var failure:NSObjectProtocol?
     private var observer:Any?
     private var seeking:Task<Void,Never>?
+    private var loading:Task<Void,Never>?
+    private var audio:AVPlayerItemTrack?
     private var previous:Int?
     private(set) var playing = false
     private(set) var issue:Issue?
@@ -121,15 +130,46 @@ struct SoundProgress {
         }
     }
 
-    private var hasAudio:Bool {
-        item.tracks.contains { $0.isEnabled && $0.assetTrack?.mediaType == .audio }
+    var canListen:Bool {
+        issue == nil && loading == nil && audio?.isEnabled == true && !player.isMuted && player.volume > 0
+    }
+
+    private static func mediaTimes(_ segments:[AVAssetTrackSegment]) -> IndexSet {
+        var result = IndexSet()
+        for segment in segments where !segment.isEmpty {
+            let span = segment.timeMapping.target
+            let start = span.start.convertScale(1000,method:.roundTowardPositiveInfinity)
+            let end = span.end.convertScale(1000,method:.roundTowardNegativeInfinity)
+            guard start.isNumeric, end.isNumeric, end.value > max(0,start.value) else { continue }
+            result.insert(integersIn:max(0,Int(start.value))..<Int(end.value))
+        }
+        return result
     }
 
     private func checkTracks() {
-        guard issue != .movie else { return }
+        guard observer != nil, issue != .movie else { return }
         if item.status == .failed { fail(); return }
-        guard item.status == .readyToPlay else { return }
-        issue = expectsAudio && !hasAudio ? .audio : nil
+        guard item.status == .readyToPlay, expectsAudio else { return }
+        let current = item.tracks.first { $0.isEnabled && $0.assetTrack?.mediaType == .audio }
+        if let current, current === audio { return }
+        previous = nil
+        loading?.cancel()
+        loading = nil
+        audio = current
+        issue = current == nil ? .audio : nil
+        if let asset = current?.assetTrack, !track.sound.ranges.isEmpty {
+            loading = Task { [weak self] in
+                let segments = try? await asset.load(.segments)
+                guard !Task.isCancelled, let self else { return }
+                loading = nil
+                if let segments, !segments.isEmpty {
+                    let media = Self.mediaTimes(segments)
+                    if media.isEmpty { issue = .audio }
+                    track.sound.limit(to:media)
+                } else { issue = .timing }
+                updated?()
+            }
+        }
         updated?()
     }
 
@@ -147,7 +187,7 @@ struct SoundProgress {
     private func sample() -> Int? {
         guard playing, seeking == nil, let now = time else { return nil }
         let moving = player.timeControlStatus == .playing
-        let unmuted = issue == nil && !player.isMuted && player.volume > 0 && hasAudio
+        let unmuted = canListen
         if let previous, playbackStep(moving:moving,unmuted:unmuted,selection:track.selection,previous:previous,now:now) {
             track.sound.record(previous..<now)
         }
@@ -182,7 +222,7 @@ struct SoundProgress {
 
     private func begin() {
         item.forwardPlaybackEndTime = CMTime(value:Int64(track.end),timescale:1000)
-        previous = player.isMuted ? nil : time
+        previous = canListen ? time : nil
         player.play()
     }
 
@@ -215,6 +255,9 @@ struct SoundProgress {
         pause()
         seeking?.cancel()
         seeking = nil
+        loading?.cancel()
+        loading = nil
+        audio = nil
     }
 
     func close() {

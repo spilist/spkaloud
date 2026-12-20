@@ -276,6 +276,7 @@ if "$cli" events latest; then exit 1; fi
 mkdir "$SPKA_HOME/player"
 ffmpeg -nostdin -v error -f lavfi -i color=gray:s=160x90:r=10:d=181 -f lavfi -i anullsrc=channel_layout=mono:sample_rate=16000:d=181 -c:v libx264 -c:a aac "$SPKA_HOME/player/recording.mp4"
 ffmpeg -nostdin -v error -i "$SPKA_HOME/player/recording.mp4" -an -c:v copy "$SPKA_HOME/player/noaudio.mp4"
+ffmpeg -nostdin -v error -f lavfi -i color=gray:s=160x90:r=10:d=1 -itsoffset 0.25 -f lavfi -i anullsrc=channel_layout=mono:sample_rate=16000:d=0.5 -c:v libx264 -c:a pcm_s16le "$SPKA_HOME/player/partial.mov"
 python3 - "$SPKA_HOME/player" "$cli" <<'PYTHON'
 import json, pathlib, subprocess, sys
 folder = pathlib.Path(sys.argv[1])
