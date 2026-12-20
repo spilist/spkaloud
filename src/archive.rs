@@ -225,11 +225,17 @@ pub fn recent(root: &Path) -> Result<()> {
             if let Ok(recording) = open(root, &id) {
                 let s = recording.summary;
                 let ms = s["durationMs"].as_u64()?;
-                let preview = strongest_change(&s).unwrap_or(ms/2);
-                let levels = s["audio"]["seconds"].as_array().map(|samples|
-                    samples.chunks(samples.len().div_ceil(32).max(1))
-                        .map(|bin|bin.iter().filter_map(Value::as_i64).max()).collect::<Vec<_>>());
-                Some(json!({"id":id,"durationMs":ms,"scope":s["scope"],"levels":levels,"previewMs":preview}))
+                let preview = strongest_change(&s).unwrap_or(ms / 2);
+                let levels = s["audio"]["seconds"].as_array().map(|samples| {
+                    samples
+                        .chunks(samples.len().div_ceil(32).max(1))
+                        .map(|bin| bin.iter().filter_map(Value::as_i64).max())
+                        .collect::<Vec<_>>()
+                });
+                Some(
+                    json!({"id":id,"durationMs":ms,"bytes":s["bytes"],"scope":s["scope"],
+                    "levels":levels,"previewMs":preview}),
+                )
             } else {
                 interrupted(root, &id).ok().map(|_| json!({"id":id}))
             }

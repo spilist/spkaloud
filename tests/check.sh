@@ -18,6 +18,9 @@ assert runtime["executable"] == str(cli) and runtime["home"] == os.environ["SPKA
 assert "stop-on-stdin-eof" in runtime["capabilities"] and len(runtime["build"]) == 64
 record = run(link, "inspect", "latest")
 assert record["events"]["host"] == 3 and record["notes"] == []
+recent = run(link, "recent")["recent"]
+assert len(recent) == 1 and recent[0]["id"] == record["id"]
+assert recent[0]["bytes"] == record["bytes"] == pathlib.Path(record["video"]).stat().st_size
 link.unlink()
 env = dict(os.environ, PATH="/usr/bin:/bin", SPKA_HOME=str(out / "wrong home"))
 page = run(*record["reviewCommand"], "--out", out / "host pages", cwd=out, env=env)

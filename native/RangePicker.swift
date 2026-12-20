@@ -2,9 +2,38 @@ import AppKit
 import AVFoundation
 import UniformTypeIdentifiers
 
+@MainActor enum RecordingLabel {
+    private static let session:DateFormatter = {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier:"en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
+        return parser
+    }()
+
+    private static let date:DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .short
+        formatter.timeStyle = .medium
+        return formatter
+    }()
+
+    static func title(_ id:String) -> String {
+        if let start = session.date(from:id) { return date.string(from:start) }
+        return URL(fileURLWithPath:id).lastPathComponent
+    }
+
+    static func details(_ duration:Int,_ bytes:Int64?) -> String {
+        let length = durationLabel(duration,exact:false)
+        guard let bytes, bytes > 0 else { return length }
+        return length+" · "+ByteCountFormatter.string(fromByteCount:bytes,countStyle:.file)
+    }
+}
+
 struct Recent: Decodable {
     let id:String
     let durationMs:Int?
+    let bytes:Int64?
     let scope:String?
     let previewMs:Int?
     let levels:[Int?]?
@@ -64,6 +93,7 @@ struct Recent: Decodable {
     private var ready:NSKeyValueObservation?
     private let playback:Playback
     private let preview = NSImageView()
+    private let previewTime = NSTextField(labelWithString:"")
     private var pending:Task<Void,Never>?
     private let time = NSTextField(labelWithString:"")
     private let bounds = NSTextField(labelWithString:"")
@@ -72,6 +102,7 @@ struct Recent: Decodable {
     private let play = NSButton()
     private let back = NSButton()
     private let remaining = NSButton()
+    private var displayedPosition:Int?
     private var displayedSelection:Range<Int>?
     private var displayedSeconds:Int?
     let input:ReviewInput
@@ -91,7 +122,8 @@ struct Recent: Decodable {
         let w = min(800,screen.width-48), h = min(w*9/16,screen.height-264)
         panel = NSPanel(contentRect:NSRect(x:0,y:0,width:w,height:h+176),styleMask:[.titled,.closable],backing:.buffered,defer:false)
         super.init()
-        panel.title = URL(fileURLWithPath:input.id).lastPathComponent
+        panel.title = RecordingLabel.title(input.id)
+        panel.subtitle = RecordingLabel.details(duration,summary.bytes)
         panel.delegate = self
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
@@ -127,6 +159,7 @@ struct Recent: Decodable {
             type.addItem(withTitle:title)
             type.lastItem?.representedObject = key
         }
+        type.setAccessibilityLabel(label("저장 형식","Save as"))
         type.target = self
         type.action = #selector(changeType)
         func row(_ controls:[NSView],_ y:CGFloat) -> NSStackView {
@@ -147,7 +180,8 @@ struct Recent: Decodable {
         }
         if !sounds.isEmpty {
             controls.append(jumps(.sound,label("소리 ","Sound "),sounds.count))
-            _ = button(remaining,remainingLabel(ceilingSeconds(duration)),#selector(playRemaining))
+            let widestTime = (duration/60000)*60 + 59
+            _ = button(remaining,remainingLabel(widestTime),#selector(playRemaining))
             remaining.image = NSImage(systemSymbolName:"play.fill",accessibilityDescription:label("재생","Play"))
             remaining.imagePosition = .imageLeading
             remaining.toolTip = label("선택 범위에서 아직 재생하지 않은 첫 소리부터 재생합니다.","Play from the first unplayed sound in the selection.")
@@ -191,6 +225,13 @@ struct Recent: Decodable {
         let generator = AVAssetImageGenerator(asset:localMovie(path))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width:352,height:198)
+        previewTime.font = time.font
+        previewTime.textColor = .white
+        previewTime.backgroundColor = .black.withAlphaComponent(0.8)
+        previewTime.drawsBackground = true
+        previewTime.alignment = .center
+        previewTime.frame = NSRect(x:44,y:4,width:88,height:20)
+        preview.addSubview(previewTime)
         preview.isHidden = true
         panel.contentView?.addSubview(preview)
         track.hover = { [weak self] ms,x in
@@ -205,6 +246,7 @@ struct Recent: Decodable {
                     !Task.isCancelled, let self else { return }
                 preview.image = NSImage(cgImage:image,size:.zero)
                 preview.frame = NSRect(x:max(0,min(w-176,x-76)),y:178,width:176,height:99)
+                previewTime.stringValue = clockLabel(ms)
                 preview.isHidden = false
             }
         }
@@ -245,17 +287,19 @@ struct Recent: Decodable {
 
     @objc private func changeType() {
         playback.preview(silent:kind == "silent")
+        let hasEvents = type.itemArray.contains { $0.representedObject as? String == "clip" }
         detail.stringValue = switch kind {
-        case "audio": label("소리만 저장합니다. 화면과 조작 기록은 제외합니다.","Only audio will be saved. No picture or events.")
-        case "silent": label("무음으로 재생·저장 · 조작 기록 제외","Muted preview and file · No events")
-        case "clip": label("연결 앱의 데이터가 포함됩니다. 공유 전 기록을 확인하세요.","Includes app data. Check events before sharing.")
-        default: label("조작 기록 제외","Events excluded")
+        case "clip": label("공유 전 메모와 앱 데이터를 확인하세요","Check notes and app data before sharing")
+        case "silent": hasEvents ? label("미리보기도 무음 · 조작 기록 제외","Muted preview · No events")
+                                 : label("미리보기도 무음","Muted preview")
+        case "audio": label("화면과 조작 기록 제외","No picture or events")
+        default: hasEvents ? label("조작 기록 제외","Events excluded") : ""
         }
         refresh()
     }
 
     private func remainingLabel(_ seconds:Int) -> String {
-        label("미재생 소리 ","Unplayed sound ")+String(format:"%d:%02d",seconds/60,seconds%60)
+        label("미재생 소리 ","Unplayed sound ")+durationLabel(.seconds(seconds),precision:0)
     }
 
     private func ceilingSeconds(_ ms:Int) -> Int {
@@ -286,9 +330,13 @@ struct Recent: Decodable {
         }
         play.isEnabled = playback.issue != .movie
         back.isEnabled = play.isEnabled
-        time.stringValue = clockLabel(track.cursor)
+        if displayedPosition != track.cursor {
+            time.stringValue = label("현재 ","Position ")+clockLabel(track.cursor)
+            displayedPosition = track.cursor
+        }
         if displayedSelection != track.selection {
-            bounds.stringValue = label("선택 구간  ","Selection  ")+"\(clockLabel(track.start)) – \(clockLabel(track.end))  (\(clockLabel(track.end-track.start)))"
+            bounds.stringValue = label("선택 ","Selection ")+clockLabel(track.start)+" – "+clockLabel(track.end)
+                + label("   ·   길이 ","   ·   Length ")+durationLabel(track.end-track.start)
             displayedSelection = track.selection
         }
         if !sounds.isEmpty {

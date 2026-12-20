@@ -15,6 +15,13 @@ import AppKit
         {"id":"합성","durationMs":100}
 
         """
+        precondition(clockLabel(1958) == "00:01.958" && clockLabel(3_601_958) == "60:01.958")
+        precondition(durationLabel(2700) == label("2.7초","2.7s"))
+        precondition(durationLabel(1) == label("0.001초","0.001s"))
+        precondition(durationLabel(60_000) == label("1분","1m"))
+        precondition(durationLabel(480,exact:false) == label("1초 미만","Under 1s"))
+        precondition(RecordingLabel.title("/tmp/example.mov") == "example.mov")
+        precondition(RecordingLabel.details(5000,nil) == durationLabel(5000))
         var updates = [Response]()
         let final = Response.readSession(input(replies)) { updates.append($0) }
         precondition(updates.count == 4 && updates[0].elapsedMs == 10 && updates[1].level == 7)
@@ -107,9 +114,12 @@ import AppKit
             for _ in 0..<100 where delegate.marking { try? await Task.sleep(for:.milliseconds(20)) }
             precondition(!delegate.marking)
             await click(label("녹화 중지","Stop Recording"))
-            _ = await find(label("녹화 검토…","Review Recording…"))
+            let (last,lastIndex) = await find(label("녹화 검토…","Review Recording…"))
             let (history,index) = await find(recent)
             let selection = history.items[index].submenu!.items.first!.representedObject as! Recent
+            let details = RecordingLabel.details(selection.durationMs!,selection.bytes)
+            precondition(selection.bytes! > 0 && history.items[index].submenu!.items.first!.subtitle!.contains(details))
+            precondition(last.items[lastIndex].subtitle!.contains(details))
             await click(label("원본 검토 요청 복사","Copy Original Review Request"))
             for _ in 0..<100 where delegate.pasteboard.string(forType:.string) == nil {
                 try? await Task.sleep(for:.milliseconds(20))
@@ -121,6 +131,8 @@ import AppKit
             let summary = try! await delegate.timeline(selection.id)!
             let picker = RangePicker(summary)!
             let panel = picker.panel
+            precondition(summary.bytes == selection.bytes && panel.subtitle == details)
+            precondition(panel.title != selection.id && panel.title == history.items[index].submenu!.items.first!.title)
             panel.contentView!.layoutSubtreeIfNeeded()
             let track = picker.track
             track.zoom(2,at:track.bounds.midX)
@@ -135,6 +147,7 @@ import AppKit
                     try? await Task.sleep(for:.milliseconds(50))
                 }
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
+                precondition(image.subviews.compactMap { $0 as? NSTextField }.first?.stringValue == "00:02.200")
                 track.hover?(nil,0)
                 precondition(track.notes.first?.text == "여기")
                 let menu = picker.jumps(label("메모 ","Notes "))
@@ -151,6 +164,8 @@ import AppKit
                 track.end = 3200
                 soundMenu.performActionForItem(at:1)
                 precondition(track.cursor == 0 && track.start == 500 && track.end == 3200)
+                precondition(picker.shows(label("현재 ","Position ")+"00:00.000"))
+                precondition(picker.shows(label("선택 ","Selection ")+"00:00.500 – 00:03.200"+label("   ·   길이 2.7초","   ·   Length 2.7s")))
                 track.start = 0
                 track.end = track.duration
                 panel.performClose(nil)
@@ -171,6 +186,12 @@ import AppKit
             let result = picker.arguments(destination)
             precondition(result == ["video",selection.id,"1000","3500",destination])
             precondition(picker.type.numberOfItems == 4)
+            picker.type.selectItem(at:1)
+            picker.type.sendAction(picker.type.action,to:picker.type.target)
+            precondition(picker.shows(label("미리보기도 무음 · 조작 기록 제외","Muted preview · No events")))
+            picker.type.selectItem(at:0)
+            picker.type.sendAction(picker.type.action,to:picker.type.target)
+            precondition(picker.arguments(destination) == result)
             precondition(delegate.pasteboard.string(forType:.string) == nil)
             let saved = try! await delegate.save(picker.input,(result,destination,true))
             precondition(saved.path == destination && FileManager.default.fileExists(atPath:destination))

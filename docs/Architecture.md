@@ -55,6 +55,8 @@ Automatic activity has a separate boundary. [Activity.swift](../native/Activity.
 
 ## Review and export
 
+The menu formats the session’s local date, duration and MP4 size. Both `recent` and `inspect` use the byte count that the archive reader matched against the movie. The size excludes events and metadata. Interrupted rows offer recovery without a duration or size. The player shows positions as `MM:SS.mmm` from the start of the input and gives the length of the selected interval in minutes and seconds.
+
 The manifest stores one-second microphone peaks and summaries of missing samples and sustained high peaks. The menu meter updates at most four times per second. No speech recognition runs. The overview samples at most 48 frames across twelve windows and pairs visual differences with interaction counts and microphone levels. It can miss short changes.
 
 The writer records a byte offset and minimum and maximum event time for each roughly 64 KiB of JSON lines. A note can arrive after host events with later timestamps. Range reads span every potentially matching block and check each timestamp. Older logs and clips without an index use a linear scan.

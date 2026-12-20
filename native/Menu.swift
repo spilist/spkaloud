@@ -26,6 +26,7 @@ struct Response: Decodable {
     let includesAudio:Bool?
     let home: String?
     let durationMs: Int?
+    let bytes: Int64?
     let configured: Bool?
     let enabled: Bool?
     let granted: Bool?
@@ -36,7 +37,6 @@ struct Response: Decodable {
     let level: Int?
     let annotation:String?
     let savedAnnotationMs:Int?
-    let peakDbFS:Int?
     let events:[String:Int]?
     let id: String?
     let badge:Bool?
@@ -569,29 +569,19 @@ struct Response: Decodable {
             "checkEventLog":label("조작 기록 파일 확인 필요","Check the event log"),
             "droppedVideo":label("일부 프레임 누락","Some frames dropped")
         ]
-        let notes = latest?.notes?.compactMap { messages[$0] } ?? []
-        guard let latest = latest?.id else { return }
-        let id = DateFormatter()
-        id.locale = Locale(identifier:"en_US_POSIX")
-        id.dateFormat = "yyyy-MM-dd-HH-mm-ss-SSS"
-        if let date = id.date(from:latest) {
-            let formatter = DateFormatter()
-            formatter.doesRelativeDateFormatting = true
-            formatter.dateStyle = .short
-            formatter.timeStyle = .short
-            var facts:[String] = []
-            if let recording = reviewable {
-                if recording.microphone == false { facts.append(label("마이크 꺼짐","Mic off")) }
-                else if let db = recording.peakDbFS, db >= -50 { facts.append(label("마이크 입력 감지","Mic signal detected")) }
-                if let count = recording.events?["annotations"], count>0 { facts.append(label("메모 ","Notes ")+String(count)) }
-            }
-            let length = reviewable?.durationMs.map { String(format:"%d:%02d",$0/60000,$0/1000%60) }
-            lastEntry?.subtitle = ([formatter.string(from:date)] + [length].compactMap{$0} + notes + facts).joined(separator:" · ")
-            if phase == .idle {
-                let peak = reviewable?.peakDbFS.map { label("최대 ","Peak ")+String($0)+" dBFS" }
-                item.button?.toolTip = ([label("녹화 저장됨","Recording saved")] + [length,peak].compactMap{$0} + notes + facts).joined(separator:" · ")
-            }
+        guard let recording = reviewable, let id = recording.id, let duration = recording.durationMs else { return }
+        let warnings = recording.notes?.compactMap { messages[$0] } ?? []
+        let details = RecordingLabel.details(duration,recording.bytes)
+        var facts = [details]
+        if recording.microphone == false { facts.append(label("마이크 꺼짐","Mic off")) }
+        if let count = recording.events?["annotations"], count > 0 {
+            facts.append(label("메모 ","Notes ")+String(count))
         }
+        let summary = facts + warnings.prefix(1)
+        lastEntry?.subtitle = ([RecordingLabel.title(id)] + summary).joined(separator:" · ")
+        let status = ([label("녹화 저장됨","Recording saved")] + facts + warnings).joined(separator:" · ")
+        lastEntry?.toolTip = status
+        item.button?.toolTip = status
     }
 
     private var previews:Task<Void,Never>?
@@ -600,7 +590,7 @@ struct Response: Decodable {
         previews?.cancel()
         let list = NSMenu()
         for row in rows {
-            let entry = list.addItem(withTitle:String(row.id.prefix(10))+"   "+row.id.dropFirst(11).prefix(8).replacingOccurrences(of:"-",with:":"),action:#selector(selectRecent(_:)),keyEquivalent:"")
+            let entry = list.addItem(withTitle:RecordingLabel.title(row.id),action:#selector(selectRecent(_:)),keyEquivalent:"")
             entry.target = self
             entry.representedObject = row
             guard let duration = row.durationMs else {
@@ -608,7 +598,7 @@ struct Response: Decodable {
                 continue
             }
             let scope = row.scope.flatMap(Target.init(rawValue:))?.name
-            entry.subtitle = ([String(format:"%d:%02d",duration/60000,duration/1000%60)] + [scope].compactMap{$0}).joined(separator:" · ")
+            entry.subtitle = [RecordingLabel.details(duration,row.bytes),scope].compactMap{$0}.joined(separator:" · ")
             let copy = list.addItem(withTitle:label("원본 검토 요청 복사","Copy Original Review Request"),action:#selector(copyOriginal),keyEquivalent:"")
             copy.subtitle = entry.title
             copy.isAlternate = true

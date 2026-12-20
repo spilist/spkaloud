@@ -68,7 +68,9 @@ extension MenuFlow {
             track.select(3400)
             output(1)
             precondition(!remaining.isEnabled)
-            precondition(picker.shows(label("무음으로 재생·저장 · 조작 기록 제외","Muted preview and file · No events")))
+            precondition(picker.shows(label("미리보기도 무음","Muted preview")))
+            precondition((picker.picture.layer as? AVPlayerLayer)?.player?.isMuted == true)
+            precondition(picker.arguments("silent.mp4").first == "silent")
             picker.toggle()
             await waitForPlayback { track.cursor >= 3650 }
             picker.toggle()
