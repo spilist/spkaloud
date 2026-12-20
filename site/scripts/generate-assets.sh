@@ -128,6 +128,7 @@ fi
 
 node "$ROOT/site/scripts/generate-og.ts"
 
+cp "$DEMO/overview.png" "$ROOT/docs/media/overview.png"
 chmod -R a+rX "$ASSETS"
 du -sh "$ASSETS" "$MEDIA" "$DEMO"
 echo "Site demo assets generated and verified."
