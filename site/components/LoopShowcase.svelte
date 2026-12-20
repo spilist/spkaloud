@@ -2,163 +2,63 @@
   import { UI, type Locale } from "../content/i18n.ts";
 
   let { lang }: { lang: Locale } = $props();
-  const t = $derived(UI[lang]);
-  const steps = $derived(t.journey.steps);
-
-  let activeIdx = $state(0);
-  let copied = $state(false);
-  let videoEl = $state<HTMLVideoElement | undefined>(undefined);
-
-  const current = $derived(steps[activeIdx] ?? steps[0]);
-
-  function activate(idx: number) {
-    if (idx === activeIdx) return;
-    activeIdx = idx;
-    queueMicrotask(() => {
-      if (!videoEl) return;
-      videoEl.load();
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        videoEl.play().catch(() => {});
-      }
-    });
-  }
-
-  function handleRowClick(event: MouseEvent, idx: number) {
-    if (window.innerWidth > 960 && idx !== activeIdx) {
-      event.preventDefault();
-      activate(idx);
-    }
-  }
-
-  async function copyCommand() {
-    try {
-      await navigator.clipboard.writeText(current.cmd);
-      copied = true;
-      setTimeout(() => {
-        copied = false;
-      }, 1400);
-    } catch {
-      window.prompt("Copy:", current.cmd);
-    }
-  }
+  const steps = $derived(UI[lang].journey.steps);
 </script>
 
-<div class="loop-grid" data-loop-showcase>
-  <div class="loop-list">
-    {#each steps as step, idx}
-      <a
-        class={["loop-row", idx === activeIdx && "is-active"]}
-        href={step.docHref}
-        data-loop-row
-        onmouseenter={() => activate(idx)}
-        onfocus={() => activate(idx)}
-        onclick={(e) => handleRowClick(e, idx)}
-      >
-        <span class="loop-num">{step.num}</span>
-        <span class="loop-name">{step.name}</span>
-        <span class="loop-artifact">{step.artifact}</span>
-        <span class="loop-go" aria-hidden="true">→</span>
-      </a>
+<div class="guide" data-loop-showcase>
+  <div class="chapters" role="group" aria-label={lang === "ko" ? "사용법 영상 선택" : "Choose a walkthrough"}>
+    {#each steps as step, i}
+      <a data-loop-row data-poster={step.poster} href={step.video} aria-current={i === 0 ? "step" : undefined}>{step.name}</a>
     {/each}
   </div>
-
-  <div class="loop-stage">
-    <div class="loop-cinema">
-      <video
-        bind:this={videoEl}
-        data-journey-video
-        data-loop-video-el
-        muted
-        loop
-        playsinline
-        controls
-        preload="metadata"
-        poster={current.poster}
-      >
-        <source src={current.video} type="video/mp4" />
-      </video>
-      <div class="loop-caption">
-        <strong>{current.title}</strong>
-        <span class="mono">{current.io}</span>
+  <div class="player">
+    <video
+      aria-label={steps[0].name}
+      data-loop-video-el
+      src={steps[0].video}
+      poster={steps[0].poster}
+      preload="none"
+      muted playsinline controls
+    ></video>
+  </div>
+  <div class="how" aria-live="polite">
+    {#each steps as step, i}
+      <div data-instructions hidden={i !== 0}>
+        <p>{step.instruction}</p>
+        <a href={step.docHref}>{step.docLabel} <span aria-hidden="true">→</span></a>
       </div>
-      <div class="loop-bar">
-        <div class="step-cmd">
-          <code>$ {current.cmd}</code>
-          <button type="button" class="copy-btn" onclick={copyCommand}>
-            {copied ? t.copied : t.copy}
-          </button>
-        </div>
-        <div class="step-actions">
-          {#if current.liveDemoHref}
-            <a class="btn btn-primary" href={current.liveDemoHref} target="_blank" rel="noopener">
-              {current.liveDemoLabel}
-            </a>
-          {/if}
-          <a class="btn" href={current.docHref}>{current.docLabel}</a>
-        </div>
-      </div>
-    </div>
+    {/each}
   </div>
 </div>
 
 <style>
-  .loop-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.32fr);
-    gap: 1.5rem 2.25rem;
-    align-items: start;
-  }
-  .loop-list { display: flex; flex-direction: column; border-top: 1px solid var(--border-strong); }
-  .loop-row {
-    display: grid;
-    grid-template-columns: 2.1rem minmax(0, 1fr) auto auto;
-    align-items: baseline;
-    gap: 0.65rem;
-    padding: 0.95rem 0.7rem;
+  .guide { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); gap: 1rem 2.5rem; align-items: start; }
+  .chapters { display: grid; align-self: end; border-top: 1px solid var(--border); }
+  .chapters a {
+    display: block;
+    width: 100%;
+    background: transparent;
+    color: var(--ink-secondary);
+    border: 0;
     border-bottom: 1px solid var(--border);
-    border-left: 3px solid transparent;
-    color: var(--ink);
-    text-decoration: none;
+    font: inherit;
+    font-weight: 550;
+    text-align: left;
+    padding: .72rem .8rem;
+    cursor: pointer;
   }
-  .loop-row:hover,
-  .loop-row.is-active {
-    background-color: var(--surface);
-    border-left-color: var(--red);
-    text-decoration: none;
-  }
-  .loop-num { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); }
-  .loop-row.is-active .loop-num { color: var(--red); }
-  .loop-name { font-size: 0.98rem; font-weight: 640; color: var(--ink); }
-  .loop-artifact { font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-muted); }
-  .loop-go { color: var(--ink-muted); }
-  .loop-row.is-active .loop-go { color: var(--ink); }
-  .loop-cinema {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    padding: 1rem 1.1rem;
-    box-shadow: var(--shadow-sm);
-  }
-  .loop-cinema video { width: 100%; border-radius: 10px; border: 1px solid var(--border); background: var(--chrome); }
-  .loop-caption { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.85rem; }
-  .loop-caption strong { font-size: 0.96rem; color: var(--ink); }
-  .loop-caption span { font-size: 0.79rem; color: var(--ink-muted); }
-  .loop-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.65rem;
-    margin-top: 0.85rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--border);
-  }
-  @media (max-width: 1040px) {
-    .loop-grid { grid-template-columns: minmax(0, 1fr); }
-    .loop-stage { display: none; }
-  }
-  @media (max-width: 540px) {
-    .loop-row { grid-template-columns: 2rem minmax(0, 1fr) auto; }
-    .loop-artifact { display: none; }
+  .chapters a:hover { background: var(--chrome); text-decoration: none; }
+  .chapters [aria-current] { color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); background: var(--surface); font-weight: 700; }
+  .player { align-self: center; grid-column: 2; grid-row: 1/3; }
+  video { display: block; width: 100%; aspect-ratio: 16/9; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+  .how p { margin: 0 0 .5rem; }
+  .how { font-size: .96rem; min-height: 7.6rem; }
+  @media (max-width: 860px) {
+    .guide { display: flex; flex-direction: column; gap: 1rem; }
+    .chapters { display: flex; flex-wrap: wrap; gap: .4rem; align-self: start; border: 0; }
+    .chapters a { width: auto; border-radius: .5rem; font-size: .87rem; padding: .58rem .7rem; border: 1px solid var(--border); }
+    .chapters [aria-current] { background: var(--ink); color: var(--bg); box-shadow: none; }
+    .player { width: 100%; }
+    .how { min-height: 0; }
   }
 </style>

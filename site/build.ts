@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as esbuild, type Plugin } from "esbuild";
 import { compile } from "svelte/compiler";
-import { UI, SITE_URL, REPO_URL, INSTALL_CMD, type Locale } from "./content/i18n.ts";
+import { UI, SITE_URL, REPO_URL, INSTALL_CMD, reportPath, type Locale } from "./content/i18n.ts";
 import { DOC_GROUPS, getDocs, type CliDoc, type DocRecord, type RepoDocs } from "./content/docs.ts";
 import { renderVisual, type IslandRenderer } from "./content/visuals.ts";
 
@@ -28,14 +28,14 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 </svg>
 `;
 
-function sveltePlugin(generate: "client" | "server", cssChunks?: string[]): Plugin {
+function sveltePlugin(cssChunks: string[]): Plugin {
   return {
-    name: `svelte-${generate}`,
+    name: "svelte-server",
     setup(b) {
       b.onLoad({ filter: /\.svelte$/ }, async ({ path: filePath }) => {
         const source = await fs.promises.readFile(filePath, "utf8");
-        const { js, css } = compile(source, { filename: filePath, generate, dev: false, css: "external" });
-        if (cssChunks && css?.code) cssChunks.push(css.code);
+        const { js, css } = compile(source, { filename: filePath, generate: "server", dev: false, css: "external" });
+        if (css?.code) cssChunks.push(css.code);
         return { contents: js.code, loader: "js" };
       });
     },
@@ -55,22 +55,22 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
     platform: "node",
     target: "node22",
     conditions: ["node", "production"],
-    plugins: [sveltePlugin("server")],
+    plugins: [sveltePlugin(cssChunks)],
   });
 
   await esbuild({
     entryPoints: [path.join(SITE, "client/app.ts")],
-    outfile: path.join(DIST, "client/app.js"),
+    outdir: path.join(DIST, "client"),
+    splitting: true,
     bundle: true,
     minify: true,
     format: "esm",
     target: "es2022",
     charset: "utf8",
     conditions: ["browser", "production"],
-    plugins: [sveltePlugin("client", cssChunks)],
   });
 
-  writeOut("styles/islands.css", cssChunks.join("\n"));
+  writeOut("styles/islands.css", cssChunks.sort().join("\n"));
 
   const mod = (await import(`${pathToFileURL(ssrOut).href}?t=${Date.now()}`)) as {
     renderIsland: IslandRenderer;
@@ -122,9 +122,6 @@ function resolveDocHref(rawHref: string, lang: Locale): string {
     "HostEvents.md": `${prefix}/host-events/`,
     "Reviewing.md": `${prefix}/reviewing/`,
     "Architecture.md": `${prefix}/architecture/`,
-    "Verification.md": `${prefix}/measurements/`,
-    "Measurements.md": `${prefix}/measurements/`,
-    "Measurements.ko.md": "/ko/docs/measurements/",
     "../skills/spkaloud/SKILL.md": `${prefix}/agent-skill/`,
     "../README.md": lang === "ko" ? "/ko/" : "/",
     "../README.ko.md": "/ko/",
@@ -258,7 +255,7 @@ function renderMarkdown(
       const code = buf.join("\n");
       const langAttr = langName ? ` class="language-${escapeHtml(langName)}"` : "";
       html.push(
-        `<div class="code-block-wrap"><pre><code${langAttr}>${escapeHtml(code)}</code></pre><button type="button" class="copy-btn" data-copy-text="${escapeHtml(code)}" data-copied="${escapeHtml(copiedLabel)}">${escapeHtml(copyLabel)}</button></div>`
+        `<div class="code-block-wrap"><pre><code${langAttr}>${escapeHtml(code)}</code></pre><button type="button" class="copy-btn" data-copy-code aria-live="polite" data-copied="${escapeHtml(copiedLabel)}">${escapeHtml(copyLabel)}</button></div>`
       );
       continue;
     }
@@ -294,7 +291,7 @@ function renderMarkdown(
         rows.push(splitRow(lines[i]));
         i++;
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInline(h, lang)}</th>`).join("")}</tr></thead>`;
+      const thead = `<thead><tr>${headers.map((h) => `<th scope="col">${renderInline(h, lang)}</th>`).join("")}</tr></thead>`;
       const tbody = `<tbody>${rows
         .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c, lang)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
@@ -391,7 +388,6 @@ function copyDir(src: string, dest: string): void {
 
 interface LayoutProps {
   lang: Locale;
-  version: string;
   title: string;
   description: string;
   canonicalPath: string;
@@ -403,12 +399,12 @@ interface LayoutProps {
 }
 
 function renderLayout(props: LayoutProps): string {
-  const { lang, version, title, description, canonicalPath, enPath, koPath, altMdPath, currentNav, bodyHtml } = props;
+  const { lang, title, description, canonicalPath, enPath, koPath, altMdPath, currentNav, bodyHtml } = props;
   const t = UI[lang];
   const homePath = lang === "ko" ? "/ko/" : "/";
   const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
-  const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
-  const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
+  const docsOpen = currentNav === "docs";
+  const contents = lang === "ko" ? "목차" : "Contents";
 
   return `<!doctype html>
 <html lang="${lang}">
@@ -423,6 +419,7 @@ function renderLayout(props: LayoutProps): string {
   <link rel="alternate" hreflang="ko" href="${SITE_URL}${koPath}">
   <link rel="alternate" hreflang="x-default" href="${SITE_URL}${enPath}">
   <link rel="alternate" type="text/markdown" title="Markdown version" href="${altMdPath}">
+  <link rel="alternate" type="text/plain" title="llms.txt" href="${homePath}llms.txt">
   <meta property="og:type" content="website">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
@@ -444,19 +441,17 @@ function renderLayout(props: LayoutProps): string {
       <a class="brand" href="${homePath}">
         ${BRAND_SVG}
         <span>spkaloud</span>
-        <span class="version-pill">v${escapeHtml(version)}</span>
       </a>
-      <nav class="site-nav" aria-label="Primary">
-        <a href="${homePath}#journey"${currentNav === "landing" ? ' aria-current="page"' : ""}>${escapeHtml(t.nav.journey)}</a>
-        <a href="${homePath}#boundaries">${escapeHtml(t.nav.boundaries)}</a>
-        <a href="${homePath}#developers">${escapeHtml(t.nav.developers)}</a>
+      <nav class="site-nav" aria-label="${lang === "ko" ? "주 메뉴" : "Main"}">
+        <a href="${homePath}#journey">${escapeHtml(t.nav.journey)}</a>
         <a href="${homePath}#measurements">${escapeHtml(t.nav.measurements)}</a>
-        <a href="${docsHome}"${currentNav === "docs" ? ' aria-current="page"' : ""}>${escapeHtml(t.nav.docs)}</a>
+        <a href="${homePath}#boundaries">${escapeHtml(t.nav.boundaries)}</a>
+        <a href="${docsHome}"${docsOpen ? ' aria-current="page"' : ""}>${escapeHtml(t.nav.docs)}</a>
         <a href="${REPO_URL}" target="_blank" rel="noopener">${escapeHtml(t.nav.github)}</a>
       </nav>
       <div class="header-actions">
-        <a class="mobile-docs-link" href="${docsHome}">${escapeHtml(t.nav.docs)}</a>
-        <div class="lang-switch" role="group" aria-label="Language">
+        <a class="mobile-docs-link" href="${docsOpen ? "#guide-nav" : docsHome}">${docsOpen ? contents : escapeHtml(t.nav.docs)}</a>
+        <div class="lang-switch" role="group" aria-label="${lang === "ko" ? "언어" : "Language"}">
           <a href="${enPath}" data-lang-link="en"${lang === "en" ? ' aria-current="true"' : ""}>EN</a>
           <a href="${koPath}" data-lang-link="ko"${lang === "ko" ? ' aria-current="true"' : ""}>한국어</a>
         </div>
@@ -469,15 +464,12 @@ function renderLayout(props: LayoutProps): string {
     ${bodyHtml}
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer" id="developers">
     <div class="container footer-inner">
       <div>${escapeHtml(t.footer.note)}</div>
       <div class="footer-links">
         <a href="${docsHome}">${escapeHtml(t.nav.docs)}</a>
-        <a href="${llmsPath}">llms.txt</a>
-        <a href="${llmsFullPath}">llms-full.txt</a>
-        <a href="/docs/cli.json">cli.json</a>
-        <a href="/SKILL.md">SKILL.md</a>
+        <a href="${docsHome}cli/">${escapeHtml(t.nav.developers)}</a>
         <a href="${REPO_URL}/releases/tag/v${STABLE_VERSION}" target="_blank" rel="noopener">Homebrew v${STABLE_VERSION}</a>
         <a href="${REPO_URL}" target="_blank" rel="noopener">GitHub</a>
       </div>
@@ -489,142 +481,84 @@ function renderLayout(props: LayoutProps): string {
 `;
 }
 
-function renderLanding(lang: Locale, version: string, renderIsland: IslandRenderer): string {
+function renderLanding(lang: Locale, storage: DocRecord, renderIsland: IslandRenderer): string {
   const t = UI[lang];
-  const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
-  const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
-  const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
-
-  const tableRows = t.measurements.rows
-    .map(
-      ([metric, result, cond]) =>
-        `<tr><td>${escapeHtml(metric)}</td><td class="mono metric-cell">${escapeHtml(result)}</td><td class="muted-cell">${escapeHtml(cond)}</td></tr>`
-    )
-    .join("\n");
-
-  const bodyHtml = `
-  <section class="hero hero-compact">
+  const canonicalPath = lang === "ko" ? "/ko/" : "/";
+  const docsHome = `${canonicalPath}docs/`;
+  const sizes = storage[lang];
+  const appSize = sizes.summary.match(/\d+(?:\.\d+)? MB/)?.[0];
+  if (!appSize) throw new Error(`Missing app size in ${lang}`);
+  const sizeLink = lang === "ko" ? `앱 약 ${appSize}` : `About ${appSize}`;
+  const bodyHtml = `<section class="hero">
     <div class="container">
       <div class="hero-editorial">
-        <div class="hero-title">
-          <h1>${escapeHtml(t.hero.titleLine1)}<br><mark class="hl-mark">${escapeHtml(t.hero.titleLine2)}</mark></h1>
-        </div>
+        <h1>${escapeHtml(t.hero.titleLine1)}<br>${escapeHtml(t.hero.titleLine2)}</h1>
         <div class="hero-aside">
           <p class="hero-sub">${escapeHtml(t.hero.sub)}</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="#install">${escapeHtml(t.hero.installCta)}</a>
-            <a class="btn" href="${docsHome}">${escapeHtml(t.hero.docsCta)}</a>
+            <a class="btn" href="#journey">${escapeHtml(t.hero.docsCta)}</a>
           </div>
-          <div class="hero-meta-inline">
-            ${t.hero.meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}
-          </div>
+          <div class="hero-meta-inline">${t.hero.meta.map(escapeHtml).join(" · ")} · <a href="#measurements" aria-label="${sizeLink} · ${escapeHtml(sizes.title)}">${sizeLink}</a></div>
         </div>
       </div>
-
       ${renderIsland("theater", lang)}
-    </div>
-  </section>
-
-  <section class="section section-install" id="install">
-    <div class="container">
-      <div class="install-band">
-        <div class="install-band-copy">
-          <div class="section-kicker">${escapeHtml(t.install.kicker)} · Homebrew v${STABLE_VERSION}</div>
-          <h2>${escapeHtml(t.install.title)}</h2>
-          <p class="install-note">${escapeHtml(t.install.note)}</p>
-          ${version === STABLE_VERSION ? "" : `<p class="install-note"><a href="${docsHome}install/">${lang === "ko" ? "안내 영상의 개발판 빌드하기" : "Build the version shown in the guides"} · v${escapeHtml(version)}</a></p>`}
-        </div>
-        <div class="code-block-wrap install-block" aria-label="${escapeHtml(t.install.label)}">
-          <pre><code>${escapeHtml(INSTALL_CMD)}</code></pre>
-          <button type="button" class="copy-btn" data-copy-text="${escapeHtml(INSTALL_CMD)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
-        </div>
-      </div>
     </div>
   </section>
 
   <section class="section" id="journey">
     <div class="container">
       <div class="section-bar">
-        <div>
-          <div class="section-kicker">${escapeHtml(t.journey.kicker)}</div>
-          <h2>${escapeHtml(t.journey.title)}</h2>
-        </div>
-        <a class="bar-link" href="${docsHome}">${escapeHtml(t.journey.allDocs)}</a>
+        <h2>${escapeHtml(t.journey.title)}</h2>
+        <a href="${docsHome}">${escapeHtml(t.journey.allDocs)}</a>
       </div>
-
       ${renderIsland("loop", lang)}
     </div>
   </section>
 
-  <section class="section" id="boundaries">
-    <div class="container">
-      <div class="section-header">
-        <div class="section-kicker">${escapeHtml(t.boundaries.kicker)}</div>
-        <h2>${escapeHtml(t.boundaries.title)}</h2>
+  <section class="section" id="install">
+    <div class="container split">
+      <div>
+        <h2>${escapeHtml(t.install.title)}</h2>
+        <p>${escapeHtml(t.install.note)}</p>
+        <a href="${docsHome}install/">${lang === "ko" ? "준비 사항과 권한 설정" : "Requirements and permissions"} →</a>
       </div>
-      ${renderIsland("switchboard", lang)}
-    </div>
-  </section>
-
-  <section class="section" id="developers">
-    <div class="container">
-      <div class="section-header">
-        <div class="section-kicker">${escapeHtml(t.developers.kicker)}</div>
-        <h2>${escapeHtml(t.developers.title)}</h2>
-      </div>
-      ${renderIsland("devtabs", lang)}
-      <div class="agent-links agent-links-inline">
-        <a class="chip-link" href="${llmsPath}">${llmsPath}</a>
-        <a class="chip-link" href="${llmsFullPath}">${llmsFullPath}</a>
-        <a class="chip-link" href="/docs/cli.json">/docs/cli.json</a>
-        <a class="chip-link" href="/SKILL.md">/SKILL.md</a>
+      <div class="code-block-wrap install-block">
+        <pre aria-label="${escapeHtml(t.install.label)}"><code>${escapeHtml(INSTALL_CMD)}</code></pre>
+        <button type="button" class="copy-btn" data-copy-code aria-live="polite" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
       </div>
     </div>
   </section>
 
   <section class="section" id="measurements">
-    <div class="container">
-      <div class="section-header">
-        <div class="section-kicker">${escapeHtml(t.measurements.kicker)}</div>
-        <h2>${escapeHtml(t.measurements.title)}</h2>
+    <div class="container split">
+      <div>
+        <h2>${escapeHtml(sizes.title)}</h2>
+        <p>${escapeHtml(sizes.summary)}</p>
       </div>
+      <div class="prose sizes">${renderMarkdown(sizes.markdown, lang, t.copy, t.copied, renderIsland).html}</div>
+    </div>
+  </section>
 
-      ${renderVisual("measurements-bars", lang, renderIsland)}
-
-      <div class="bench-card">
-        <div class="table-wrap">
-          <table class="bench-table">
-            <thead>
-              <tr>${t.measurements.tableHead.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr>
-            </thead>
-            <tbody>
-              ${tableRows}
-            </tbody>
-          </table>
-        </div>
+  <section class="section" id="boundaries">
+    <div class="container split">
+      <h2>${escapeHtml(t.boundaries.title)}</h2>
+      <div>
+        ${t.boundaries.questions.map(([question, answer]) =>
+          `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`
+        ).join("\n")}
       </div>
-
-      <ul class="boundaries-list boundaries-compact">
-        ${t.measurements.boundaries.map((b) => `<li>${b}</li>`).join("\n")}
-      </ul>
     </div>
   </section>`;
 
-  const canonicalPath = lang === "ko" ? "/ko/" : "/";
-  const altMdPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
-
   return renderLayout({
     lang,
-    version,
-    title:
-      lang === "ko"
-        ? "spkaloud — 한 번만 말하세요. 에이전트가 보고 검증합니다."
-        : "spkaloud — Say it once. Let your agent prove the fix.",
+    title: `spkaloud — ${t.hero.titleLine1} ${t.hero.titleLine2}`,
     description: t.hero.sub,
     canonicalPath,
     enPath: "/",
     koPath: "/ko/",
-    altMdPath,
+    altMdPath: `${canonicalPath}llms.txt`,
     currentNav: "landing",
     bodyHtml,
   });
@@ -634,7 +568,6 @@ function renderDocPage(
   lang: Locale,
   doc: DocRecord,
   allDocs: DocRecord[],
-  version: string,
   renderIsland: IslandRenderer
 ): string {
   const t = UI[lang];
@@ -648,29 +581,26 @@ function renderDocPage(
 
   const { html: articleHtml, toc } = renderMarkdown(entry.markdown, lang, t.copy, t.copied, renderIsland);
 
-  const sidebarHtml = DOC_GROUPS[lang]
-    .map((group) => {
-      const items = allDocs.filter((d) => d.group === group.id);
-      return `<div class="docs-nav-group">
-        <div class="docs-nav-title">${escapeHtml(group.label)}</div>
-        <ul class="docs-nav-list">
-          ${items
-            .map((item) => {
-              const href = docUrl(lang, item.slug);
-              const active = item.slug === doc.slug ? ' aria-current="page"' : "";
-              return `<li data-docs-nav-item data-keywords="${escapeHtml(item.keywords)}"><a href="${href}"${active}>${escapeHtml(item[lang].title)}</a></li>`;
-            })
-            .join("\n")}
-        </ul>
-      </div>`;
-    })
-    .join("\n");
+  const developer = doc.group === "developer";
+  const sidebarHtml = DOC_GROUPS[lang].map((group) => {
+    const links = allDocs.filter((d) => d.group === group.id).map((item) => {
+      const active = item.slug === doc.slug ? ' aria-current="page"' : "";
+      return `<li data-docs-nav-item data-keywords="${escapeHtml(item.keywords)}"><a href="${docUrl(lang, item.slug)}"${active}>${escapeHtml(item[lang].title)}</a></li>`;
+    }).join("\n");
+    const list = `<ul class="docs-nav-list">${links}</ul>`;
+    const title = escapeHtml(group.label);
+    if (group.id === "developer") {
+      return `<details class="docs-nav-group"${developer ? " open" : ""}><summary class="docs-nav-title">${title}</summary>${list}</details>`;
+    }
+    return `<div class="docs-nav-group"><div class="docs-nav-title">${title}</div>${list}</div>`;
+  }).join("\n");
 
-  const idx = allDocs.findIndex((d) => d.slug === doc.slug);
-  const prev = idx > 0 ? allDocs[idx - 1] : null;
-  const next = idx < allDocs.length - 1 ? allDocs[idx + 1] : null;
+  const sequence = allDocs.filter((d) => (d.group === "developer") === developer);
+  const idx = sequence.indexOf(doc);
+  const prev = sequence[idx - 1];
+  const next = sequence[idx + 1];
 
-  const tocHtml = toc.length
+  const tocHtml = toc.length > 1
     ? `<h2>${escapeHtml(t.onThisPage)}</h2><ul class="toc-list">${toc
         .map(
           (item) =>
@@ -679,30 +609,31 @@ function renderDocPage(
         .join("")}</ul>`
     : "";
 
-  const bodyHtml = `<div class="container docs-container docs-shell">
-    <aside class="docs-sidebar" aria-label="Documentation navigation">
+  const bodyHtml = `<div class="container docs-shell${developer ? " docs-developer" : ""}">
+    <nav class="docs-sidebar" id="guide-nav" aria-label="${escapeHtml(t.nav.docs)}">
       <input type="search" class="docs-search" data-docs-filter placeholder="${escapeHtml(t.searchDocs)}" aria-label="${escapeHtml(t.searchDocs)}">
+      <p data-no-matches role="status" hidden>${lang === "ko" ? "일치하는 문서가 없습니다." : "No matching docs."}</p>
       ${sidebarHtml}
-    </aside>
+    </nav>
 
-    <article class="docs-article prose">
+    <article class="docs-article prose${doc.slug === "measurements" ? " sizes" : ""}">
       <div class="doc-title-row">
         <h1>${escapeHtml(entry.title)}</h1>
-        <div class="doc-title-actions">
-          <button type="button" class="copy-btn-light" data-copy-url="${mdPath}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copyMd)}</button>
+        ${developer ? `<div class="doc-title-actions">
+          <button type="button" class="copy-btn-light" data-copy-url="${mdPath}" aria-live="polite" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copyMd)}</button>
           <a class="chip-link" href="${mdPath}">${escapeHtml(t.viewMd)}</a>
-        </div>
+        </div>` : ""}
       </div>
       <p class="doc-summary">${escapeHtml(entry.summary)}</p>
       ${articleHtml}
 
-      <nav class="docs-pager" aria-label="Pagination">
+      <nav class="docs-pager" aria-label="${lang === "ko" ? "앞뒤 문서" : "Related pages"}">
         ${prev ? `<a href="${docUrl(lang, prev.slug)}"><small>← ${escapeHtml(t.previous)}</small><strong>${escapeHtml(prev[lang].title)}</strong></a>` : "<span></span>"}
         ${next ? `<a href="${docUrl(lang, next.slug)}"><small>${escapeHtml(t.next)} →</small><strong>${escapeHtml(next[lang].title)}</strong></a>` : "<span></span>"}
       </nav>
     </article>
 
-    <aside class="docs-rail">
+    ${developer ? `<aside class="docs-rail">
       ${tocHtml}
       <div class="rail-card">
         <h2>${escapeHtml(t.forAgents)}</h2>
@@ -714,13 +645,12 @@ function renderDocPage(
           <a href="/SKILL.md">/SKILL.md</a>
         </div>
       </div>
-    </aside>
+    </aside>` : ""}
   </div>`;
 
   return renderLayout({
     lang,
-    version,
-    title: `${entry.title} — spkaloud Docs`,
+    title: `${entry.title} — spkaloud`,
     description: entry.summary,
     canonicalPath,
     enPath,
@@ -731,8 +661,12 @@ function renderDocPage(
   });
 }
 
-function stripVisualDirectives(md: string): string {
+function stripVisualDirectives(md: string, lang: Locale): string {
+  const commands = UI[lang].developers.tabs
+    .map((tab) => [`### ${tab.label}`, "", "```sh", tab.code, "```"].join("\n"))
+    .join("\n\n");
   return md
+    .replace("::visual[developer-examples]", () => commands)
     .replace(/^::visual\[[a-z0-9-]+\]\s*$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -742,7 +676,7 @@ function buildDocMarkdown(lang: Locale, doc: DocRecord, version: string): string
   const entry = doc[lang];
   const canonical = `${SITE_URL}${docUrl(lang, doc.slug)}`;
   const llms = lang === "ko" ? `${SITE_URL}/ko/llms.txt` : `${SITE_URL}/llms.txt`;
-  const normalizedBody = rewriteMarkdownLinks(stripVisualDirectives(entry.markdown), lang, true);
+  const normalizedBody = rewriteMarkdownLinks(stripVisualDirectives(entry.markdown, lang), lang, true);
   return `---
 title: ${entry.title}
 version: ${version}
@@ -797,13 +731,13 @@ function buildLlmsTxt(lang: Locale, docs: DocRecord[], version: string): string 
   const footer = isKo
     ? `
 ## 공개 데모 및 저장소
-- [실제 수정 전/후 comparison.html 데모](${SITE_URL}/demo/compare/comparison.html)
+- [수정 전후 비교 예시](${SITE_URL}${reportPath(lang)})
 - [GitHub 저장소](${REPO_URL})
 - [Homebrew Formula](${REPO_URL}/blob/main/Formula/spkaloud.rb)
 `
     : `
 ## Live sample & repository
-- [Live Before/After comparison.html demo](${SITE_URL}/demo/compare/comparison.html)
+- [Example comparison report](${SITE_URL}${reportPath(lang)})
 - [GitHub repository](${REPO_URL})
 - [Homebrew Formula](${REPO_URL}/blob/main/Formula/spkaloud.rb)
 `;
@@ -821,20 +755,14 @@ async function main(): Promise<void> {
   const version = readVersion("Cargo.toml", /^version\s*=\s*"([^"]+)"/m);
   const readRepo = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
   const repoDocs: RepoDocs = {
-    goal: readRepo("docs/Goal.md"),
-    principles: readRepo("docs/Principles.md"),
-    reviewing: readRepo("docs/Reviewing.md"),
+    readmeEn: readRepo("README.md"),
+    readmeKo: readRepo("README.ko.md"),
     hostEvents: readRepo("docs/HostEvents.md"),
     architecture: readRepo("docs/Architecture.md"),
-    verification: readRepo("docs/Verification.md"),
-    measurementsEn: readRepo("docs/Measurements.md"),
-    measurementsKo: readRepo("docs/Measurements.ko.md"),
     skill: readRepo("skills/spkaloud/SKILL.md"),
   };
   const cliJsonPath = path.join(SITE, "assets/demo/cli.json");
-  const cliDoc: CliDoc = fs.existsSync(cliJsonPath)
-    ? (JSON.parse(fs.readFileSync(cliJsonPath, "utf8")) as CliDoc)
-    : { capabilities: [], help: "", reviewHelp: "" };
+  const cliDoc: CliDoc = JSON.parse(fs.readFileSync(cliJsonPath, "utf8"));
   const docs = getDocs({ version, stableVersion: STABLE_VERSION, repoDocs, cliDoc });
 
   fs.rmSync(DIST, { recursive: true, force: true });
@@ -851,13 +779,14 @@ async function main(): Promise<void> {
   writeOut("SKILL.md", repoDocs.skill);
   writeOut("docs/cli.json", JSON.stringify(cliDoc, null, 2) + "\n");
 
-  writeOut("index.html", renderLanding("en", version, renderIsland));
-  writeOut("ko/index.html", renderLanding("ko", version, renderIsland));
+  const storage = docs.find((doc) => doc.slug === "measurements");
+  if (!storage) throw new Error("Missing storage guide");
+  writeOut("index.html", renderLanding("en", storage, renderIsland));
+  writeOut("ko/index.html", renderLanding("ko", storage, renderIsland));
   writeOut(
     "404.html",
     renderLayout({
       lang: "en",
-      version,
       title: "Page not found — spkaloud",
       description: "Page not found on spkaloud.stdy.blog",
       canonicalPath: "/404.html",
@@ -865,7 +794,7 @@ async function main(): Promise<void> {
       koPath: "/ko/",
       altMdPath: "/llms.txt",
       currentNav: "",
-      bodyHtml: `<section class="hero"><div class="container"><h1>Page not found</h1><p class="hero-sub">The requested page does not exist. Use the links below or fetch <code>/llms.txt</code> for the complete map.</p><div class="hero-cta"><a class="btn btn-primary" href="/">Home (EN)</a><a class="btn" href="/ko/">홈 (한국어)</a><a class="btn" href="/docs/">Docs</a><a class="btn" href="/llms.txt">llms.txt</a></div></div></section>`,
+      bodyHtml: `<section class="hero"><div class="container"><h1>Page not found</h1><p class="hero-sub">Choose a language or open the recording guide.</p><div class="hero-cta"><a class="btn btn-primary" href="/">Home (EN)</a><a class="btn" href="/ko/">홈 (한국어)</a><a class="btn" href="/docs/">Docs</a></div></div></section>`,
     })
   );
 
@@ -882,7 +811,7 @@ async function main(): Promise<void> {
             : `docs/${doc.slug}/index.html`;
       const mdPath = lang === "ko" ? `ko/docs/${doc.slug}.md` : `docs/${doc.slug}.md`;
 
-      writeOut(htmlPath, renderDocPage(lang, doc, docs, version, renderIsland));
+      writeOut(htmlPath, renderDocPage(lang, doc, docs, renderIsland));
       writeOut(mdPath, buildDocMarkdown(lang, doc, version));
       sitemapUrls.push(docUrl(lang, doc.slug));
     }
@@ -936,7 +865,7 @@ async function main(): Promise<void> {
   );
 
   console.log(
-    `Built spkaloud site v${version} -> ${DIST} (${docs.length * 2} doc pages, 6 Svelte 5 islands, cli.json, EN/KO landing, llms.txt, SKILL.md)`
+    `Built spkaloud site v${version} -> ${DIST} (${docs.length * 2} doc pages, cli.json, EN/KO landing, llms.txt, SKILL.md)`
   );
 }
 

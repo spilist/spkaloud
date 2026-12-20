@@ -1,42 +1,33 @@
 # spkaloud.stdy.blog
 
-Static bilingual (EN/KO) landing page, interactive synthetic sample player, JTBD short videos, and agent-friendly `/docs` for [spkaloud](https://github.com/spilist/spkaloud).
+The English and Korean pages for [spkaloud](https://github.com/spilist/spkaloud) are static HTML. Svelte and esbuild run at build time. The comparison uses native radio buttons and CSS. A small browser script handles video selection, theme, navigation and copying. Only the CLI and host examples request a second script.
 
-Built with TypeScript + Svelte 5 (SSR + scoped `<style>` islands via esbuild) and deployed as a Cloudflare Worker with Static Assets. Zero runtime dependencies are added to the `spkaloud` macOS app or CLI.
+## Preview and test
 
-## Local preview & regression checks
+Run from the repository root after `npm ci --prefix site`.
 
-```sh
-# 1. Regenerate real spka outputs (Before/After comparison.html, cli.json, frames) and EN/KO JTBD videos on macOS
-make site-assets
+| Command | Result |
+|---|---|
+| `make site-assets` | Rebuild synthetic media, both offline reports and CLI samples on macOS. |
+| `make site` | Generate `site/dist` from the committed assets and source documents. |
+| `make site-serve` | Build and serve at [localhost](http://127.0.0.1:4173) with the same negotiation code as the Worker. |
+| `make site-check` | Check types, links, example outputs, media, language variants and Worker responses. On macOS this also drives WebKit at 320, 390, 860 and 1440 px. |
 
-# 2. Build static HTML, scoped islands.css, Markdown mirrors, cli.json, llms.txt, llms-full.txt and SKILL.md
-make site
+The storage sections come from the two READMEs. Update the release measurements there and the expected values in `scripts/check-site.ts` together. `scripts/RenderControls.swift` renders the app's own controls offscreen with a synthetic timeline. The host example uses CLI results generated from synthetic event sequences. The web checks use a test clipboard.
 
-# 3. Run rev-dep + svelte-check (--fail-on-warnings) + tsc --noEmit, verify links, #anchors,
-#    orphan assets, ffprobe H.264/zero-audio streams, CLI drift, falsifiability, Worker q-value
-#    negotiation, Svelte 5 hydration, and No-JS/1440px/390px WebKit layout
-make site-check
-
-# 4. Serve locally (uses the same negotiate.ts module as site/worker/index.ts)
-make site-serve
-# -> http://127.0.0.1:4173
-```
-
-## Agent-friendly endpoints
+## Machine-readable documents
 
 - `/llms.txt` and `/ko/llms.txt` — curated maps with explicit agent instructions and absolute URLs
 - `/llms-full.txt` and `/ko/llms-full.txt` — single-shot concatenated documentation
 - `/docs/cli.json` — structured `version`, `capabilities`, live `--help`, and sample JSON outputs
 - `/SKILL.md` — verbatim copy of `skills/spkaloud/SKILL.md`
 - `/docs/<slug>.md` and `/ko/docs/<slug>.md` — raw Markdown mirror for every page
-- `Accept: text/markdown` on `/`, `/ko/`, `/docs/*`, `/ko/docs/*` — q-value aware edge content negotiation via `site/worker/index.ts`
+- The local server and Worker negotiate `Accept: text/markdown`. Use the direct `.md` paths for links that must work independently of edge rewrites.
 
 ## Deploy to Cloudflare (`spkaloud.stdy.blog`)
 
-Configured in `site/wrangler.jsonc` using Cloudflare Workers with Static Assets and the custom domain route `spkaloud.stdy.blog`:
+The domain and static assets are configured in `site/wrangler.jsonc`. Run the following only for a requested deployment with Wrangler credentials.
 
 ```sh
-# With CLOUDFLARE_API_TOKEN set (or logged in via wrangler):
 make site-deploy
 ```

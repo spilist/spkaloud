@@ -1,3 +1,4 @@
+import { UI } from "../content/i18n.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -5,8 +6,9 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.resolve(__dirname, "..");
-const MEDIA_OUT = path.join(SITE, "assets/media");
-const DEMO = path.join(SITE, "assets/demo/compare");
+const ASSETS = process.argv[2] || path.join(SITE, "assets");
+const MEDIA_OUT = path.join(ASSETS, "media");
+const DEMO = path.join(ASSETS, "demo/compare");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 interface CardSpec {
@@ -28,28 +30,20 @@ function dataUri(filePath: string): string {
 const beforeImg = dataUri(path.join(DEMO, "before/2300.png"));
 const afterImg = dataUri(path.join(DEMO, "after/1800.png"));
 
-const CARDS: CardSpec[] = [
-  {
-    file: "og-en.png",
-    lang: "en",
-    kicker: "macOS 15+ · MIT · Local-first",
-    title: "Record your Mac screen & voice.<br>Show your agent before and after.",
-    sub: "One local timeline of HEVC video, voice, 5s-rewind marks & host events — with /llms.txt and Accept: text/markdown.",
-    beforeLabel: "Before · 2300 ms (01 / 24 bug)",
-    afterLabel: "After · 1800 ms (18 / 24 fixed)",
-    url: "spkaloud.stdy.blog",
-  },
-  {
-    file: "og-ko.png",
-    lang: "ko",
-    kicker: "macOS 15+ · MIT · 로컬 우선",
-    title: "Mac 화면과 목소리를 녹화하고,<br>에이전트와 수정 전후를 검증하세요.",
-    sub: "HEVC 영상, 목소리, 5초 되돌림 메모, 외부 앱 이벤트를 로컬 타임라인 하나에 담고 /llms.txt · 마크다운 협상을 지원합니다.",
-    beforeLabel: "수정 전 · 2300 ms (01 / 24 버그)",
-    afterLabel: "수정 후 · 1800 ms (18 / 24 수정)",
-    url: "spkaloud.stdy.blog/ko",
-  },
-];
+const CARDS: CardSpec[] = (["en", "ko"] as const).map((lang) => {
+  const { hero } = UI[lang];
+  const ko = lang === "ko";
+  return {
+    lang,
+    file: `og-${lang}.png`,
+    kicker: hero.meta.join(" · "),
+    title: `${hero.titleLine1}<br>${hero.titleLine2}`,
+    sub: hero.sub,
+    beforeLabel: ko ? "수정 전 · 첫 장으로 이동" : "Before · Jumps to slide 1",
+    afterLabel: ko ? "수정 후 · 18장 유지" : "After · Stays on slide 18",
+    url: `spkaloud.stdy.blog${ko ? "/ko" : ""}`,
+  };
+});
 
 function renderCardHtml(card: CardSpec): string {
   return `<!doctype html>
@@ -130,17 +124,12 @@ function renderCardHtml(card: CardSpec): string {
     border: 2px solid #dfe2e9;
     box-shadow: 0 8px 24px rgba(18, 20, 24, 0.08);
   }
-  .card.bug { border-color: rgba(201, 54, 44, 0.48); }
-  .card.fixed { border-color: rgba(25, 130, 69, 0.48); }
   .tag {
-    font-family: "SF Mono", ui-monospace, Menlo, monospace;
-    font-size: 14px;
-    font-weight: 700;
+    font-size: 16px;
+    font-weight: 650;
     padding: 8px 14px;
     border-bottom: 1px solid #dfe2e9;
   }
-  .card.bug .tag { background: rgba(201, 54, 44, 0.1); color: #c9362c; }
-  .card.fixed .tag { background: rgba(25, 130, 69, 0.12); color: #198245; }
   .card img {
     width: 100%;
     height: 168px;
@@ -182,11 +171,11 @@ function renderCardHtml(card: CardSpec): string {
         <p class="sub">${card.sub}</p>
       </div>
       <div class="pair">
-        <div class="card bug">
+        <div class="card">
           <div class="tag">${card.beforeLabel}</div>
           <img src="${beforeImg}" alt="">
         </div>
-        <div class="card fixed">
+        <div class="card">
           <div class="tag">${card.afterLabel}</div>
           <img src="${afterImg}" alt="">
         </div>
@@ -194,7 +183,6 @@ function renderCardHtml(card: CardSpec): string {
     </div>
     <div class="bottom">
       <span class="url">${card.url}</span>
-      <span>brew install spilist/spkaloud/spkaloud</span>
     </div>
   </div>
 </body>
@@ -212,6 +200,8 @@ for (const card of CARDS) {
       [
         "--headless=new",
         "--disable-gpu",
+        "--disable-background-networking",
+        "--no-first-run",
         "--force-device-scale-factor=1",
         "--window-size=1200,630",
         `--screenshot=${outPng}`,
