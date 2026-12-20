@@ -6,14 +6,18 @@
 
 ## Development build
 
-On an Apple M1 Max the ad hoc 0.6.0-dev bundle grew from 2,192,810 bytes at 50426d2 to 2,198,618 at 0d54333. HEVC targets 900 kb/s and mono AAC targets 48 kb/s.
+On an Apple M1 Max the ad hoc 0.6.0-dev bundle grew from 2,192,810 bytes at 50426d2 to 2,204,938 at 928ed61. HEVC targets 900 kb/s and mono AAC targets 48 kb/s.
 
 | Build | Status median | Status p95 range | Synced event median | Event p95 range |
 |---|---:|---:|---:|---:|
-| 50426d2 | 5.518 ms | 10.573–25.508 ms | 9.087 ms | 11.974–29.626 ms |
-| 0d54333 | 3.546 ms | 3.940–31.348 ms | 9.819 ms | 9.797–35.580 ms |
+| 50426d2 | 3.488 ms | 3.312–39.476 ms | 7.991 ms | 7.941–91.135 ms |
+| 928ed61 | 4.033 ms | 3.641–53.664 ms | 8.211 ms | 9.158–109.189 ms |
 
-Five pairs ran the same `target/measure` harness with the same five-second synthetic input. Build order alternated. Each session timed 50 calls per command, including process startup. The table gives the middle of the five medians and the range of per-run p95s. System load varied. The MP4 median was 294,603 bytes for both builds, with no reported video drops in ten sessions.
+Twenty pairs ran the same `target/measure` harness with the same five-second synthetic input. Build order alternated. Each session timed 50 calls per command, including process startup. The table gives the median of the 20 medians and the range of per-run p95s. System load varied. The MP4 median was 294,603 bytes for both builds, with no reported video drops in 40 sessions.
+
+A separate check started eight fixture sessions, alternating the owning build. Each session used both clients against the same recording, with 50 pairs each of `status` and `event` and alternating order within pairs. The median difference across 400 pairs per command was −0.012 ms for status and −0.045 ms for events (928ed61 minus 50426d2). The two workloads do not show a consistent latency change.
+
+`make measure-review` at 928ed61 measured median window layout times of 36.721 and 42.039 ms for 30 and 480 minutes of synthetic metadata. Drawing with all sound marked played took 0.904 and 0.993 ms. See [the workload](#opening-a-long-timeline) below.
 
 The three executables from `make binaries` grew from 1,890,056 bytes at 2cf9d17 to 2,017,224 bytes at 733213f on the same Mac. The menu accounted for 110,400 of the additional 127,168 bytes. These totals exclude the icon, bundle metadata and final signing.
 
