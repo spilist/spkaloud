@@ -52,40 +52,108 @@ fn changes(summary: &Value, lo: u64, hi: u64) -> Result<Vec<[u64; 2]>> {
 
 fn append_range(ranges: &mut Vec<[u64; 2]>, start: u64, end: u64) {
     match ranges.last_mut() {
-        Some(prev) if prev[1] == start => prev[1] = end,
+        Some(prev) if prev[1] >= start => prev[1] = prev[1].max(end),
         _ => ranges.push([start, end]),
     }
 }
 
-fn sound_ranges(
-    levels: &Value,
+fn uncovered(lo: u64, hi: u64, windows: impl IntoIterator<Item = (u64, u64)>) -> Vec<[u64; 2]> {
+    let mut gaps = Vec::new();
+    let mut cursor = lo;
+    for (from, to) in windows {
+        if from > cursor {
+            gaps.push([cursor, from]);
+        }
+        cursor = cursor.max(to);
+    }
+    if cursor < hi {
+        gaps.push([cursor, hi]);
+    }
+    gaps
+}
+
+fn reported_gap(s: &Value) -> bool {
+    s["notes"]
+        .as_array()
+        .is_some_and(|notes| notes.iter().any(|v| v == "micGap"))
+}
+
+fn capture_gaps(s: &Value, lo: u64, hi: u64) -> Option<Vec<[u64; 2]>> {
+    let raw = s["gapsMs"].as_array()?;
+    if raw.is_empty() && reported_gap(s) {
+        return None;
+    }
+    let mut gaps: Vec<_> = raw
+        .iter()
+        .filter_map(|gap| {
+            let (a, b) = (gap[0].as_u64()?, gap[1].as_u64()?);
+            (a < b).then_some([a, b])
+        })
+        .collect();
+    if !raw.is_empty() && gaps.is_empty() {
+        return None;
+    }
+    gaps.sort_unstable();
+    let mut merged = Vec::new();
+    for [a, b] in gaps {
+        let (start, end) = (a.max(lo), b.min(hi));
+        if start < end {
+            append_range(&mut merged, start, end);
+        }
+    }
+    Some(merged)
+}
+
+struct SoundMap {
+    ranges: Option<Vec<[u64; 2]>>,
+    gaps: Option<Vec<[u64; 2]>>,
+}
+
+fn sound_map(
+    s: &Value,
     step: u64,
     lo: u64,
     hi: u64,
-    duration: u64,
-) -> Option<Vec<[u64; 2]>> {
-    let mut ranges = Vec::<[u64; 2]>::new();
-    let samples = levels.as_array()?;
+    mut onset: impl FnMut(u64),
+) -> Result<SoundMap> {
+    let duration = duration(s)?;
+    let samples = s["levels"].as_array().map_or(&[][..], Vec::as_slice);
+    let gaps = capture_gaps(s, lo, hi);
+    let available = uncovered(lo, hi, gaps.iter().flatten().map(|&[a, b]| (a, b)));
+    let mut ranges = Vec::new();
     let mut measured = false;
-    for (index, sample) in samples.iter().enumerate().skip(lo.div_ceil(step) as usize) {
-        let start = index as u64 * step;
-        let end = (start + step).min(duration);
-        if !policy::valid_window(start, end, hi) {
-            break;
+    for [from, to] in available {
+        let first = (from / step).max(lo.div_ceil(step));
+        let mut strong = false;
+        for (index, sample) in samples.iter().enumerate().skip(first as usize) {
+            let start = index as u64 * step;
+            let end = start.saturating_add(step).min(duration);
+            if start >= to || !policy::valid_window(start, end, hi) {
+                break;
+            }
+            let peak = sample.as_i64();
+            measured |= peak.is_some();
+            let start = start.max(from);
+            if peak.is_some_and(|db| db >= review::SIGNAL_DB) {
+                append_range(&mut ranges, start, end.min(to));
+            }
+            let audible = peak.is_some_and(|db| db >= -45);
+            if audible && !strong {
+                onset(start);
+            }
+            strong = audible;
         }
-        let Some(db) = sample.as_i64() else { continue };
-        measured = true;
-        if db < review::SIGNAL_DB {
-            continue;
-        }
-        append_range(&mut ranges, start, end);
     }
-    measured.then_some(ranges)
+    Ok(SoundMap {
+        ranges: measured.then_some(ranges),
+        gaps,
+    })
 }
 
 pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     let mut summary = review::read(root, id)?;
     let end = duration(&summary)?;
+    let pinned = source(&summary)?;
     if let Some(time) = focus {
         ensure!(time < end, "Time outside recording");
         summary["focusMs"] = json!(time);
@@ -105,7 +173,9 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
             summary["intervalMs"] = interval.into();
         }
     }
-    summary["soundMs"] = json!(sound_ranges(&summary["levels"], step, 0, end, end));
+    let sound = sound_map(&summary, step, 0, end, |_| {})?;
+    summary["soundMs"] = json!(sound.ranges);
+    summary["gapsMs"] = json!(sound.gaps);
     let mut ticks = Vec::new();
     let mut drag = None;
     actions(&summary, 0, end, |row, ms| {
@@ -131,6 +201,8 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     ticks.sort_by_key(|v| v["ms"].as_u64());
     summary.as_object_mut().unwrap().remove("eventBlocks");
     summary["ticks"] = ticks.into();
+    ensure!(source(&summary)? == pinned, "Movie changed while opening");
+    summary["source"] = pinned;
     Ok(summary)
 }
 
@@ -177,15 +249,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
         };
         cues.push((ms, kind, score))
     })?;
-    let mut signal = false;
-    for (i, level) in s["levels"].as_array().into_iter().flatten().enumerate() {
-        let ms = i as u64 * 1000;
-        let audible = level.as_i64().is_some_and(|db| db >= -45);
-        if audible && !signal && policy::in_interval(ms, lo, hi) {
-            cues.push((ms, "audioOnset", 800))
-        }
-        signal = audible;
-    }
+    let sound = sound_map(&s, 1000, lo, hi, |ms| cues.push((ms, "audioOnset", 800)))?;
     cues.sort_by_key(|cue| cue.0);
     let mut rows = Vec::new();
     let mut rest = &cues[..];
@@ -234,26 +298,22 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     );
     let best = rows.iter().max_by_key(|r| r.0).map(|r| r.1);
     rows.sort_by_key(|r| r.1);
-    let mut gaps = Vec::new();
-    let mut cursor = lo;
-    for row in &rows {
-        let (from, to) = policy::neighborhood(row.1, 1500, end, lo, hi);
-        if from > cursor {
-            gaps.push([cursor, from]);
-        }
-        cursor = cursor.max(to);
-    }
-    if cursor < hi {
-        gaps.push([cursor, hi]);
-    }
-    println!(
-        "{}",
-        json!({"sampled":true,"annotations":annotations, "outsideDefaultWindowsMs":gaps,"soundMs":sound_ranges(&s["levels"],1000,lo,hi,end),"sequential":["review",s["id"],lo.to_string(),hi.to_string()],
+    let gaps = uncovered(
+        lo,
+        hi,
+        rows.iter()
+            .map(|row| policy::neighborhood(row.1, 1500, end, lo, hi)),
+    );
+    let mut result = json!({"sampled":true,"annotations":annotations, "outsideDefaultWindowsMs":gaps,"soundMs":sound.ranges,"captureGapsMs":sound.gaps,
+        "sequential":["review",s["id"],lo.to_string(),hi.to_string()],
         "id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
         "moments":rows.into_iter().map(|r|r.3).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
         "coverage":review::coverage(&s),
-        "next":best.map(|ms|json!(["around",s["id"],ms.to_string(),lo.to_string(),hi.to_string()]))})
-    );
+        "next":best.map(|ms|json!(["around",s["id"],ms.to_string(),lo.to_string(),hi.to_string()]))});
+    if sound.gaps.is_none() && reported_gap(&s) {
+        result["recordingGapLocationUnknown"] = true.into();
+    }
+    println!("{result}");
     Ok(())
 }
 
@@ -1075,6 +1135,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
     );
     review::select(&mut s, cursor, crop)?;
     let mut plan = Plan::read(&s, cursor, lo, hi, all)?;
+    let gaps = capture_gaps(&s, lo, hi);
     let mut renderer = review::Renderer::default();
     let pinned = source(&s)?;
     if let Some(dir) = output {
@@ -1092,20 +1153,15 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             command.push(json!("--all"));
         }
         let mut page = json!({"crop":s["reviewCrop"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
-        if let Some(gaps) = s["gapsMs"].as_array() {
-            let missing: Vec<_> = gaps
+        if let Some(gaps) = &gaps {
+            let first = gaps.partition_point(|gap| gap[1] <= from);
+            let missing: Vec<_> = gaps[first..]
                 .iter()
-                .filter_map(|gap| {
-                    let a = gap[0].as_u64()?.max(from);
-                    let b = gap[1].as_u64()?.min(to);
-                    (a < b).then_some([a, b])
-                })
+                .take_while(|gap| gap[0] < to)
+                .map(|&[a, b]| [a.max(from), b.min(to)])
                 .collect();
             page["captureGapsMs"] = json!(missing);
-        } else if s["notes"]
-            .as_array()
-            .is_some_and(|notes| notes.contains(&json!("micGap")))
-        {
+        } else if reported_gap(&s) {
             page["recordingGapLocationUnknown"] = true.into();
         }
         let bins = match plan.bins.remove(&cursor) {
@@ -1233,8 +1289,8 @@ mod tests {
 
     #[test]
     fn sound_uses_only_whole_authorized_bins_and_stops_at_unknown_samples() {
-        let levels = json!([-3, -50, -49, null, -1, -51, -3]);
-        let ranges = |lo, hi| sound_ranges(&levels, 1000, lo, hi, 6200);
+        let s = json!({"durationMs":6200,"levels":[-3,-50,-49,null,-1,-51,-3]});
+        let ranges = |lo, hi| sound_map(&s, 1000, lo, hi, |_| {}).unwrap().ranges;
         assert_eq!(
             ranges(1, 6200),
             Some(vec![[1000, 3000], [4000, 5000], [6000, 6200]])
@@ -1243,5 +1299,34 @@ mod tests {
         assert_eq!(ranges(3000, 4000), None);
         assert_eq!(ranges(5000, 6000), Some(vec![]));
         assert_eq!(ranges(6000, 6199), None);
+    }
+
+    #[test]
+    fn sound_and_onsets_exclude_gaps_and_partial_edge_bins() {
+        let s = json!({"durationMs":5000,"levels":[-5,-5,-5,-5,-5],
+            "gapsMs":[[2950,4100],[0,1250],[2800,3000],[1250,1500],[1660,1700]]});
+        let mut onsets = Vec::new();
+        let sound = sound_map(&s, 1000, 100, 4999, |ms| onsets.push(ms)).unwrap();
+        assert_eq!(sound.ranges, Some(vec![[1500, 1660], [1700, 2800]]));
+        assert_eq!(
+            sound.gaps,
+            Some(vec![[100, 1500], [1660, 1700], [2800, 4100]])
+        );
+        assert_eq!(onsets, [1500, 1700]);
+        assert_eq!(
+            sound_map(&s, 1000, 0, 1000, |_| panic!()).unwrap().ranges,
+            None
+        );
+    }
+
+    #[test]
+    fn unlocated_gaps_are_distinct_from_an_empty_interval() {
+        assert_eq!(capture_gaps(&json!({"gapsMs":[]}), 0, 1000), Some(vec![]));
+        for gaps in [json!(null), json!([]), json!([[20, 10]])] {
+            let s = json!({"gapsMs":gaps,"notes":["micGap"]});
+            assert_eq!(capture_gaps(&s, 0, 1000), None);
+        }
+        let s = json!({"gapsMs":[[1000,1600]],"notes":["micGap"]});
+        assert_eq!(capture_gaps(&s, 0, 1000), Some(vec![]));
     }
 }

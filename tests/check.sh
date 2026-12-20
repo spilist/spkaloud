@@ -273,6 +273,32 @@ target/release/spka moments latest | grep '"source":"index"' | grep 'undo'
 echo '{}' >> "$activity/events.jsonl"
 "$cli" inspect latest | grep checkEventLog
 if "$cli" events latest; then exit 1; fi
+mkdir "$SPKA_HOME/player"
+ffmpeg -nostdin -v error -f lavfi -i color=gray:s=160x90:r=10:d=181 -f lavfi -i anullsrc=channel_layout=mono:sample_rate=16000:d=181 -c:v libx264 -c:a aac "$SPKA_HOME/player/recording.mp4"
+python3 - "$SPKA_HOME/player" "$cli" <<'PYTHON'
+import json, pathlib, subprocess, sys
+folder = pathlib.Path(sys.argv[1])
+manifest = dict(durationMs=181000, bytes=(folder/"recording.mp4").stat().st_size, changes=[],
+                microphone=True, peakDbFS=-3, audio=dict(seconds=[-4,-3,-100,-4,-3]+[-100]*176,
+                                                       gapsMs=[[1020,1400]], gapMs=380))
+def write(audio):
+    (folder/"manifest.json").write_text(json.dumps(dict(manifest,audio=audio)))
+def moments(lo, hi):
+    return json.loads(subprocess.check_output([sys.argv[2],"moments",folder,str(lo),str(hi)]))
+write(dict(gapMs=600))
+row = moments(0,1000)
+assert row["captureGapsMs"] is None and row["recordingGapLocationUnknown"]
+write(dict(gapsMs=[[61000,63000],[57000,61500]]))
+pages = [json.loads(line) for line in subprocess.check_output([sys.argv[2],"review",folder,"--all"]).splitlines()]
+assert [p["captureGapsMs"] for p in pages] == [[[57000,62000]],[[58000,63000]],[],[]]
+write(manifest["audio"])
+row = moments(1,4500)
+assert row["captureGapsMs"] == [[1020,1400]]
+assert row["soundMs"] == [[1000,1020],[1400,2000],[3000,4000]]
+assert [cue["ms"] for cue in row["moments"]] == [1000,1400,3000]
+row = moments(1100,1999)
+assert row["captureGapsMs"] == [[1100,1400]] and row["soundMs"] is None and not row["moments"]
+PYTHON
 target/test/menu-flow
 silent=$(ls -d "$SPKA_HOME"/[0-9]* | tail -1)
 test "$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "$silent/recording.mp4")" = hevc
