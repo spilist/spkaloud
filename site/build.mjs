@@ -376,6 +376,7 @@ function renderLayout({
       </a>
       <nav class="site-nav" aria-label="Primary">
         <a href="${homePath}#journey"${currentNav === "landing" ? ' aria-current="page"' : ""}>${escapeHtml(t.nav.journey)}</a>
+        <a href="${homePath}#boundaries">${escapeHtml(t.nav.boundaries)}</a>
         <a href="${homePath}#developers">${escapeHtml(t.nav.developers)}</a>
         <a href="${homePath}#measurements">${escapeHtml(t.nav.measurements)}</a>
         <a href="${docsHome}"${currentNav === "docs" ? ' aria-current="page"' : ""}>${escapeHtml(t.nav.docs)}</a>
@@ -418,65 +419,21 @@ function renderLayout({
 
 function renderLanding(lang, version) {
   const t = UI[lang];
-  const s = t.hero.story;
+  const th = t.hero.theater;
   const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
   const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
   const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
 
-  const seekButtons = s.events
+  const firstStep = t.journey.steps[0];
+  const loopRowsHtml = t.journey.steps
     .map(
-      (ev, idx) =>
-        `<button type="button" class="seek-btn${idx === 0 ? " is-active" : ""}" data-seek-ms="${ev.ms}">${escapeHtml(ev.label)} · ${escapeHtml(ev.caption)}</button>`
+      (step, idx) => `<a class="loop-row${idx === 0 ? " is-active" : ""}" href="${step.docHref}" data-loop-row data-loop-video="${step.video}" data-loop-poster="${step.poster}" data-loop-title="${escapeHtml(step.title)}" data-loop-io="${escapeHtml(step.io)}" data-loop-cmd="${escapeHtml(step.cmd)}" data-loop-doc-href="${step.docHref}" data-loop-doc-label="${escapeHtml(step.docLabel)}"${step.liveDemoHref ? ` data-loop-demo-href="${step.liveDemoHref}" data-loop-demo-label="${escapeHtml(step.liveDemoLabel)}"` : ""}>
+        <span class="loop-num">${escapeHtml(step.num)}</span>
+        <span class="loop-name">${escapeHtml(step.name)}</span>
+        <span class="loop-artifact">${escapeHtml(step.artifact)}</span>
+        <span class="loop-go" aria-hidden="true">→</span>
+      </a>`
     )
-    .join("");
-
-  const journeyHtml = t.journey.chapters
-    .map((ch) => {
-      const first = ch.modes[0];
-      const switcher =
-        ch.modes.length > 1
-          ? `<div class="chapter-modes" role="tablist" aria-label="${escapeHtml(ch.num)}">${ch.modes
-              .map(
-                (m, idx) =>
-                  `<button type="button" class="mode-btn${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" data-mode-video="${m.video}" data-mode-poster="${m.poster}" data-mode-cmd="${escapeHtml(m.cmd)}">${escapeHtml(m.label)}</button>`
-              )
-              .join("")}</div>`
-          : "";
-      return `<article class="journey-step" data-chapter>
-        <div class="journey-head">
-          <div>
-            <div class="step-num">${escapeHtml(ch.num)}</div>
-            <h3>${escapeHtml(ch.title)}</h3>
-          </div>
-          <div class="step-copy">
-            <p class="jtbd-line">${ch.summary}</p>
-            ${switcher}
-          </div>
-        </div>
-        <div class="step-media">
-          <div class="video-frame">
-            <video data-journey-video data-chapter-video muted loop playsinline controls preload="metadata" poster="${first.poster}">
-              <source src="${first.video}" type="video/mp4">
-            </video>
-          </div>
-          <div class="video-controls-bar">
-            <div class="step-cmd">
-              <code data-chapter-cmd>$ ${escapeHtml(first.cmd)}</code>
-              <button type="button" class="copy-btn" data-chapter-copy data-copy-text="${escapeHtml(first.cmd)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
-            </div>
-            <div class="step-actions">
-              ${ch.liveDemoHref ? `<a class="btn btn-primary" href="${ch.liveDemoHref}" target="_blank" rel="noopener">${escapeHtml(ch.liveDemoLabel)}</a>` : ""}
-              <a class="btn" href="${ch.docHref}">${escapeHtml(ch.docLabel)}</a>
-            </div>
-          </div>
-          ${
-            ch.extraImage
-              ? `<details class="inline-figure"><summary>${escapeHtml(ch.extraDetailsTitle)}</summary><img src="${ch.extraImage}" alt="${escapeHtml(ch.extraImageAlt)}" loading="lazy"></details>`
-              : ""
-          }
-        </div>
-      </article>`;
-    })
     .join("\n");
 
   const tabButtons = t.developers.tabs
@@ -505,75 +462,110 @@ function renderLanding(lang, version) {
     .join("\n");
 
   const bodyHtml = `
-  <section class="hero">
+  <section class="hero hero-compact">
     <div class="container">
-      <h1>${escapeHtml(t.hero.title)}</h1>
-      <p class="hero-sub">${escapeHtml(t.hero.sub)}</p>
-
-      <div class="hero-cta-row">
-        <a class="btn btn-primary" href="#install">${escapeHtml(t.hero.installCta)}</a>
-        <a class="btn" href="${docsHome}">${escapeHtml(t.hero.docsCta)}</a>
-        <div class="hero-meta-inline">
-          ${t.hero.meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}
+      <div class="hero-editorial">
+        <div class="hero-title">
+          <h1>${escapeHtml(t.hero.titleLine1)}<br><mark class="hl-mark">${escapeHtml(t.hero.titleLine2)}</mark></h1>
+        </div>
+        <div class="hero-aside">
+          <p class="hero-sub">${escapeHtml(t.hero.sub)}</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">${escapeHtml(t.hero.installCta)}</a>
+            <a class="btn" href="${docsHome}">${escapeHtml(t.hero.docsCta)}</a>
+          </div>
+          <div class="hero-meta-inline">
+            ${t.hero.meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}
+          </div>
         </div>
       </div>
 
-      <div class="story-board" id="story">
-        <div class="story-step story-record">
-          <div class="story-head">
-            <span class="story-kicker"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(s.step1Tag)}</span>
-            <h2>${escapeHtml(s.step1Title)}</h2>
+      <div class="theater" data-spka-theater
+        data-hud-live="${escapeHtml(th.hudLive)}"
+        data-hud-marked="${escapeHtml(th.hudMarked)}"
+        data-hud-after="${escapeHtml(th.hudAfter)}"
+        data-quote-bug="${escapeHtml(th.quoteBug)}"
+        data-quote-mark="${escapeHtml(th.quoteMark)}"
+        data-quote-after="${escapeHtml(th.quoteAfter)}"
+        data-state="preview">
+        <div class="th-main">
+          <div class="th-topbar">
+            <span class="th-hud mono" data-th-hud><span class="live-dot" aria-hidden="true"></span>${escapeHtml(th.hudLive)}</span>
+            <span class="th-hint">${escapeHtml(th.hint)}</span>
           </div>
-          <div class="story-video-box">
-            <video data-sample-video muted loop playsinline preload="metadata" poster="/demo/before-1800.png">
-              <source src="/media/sample-h264.mp4" type="video/mp4">
-            </video>
-            <div class="speech-caption">${escapeHtml(s.step1Quote)}</div>
-            <div class="seek-group story-seeks">${seekButtons}</div>
+
+          <div class="th-stage">
+            <div class="sim-app" data-sim-app>
+              <div class="sim-win-bar">
+                <span class="sim-mode" data-sim-mode>Preview</span>
+                <span class="sim-brand mono">spkaloud / SAMPLE</span>
+                <button type="button" class="sim-close" data-th-close title="Close preview (×)" aria-label="Close preview">×</button>
+              </div>
+              <div class="sim-body" data-sim-body>
+                <div class="sim-sidebar" data-sim-sidebar hidden>
+                  <div class="sim-thumb" data-sim-thumb="0">1</div>
+                  <div class="sim-thumb" data-sim-thumb="1">2</div>
+                  <div class="sim-thumb" data-sim-thumb="2">3</div>
+                </div>
+                <div class="sim-slide">
+                  <div class="sim-slide-title" data-sim-title>User feedback</div>
+                  <div class="sim-slide-bar" data-sim-bar></div>
+                  <div class="sim-slide-num mono" data-sim-num>18 / 24</div>
+                </div>
+              </div>
+              <div class="sim-mark-box" data-sim-mark hidden>
+                <span class="sim-mark-note">${lang === "ko" ? "18장 닫기 → 1장으로 튕김" : "Closed slide 18 → jumped to 1"}</span>
+              </div>
+              <div class="sim-badge mono" data-sim-badge hidden></div>
+            </div>
+            <div class="th-caption" data-th-caption>${escapeHtml(th.quoteBug)}</div>
+          </div>
+
+          <div class="th-controls" role="group" aria-label="Interactive walkthrough">
+            <button type="button" class="th-step-btn is-active" data-th-step="bug" aria-pressed="true">${escapeHtml(th.btnBug)}</button>
+            <button type="button" class="th-step-btn" data-th-step="mark" aria-pressed="false">${escapeHtml(th.btnMark)}</button>
+            <button type="button" class="th-step-btn" data-th-step="after" aria-pressed="false">${escapeHtml(th.btnAfter)}</button>
           </div>
         </div>
 
-        <div class="story-step story-agent">
-          <div class="story-head">
-            <span class="story-kicker is-blue">${escapeHtml(s.step2Tag)}</span>
-            <h2>${escapeHtml(s.step2Title)}</h2>
+        <div class="th-inspector" data-th-inspector>
+          <div class="th-tabs" role="tablist">
+            <button type="button" class="th-tab is-active" role="tab" aria-selected="true" data-th-tab="agent">${escapeHtml(th.tabAgent)}</button>
+            <button type="button" class="th-tab" role="tab" aria-selected="false" data-th-tab="compare">${escapeHtml(th.tabCompare)}</button>
+            <button type="button" class="th-tab" role="tab" aria-selected="false" data-th-tab="local">${escapeHtml(th.tabLocal)}</button>
           </div>
-          <div class="agent-dialog">
-            <div class="dialog-bubble is-user">
-              <span class="dialog-role">${escapeHtml(s.agentUserLabel)}</span>
-              <p>${escapeHtml(s.agentUserPrompt)}</p>
-            </div>
-            <div class="dialog-bubble is-agent">
-              <span class="dialog-role">${escapeHtml(s.agentReplyLabel)}</span>
-              <code class="dialog-cmd">$ ${escapeHtml(s.agentCmd)}</code>
-              <p>${escapeHtml(s.agentReply)}</p>
-            </div>
-          </div>
-        </div>
 
-        <div class="story-step story-verify">
-          <div class="story-head">
-            <span class="story-kicker is-green">${escapeHtml(s.step3Tag)}</span>
-            <h2>${escapeHtml(s.step3Title)}</h2>
+          <div class="th-pane" data-th-pane="agent">
+            <div class="th-bubble">
+              <span class="th-role mono">${escapeHtml(th.agentUserLabel)}</span>
+              <p>${escapeHtml(th.agentUserPrompt)}</p>
+            </div>
+            <div class="th-bubble is-agent">
+              <span class="th-role mono">${escapeHtml(th.agentReplyLabel)}</span>
+              <code class="th-cmd">$ ${escapeHtml(th.agentCmd)}</code>
+              <p>${escapeHtml(th.agentReply)}</p>
+            </div>
+            <a class="th-link" href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(th.openCompare)}</a>
           </div>
-          <div class="story-compare">
-            <figure class="mini-compare is-bug">
-              <div class="mini-compare-head">
-                <span>${escapeHtml(s.beforeLabel)}</span>
-                <strong class="mono">${escapeHtml(s.beforeBadge)}</strong>
-              </div>
-              <img src="/demo/compare/before/2300.png" alt="${escapeHtml(s.beforeLabel)}">
+
+          <div class="th-pane" data-th-pane="compare" hidden>
+            <figure class="th-cmp is-bug" data-th-cmp="bug">
+              <div class="th-cmp-head"><span>${escapeHtml(th.beforeTag)}</span><strong class="mono">${escapeHtml(th.beforeBadge)}</strong></div>
+              <img src="/demo/compare/before/2300.png" alt="${escapeHtml(th.beforeTag)}">
             </figure>
-            <figure class="mini-compare is-fixed">
-              <div class="mini-compare-head">
-                <span>${escapeHtml(s.afterLabel)}</span>
-                <strong class="mono">${escapeHtml(s.afterBadge)}</strong>
-              </div>
-              <img src="/demo/compare/after/1800.png" alt="${escapeHtml(s.afterLabel)}">
+            <figure class="th-cmp is-fixed" data-th-cmp="after">
+              <div class="th-cmp-head"><span>${escapeHtml(th.afterTag)}</span><strong class="mono">${escapeHtml(th.afterBadge)}</strong></div>
+              <img src="/demo/compare/after/1800.png" alt="${escapeHtml(th.afterTag)}">
             </figure>
+            <a class="th-link" href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(th.openCompare)}</a>
           </div>
-          <div class="story-compare-footer">
-            <a class="story-compare-link" href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(s.openCompare)}</a>
+
+          <div class="th-pane" data-th-pane="local" hidden>
+            <div class="th-local-pill mono">${escapeHtml(th.localStatus)}</div>
+            <ul class="th-local-list">
+              ${th.localItems.map((it) => `<li>${escapeHtml(it)}</li>`).join("")}
+            </ul>
+            <a class="th-link" href="#boundaries">${lang === "ko" ? "데이터 경계 자세히 보기 ↓" : "Inspect data boundaries ↓"}</a>
           </div>
         </div>
       </div>
@@ -598,13 +590,50 @@ function renderLanding(lang, version) {
 
   <section class="section" id="journey">
     <div class="container">
+      <div class="section-bar">
+        <div>
+          <div class="section-kicker">${escapeHtml(t.journey.kicker)}</div>
+          <h2>${escapeHtml(t.journey.title)}</h2>
+        </div>
+        <a class="bar-link" href="${docsHome}">${escapeHtml(t.journey.allDocs)}</a>
+      </div>
+
+      <div class="loop-grid" data-loop-showcase>
+        <div class="loop-list">
+          ${loopRowsHtml}
+        </div>
+        <div class="loop-stage">
+          <div class="loop-cinema">
+            <video data-journey-video data-loop-video-el muted loop playsinline controls preload="metadata" poster="${firstStep.poster}">
+              <source src="${firstStep.video}" type="video/mp4">
+            </video>
+            <div class="loop-caption">
+              <strong data-loop-title-el>${escapeHtml(firstStep.title)}</strong>
+              <span class="mono" data-loop-io-el>${escapeHtml(firstStep.io)}</span>
+            </div>
+            <div class="loop-bar">
+              <div class="step-cmd">
+                <code data-loop-cmd-el>$ ${escapeHtml(firstStep.cmd)}</code>
+                <button type="button" class="copy-btn" data-loop-copy data-copy-text="${escapeHtml(firstStep.cmd)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
+              </div>
+              <div class="step-actions">
+                <a class="btn btn-primary" data-loop-demo-el href="/demo/compare/comparison.html" target="_blank" rel="noopener" hidden>${lang === "ko" ? "실제 비교 리포트 ↗" : "Open live report ↗"}</a>
+                <a class="btn" data-loop-doc-el href="${firstStep.docHref}">${escapeHtml(firstStep.docLabel)}</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="boundaries">
+    <div class="container">
       <div class="section-header">
-        <div class="section-kicker">${escapeHtml(t.journey.kicker)}</div>
-        <h2>${escapeHtml(t.journey.title)}</h2>
+        <div class="section-kicker">${escapeHtml(t.boundaries.kicker)}</div>
+        <h2>${escapeHtml(t.boundaries.title)}</h2>
       </div>
-      <div class="journey-list">
-        ${journeyHtml}
-      </div>
+      ${renderVisual("boundary-switchboard", lang)}
     </div>
   </section>
 
@@ -663,9 +692,9 @@ function renderLanding(lang, version) {
     version,
     title:
       lang === "ko"
-        ? "spkaloud — 버그를 말하면서 찍고 에이전트와 수정 전후를 확인"
-        : "spkaloud — Record a bug once, verify the fix visually with your agent",
-    description: t.hero.title,
+        ? "spkaloud — 한 번만 말하세요. 에이전트가 보고 검증합니다."
+        : "spkaloud — Say it once. Let your agent prove the fix.",
+    description: t.hero.sub,
     canonicalPath,
     enPath: "/",
     koPath: "/ko/",

@@ -161,6 +161,208 @@
     });
   });
 
+  document.querySelectorAll("[data-spka-theater]").forEach((theater) => {
+    const isKo = root.lang === "ko";
+    const hud = theater.querySelector("[data-th-hud]");
+    const caption = theater.querySelector("[data-th-caption]");
+    const closeBtn = theater.querySelector("[data-th-close]");
+    const simMode = theater.querySelector("[data-sim-mode]");
+    const simSidebar = theater.querySelector("[data-sim-sidebar]");
+    const simTitle = theater.querySelector("[data-sim-title]");
+    const simBar = theater.querySelector("[data-sim-bar]");
+    const simNum = theater.querySelector("[data-sim-num]");
+    const simMark = theater.querySelector("[data-sim-mark]");
+    const simBadge = theater.querySelector("[data-sim-badge]");
+    const thumbs = [...theater.querySelectorAll("[data-sim-thumb]")];
+    const stepBtns = [...theater.querySelectorAll("[data-th-step]")];
+    const tabs = [...theater.querySelectorAll("[data-th-tab]")];
+    const panes = [...theater.querySelectorAll("[data-th-pane]")];
+
+    const activateTab = (name) => {
+      tabs.forEach((tb) => {
+        const on = tb.getAttribute("data-th-tab") === name;
+        tb.classList.toggle("is-active", on);
+        tb.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      panes.forEach((p) => {
+        p.hidden = p.getAttribute("data-th-pane") !== name;
+      });
+    };
+    tabs.forEach((tb) => tb.addEventListener("click", () => activateTab(tb.getAttribute("data-th-tab"))));
+
+    let mode = "preview";
+    const applyState = (next) => {
+      mode = next;
+      theater.setAttribute("data-state", next);
+      stepBtns.forEach((b) => {
+        const s = b.getAttribute("data-th-step");
+        const on = (next === "bug" && s === "bug") || (next === "preview" && s === "bug") || s === next;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+
+      if (next === "preview") {
+        hud.innerHTML = `<span class="live-dot" aria-hidden="true"></span>${theater.getAttribute("data-hud-live")}`;
+        simMode.textContent = "Preview";
+        simSidebar.hidden = true;
+        simTitle.textContent = "User feedback";
+        simNum.textContent = "18 / 24";
+        simNum.className = "sim-slide-num mono";
+        simBar.className = "sim-slide-bar";
+        simMark.hidden = true;
+        simBadge.hidden = true;
+        closeBtn.hidden = false;
+        caption.textContent = theater.getAttribute("data-quote-bug");
+      } else if (next === "bug") {
+        hud.innerHTML = `<span class="live-dot" aria-hidden="true"></span>${theater.getAttribute("data-hud-live")}`;
+        simMode.textContent = "Editor";
+        simSidebar.hidden = false;
+        thumbs[0].textContent = "1"; thumbs[0].className = "sim-thumb is-active";
+        thumbs[1].textContent = "2"; thumbs[1].className = "sim-thumb";
+        thumbs[2].textContent = "3"; thumbs[2].className = "sim-thumb";
+        simTitle.textContent = "Getting started";
+        simNum.textContent = "01 / 24";
+        simNum.className = "sim-slide-num mono is-red";
+        simBar.className = "sim-slide-bar is-red";
+        simMark.hidden = true;
+        simBadge.hidden = false;
+        simBadge.className = "sim-badge mono is-red";
+        simBadge.textContent = isKo ? "버그: 18장 → 01/24로 튕김 (2.12초)" : "Bug: jumped from slide 18 → 01 / 24 (2.12s)";
+        closeBtn.hidden = true;
+        caption.textContent = theater.getAttribute("data-quote-bug");
+      } else if (next === "mark") {
+        hud.innerHTML = `<span class="live-dot is-green" aria-hidden="true"></span>${theater.getAttribute("data-hud-marked")}`;
+        simMode.textContent = "Preview · 1.80s";
+        simSidebar.hidden = true;
+        simTitle.textContent = "User feedback";
+        simNum.textContent = "18 / 24";
+        simNum.className = "sim-slide-num mono";
+        simBar.className = "sim-slide-bar";
+        simMark.hidden = false;
+        simBadge.hidden = false;
+        simBadge.className = "sim-badge mono is-amber";
+        simBadge.textContent = isKo ? "⌃⌥A · 5초 되돌림 + 영역 표시 저장됨" : "⌃⌥A · rewound 5s + marked region synced";
+        closeBtn.hidden = false;
+        caption.textContent = theater.getAttribute("data-quote-mark");
+      } else if (next === "after") {
+        hud.innerHTML = `<span class="live-dot is-green" aria-hidden="true"></span>${theater.getAttribute("data-hud-after")}`;
+        simMode.textContent = "Editor";
+        simSidebar.hidden = false;
+        thumbs[0].textContent = "17"; thumbs[0].className = "sim-thumb";
+        thumbs[1].textContent = "18"; thumbs[1].className = "sim-thumb is-active";
+        thumbs[2].textContent = "19"; thumbs[2].className = "sim-thumb";
+        simTitle.textContent = "User feedback";
+        simNum.textContent = "18 / 24";
+        simNum.className = "sim-slide-num mono";
+        simBar.className = "sim-slide-bar";
+        simMark.hidden = true;
+        simBadge.hidden = false;
+        simBadge.className = "sim-badge mono is-green";
+        simBadge.textContent = isKo ? "수정 확인: 닫기 직후에도 18 / 24 유지" : "Verified: stays on slide 18 / 24 after closing";
+        closeBtn.hidden = true;
+        caption.textContent = theater.getAttribute("data-quote-after");
+      }
+    };
+
+    closeBtn.addEventListener("click", () => {
+      applyState(mode === "mark" ? "after" : "bug");
+    });
+    stepBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = btn.getAttribute("data-th-step");
+        applyState(s);
+        if (s === "after") activateTab("compare");
+      });
+    });
+  });
+
+  document.querySelectorAll("[data-loop-showcase]").forEach((showcase) => {
+    const rows = [...showcase.querySelectorAll("[data-loop-row]")];
+    const video = showcase.querySelector("[data-loop-video-el]");
+    const titleEl = showcase.querySelector("[data-loop-title-el]");
+    const ioEl = showcase.querySelector("[data-loop-io-el]");
+    const cmdEl = showcase.querySelector("[data-loop-cmd-el]");
+    const copyBtn = showcase.querySelector("[data-loop-copy]");
+    const docEl = showcase.querySelector("[data-loop-doc-el]");
+    const demoEl = showcase.querySelector("[data-loop-demo-el]");
+    if (!rows.length || !video) return;
+
+    const activateRow = (row) => {
+      rows.forEach((r) => r.classList.toggle("is-active", r === row));
+      const src = row.getAttribute("data-loop-video");
+      const poster = row.getAttribute("data-loop-poster");
+      const title = row.getAttribute("data-loop-title") || "";
+      const io = row.getAttribute("data-loop-io") || "";
+      const cmd = row.getAttribute("data-loop-cmd") || "";
+      const docHref = row.getAttribute("data-loop-doc-href") || "#";
+      const docLabel = row.getAttribute("data-loop-doc-label") || "";
+      const demoHref = row.getAttribute("data-loop-demo-href");
+      const demoLabel = row.getAttribute("data-loop-demo-label");
+
+      const sourceEl = video.querySelector("source");
+      if (sourceEl && src && sourceEl.getAttribute("src") !== src) {
+        sourceEl.setAttribute("src", src);
+        if (poster) video.setAttribute("poster", poster);
+        video.load();
+        if (!reduceMotion) video.play().catch(() => {});
+      }
+      if (titleEl) titleEl.textContent = title;
+      if (ioEl) ioEl.textContent = io;
+      if (cmdEl) cmdEl.textContent = `$ ${cmd}`;
+      if (copyBtn) copyBtn.setAttribute("data-copy-text", cmd);
+      if (docEl) {
+        docEl.setAttribute("href", docHref);
+        docEl.textContent = docLabel;
+      }
+      if (demoEl) {
+        if (demoHref) {
+          demoEl.hidden = false;
+          demoEl.setAttribute("href", demoHref);
+          demoEl.textContent = demoLabel || demoEl.textContent;
+        } else {
+          demoEl.hidden = true;
+        }
+      }
+    };
+
+    rows.forEach((row) => {
+      row.addEventListener("mouseenter", () => activateRow(row));
+      row.addEventListener("focus", () => activateRow(row));
+      row.addEventListener("click", (e) => {
+        if (window.innerWidth > 960 && !row.classList.contains("is-active")) {
+          e.preventDefault();
+          activateRow(row);
+        }
+      });
+    });
+  });
+
+  document.querySelectorAll("[data-switchboard]").forEach((board) => {
+    const btns = [...board.querySelectorAll("[data-sw-action]")];
+    const cols = [...board.querySelectorAll("[data-tz-zone]")];
+    const gate = board.querySelector("[data-tz-gate]");
+    const traceOut = board.querySelector("[data-sw-trace-out]");
+    const staysOut = board.querySelector("[data-sw-stays-out]");
+    const activate = (btn) => {
+      const activeZones = new Set((btn.getAttribute("data-sw-zones") || "").split(","));
+      const crossesGate = btn.getAttribute("data-sw-gate") === "1";
+      btns.forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      cols.forEach((c) => {
+        const lit = activeZones.has(c.getAttribute("data-tz-zone"));
+        c.classList.toggle("is-lit", lit);
+        c.classList.toggle("is-dim", !lit);
+      });
+      if (gate) gate.classList.toggle("is-lit", crossesGate);
+      if (traceOut) traceOut.textContent = btn.getAttribute("data-sw-trace") || "";
+      if (staysOut) staysOut.textContent = btn.getAttribute("data-sw-stays") || "";
+    };
+    btns.forEach((b) => b.addEventListener("click", () => activate(b)));
+  });
+
   document.querySelectorAll("[data-tabs]").forEach((container) => {
     const buttons = [...container.querySelectorAll('[role="tab"]')];
     const panels = [...container.querySelectorAll('[role="tabpanel"]')];

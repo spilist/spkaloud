@@ -120,6 +120,8 @@ make install
 
 ## Permissions
 
+::visual[boundary-switchboard]
+
 ::visual[permissions-visual]
 
 | Permission | Required | Scope |
@@ -166,6 +168,8 @@ make install
 
 ## 권한 경계
 
+::visual[boundary-switchboard]
+
 ::visual[permissions-visual]
 
 | 권한 | 필수 | 범위 |
@@ -190,7 +194,9 @@ make install
       en: {
         title: "Recording & Annotations",
         summary: "Exact capture scopes, 5-second rewind annotations while speaking, and the native timeline review window.",
-        markdown: `::visual[recording-videos]
+        markdown: `::visual[ledger-recording]
+
+::visual[recording-videos]
 
 ## Capture scopes
 
@@ -223,7 +229,9 @@ Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kb
       ko: {
         title: "녹화와 장면 메모",
         summary: "명확한 녹화 범위, 말하는 중 5초 되돌려 표시하는 메모, 네이티브 검토 창 사용법.",
-        markdown: `::visual[recording-videos]
+        markdown: `::visual[ledger-recording]
+
+::visual[recording-videos]
 
 ## 녹화 범위
 
@@ -330,7 +338,9 @@ ${reviewHelp}
       en: {
         title: "Review & Compare",
         summary: "Explore how around windows, clip rebasing, 1-minute page overlap, and side-by-side fix verification work on real sample data.",
-        markdown: `::visual[explorable-timeline]
+        markdown: `::visual[ledger-reviewing]
+
+::visual[explorable-timeline]
 
 ## One-minute pages & overlap geometry
 
@@ -354,7 +364,9 @@ ${stripH1(repoDocs.reviewing)}`,
       ko: {
         title: "검토와 수정 비교",
         summary: "실제 샘플 데이터로 around 구간, clip 0ms 재정렬, 1분 페이지 겹침, 수정 전후 comparison.html을 직접 조작해 확인합니다.",
-        markdown: `::visual[explorable-timeline]
+        markdown: `::visual[ledger-reviewing]
+
+::visual[explorable-timeline]
 
 ## 1분 페이지 분할과 앞뒤 2초 문맥 겹침
 
@@ -388,7 +400,9 @@ open pair/comparison.html
       en: {
         title: "Host Contract",
         summary: "Interactive request state machine, stdin EOF lifetime diagram, and the canonical contract compiled into spka event --help.",
-        markdown: `::visual[explorable-host-state]
+        markdown: `::visual[ledger-host]
+
+::visual[explorable-host-state]
 
 ## Canonical contract (\`docs/HostEvents.md\`)
 
@@ -397,7 +411,9 @@ ${stripH1(repoDocs.hostEvents)}`,
       ko: {
         title: "호스트 연동 규약",
         summary: "Lean 4 요청 상태 머신 시뮬레이터, stdin EOF 수명 다이어그램, 그리고 호스트 어댑터 연동 규약입니다.",
-        markdown: `::visual[explorable-host-state]
+        markdown: `::visual[ledger-host]
+
+::visual[explorable-host-state]
 
 ## 1. 설치 고정 (\`spka --version --json\`)
 

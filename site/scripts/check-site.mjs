@@ -280,8 +280,44 @@ class Probe: NSObject, WKNavigationDelegate {
                 }),
                 flowDarkOk: true,
                 timelineOk: true,
-                hostOk: true
+                hostOk: true,
+                ctaRowOk: true,
+                theaterOk: true,
+                loopOk: true,
+                switchboardOk: true
               };
+              const actions = [...document.querySelectorAll('.hero-actions a')];
+              if (actions.length >= 2 && window.innerWidth >= 1040) {
+                const rects = actions.map(a => a.getBoundingClientRect());
+                res.ctaRowOk = Math.abs(rects[0].top - rects[1].top) <= 2 && rects[0].right <= rects[1].left + 1;
+              }
+              const theater = document.querySelector('[data-spka-theater]');
+              if (theater) {
+                theater.querySelector('[data-th-close]').click();
+                const afterClose = theater.querySelector('[data-sim-num]').textContent.trim();
+                theater.querySelector('[data-th-step="mark"]').click();
+                const afterMarkNum = theater.querySelector('[data-sim-num]').textContent.trim();
+                const markVisible = !theater.querySelector('[data-sim-mark]').hidden;
+                theater.querySelector('[data-th-step="after"]').click();
+                const afterFixNum = theater.querySelector('[data-sim-num]').textContent.trim();
+                const compareOpen = !theater.querySelector('[data-th-pane="compare"]').hidden;
+                res.theaterOk = afterClose === '01 / 24' && afterMarkNum === '18 / 24' && markVisible && afterFixNum === '18 / 24' && compareOpen;
+              }
+              const showcase = document.querySelector('[data-loop-showcase]');
+              if (showcase) {
+                const rows = showcase.querySelectorAll('[data-loop-row]');
+                rows[rows.length - 1].dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+                const poster = showcase.querySelector('[data-loop-video-el]').getAttribute('poster') || '';
+                res.loopOk = /verify-(?:en|ko)\.png$/.test(poster);
+              }
+              const board = document.querySelector('[data-switchboard]');
+              if (board) {
+                board.querySelector('[data-sw-action="agent"]').click();
+                res.switchboardOk =
+                  board.querySelector('[data-tz-zone="gated"]').classList.contains('is-lit') &&
+                  board.querySelector('[data-tz-zone="ram"]').classList.contains('is-dim') &&
+                  board.querySelector('[data-tz-gate]').classList.contains('is-lit');
+              }
               const flowNode = document.querySelector('.flow-node');
               if (flowNode) {
                 const lightBg = getComputedStyle(flowNode).backgroundColor;
@@ -362,6 +398,10 @@ app.run()
         assert(report.flowDarkOk, `Dark mode .flow-node contrast regression at ${route}`);
         assert(report.timelineOk, `Explorable timeline interaction check failed at ${route}`);
         assert(report.hostOk, `Explorable host state machine check failed at ${route}`);
+        assert(report.ctaRowOk, `Desktop hero CTAs wrapped or overlapped at ${route}`);
+        assert(report.theaterOk, `Interactive theater click walkthrough failed at ${route}`);
+        assert(report.loopOk, `Loop showcase preview switch failed at ${route}`);
+        assert(report.switchboardOk, `Boundary switchboard interaction failed at ${route}`);
         for (const pair of report.codeColors) {
           assert(pair.fg !== pair.bg, `Zero-contrast code element at ${route}: ${JSON.stringify(pair)}`);
         }
