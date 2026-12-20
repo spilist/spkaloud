@@ -1,0 +1,31 @@
+{
+  "configVersion": "2.2",
+  "failOnEmptyWorkspace": true,
+  "workspaces": [
+    {
+      "path": ".",
+      "circularImportsDetection": true,
+      "orphanFilesDetection": {
+        "validEntryPoints": [
+          "build.ts",
+          "ssr.ts",
+          "client/app.ts",
+          "worker/index.ts",
+          "scripts/*.ts"
+        ]
+      },
+      "moduleBoundaries": [
+        {
+          "name": "Worker stays independent of build, browser client, and UI components",
+          "pattern": "worker/**",
+          "deny": ["components/**", "client/**", "build.ts", "ssr.ts"]
+        },
+        {
+          "name": "Browser client and Svelte components do not import Worker or scripts",
+          "pattern": "{client,components}/**",
+          "deny": ["worker/**", "scripts/**", "build.ts"]
+        }
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 Static bilingual (EN/KO) landing page, interactive synthetic sample player, JTBD short videos, and agent-friendly `/docs` for [spkaloud](https://github.com/spilist/spkaloud).
 
-Built with TypeScript + Svelte 5 (SSR + islands via esbuild) and deployed as a Cloudflare Worker with Static Assets. Zero runtime dependencies are added to the `spkaloud` macOS app or CLI.
+Built with TypeScript + Svelte 5 (SSR + scoped `<style>` islands via esbuild) and deployed as a Cloudflare Worker with Static Assets. Zero runtime dependencies are added to the `spkaloud` macOS app or CLI.
 
 ## Local preview & regression checks
 
@@ -10,11 +10,12 @@ Built with TypeScript + Svelte 5 (SSR + islands via esbuild) and deployed as a C
 # 1. Regenerate real spka outputs (Before/After comparison.html, cli.json, frames) and EN/KO JTBD videos on macOS
 make site-assets
 
-# 2. Build static HTML, Markdown mirrors, cli.json, llms.txt, llms-full.txt and SKILL.md
+# 2. Build static HTML, scoped islands.css, Markdown mirrors, cli.json, llms.txt, llms-full.txt and SKILL.md
 make site
 
-# 3. Run svelte-check + tsc --noEmit, verify links, #anchors, CLI drift, falsifiability,
-#    Cloudflare Worker q-value negotiation, Svelte 5 hydration, and 1440px/390px WebKit layout
+# 3. Run rev-dep + svelte-check (--fail-on-warnings) + tsc --noEmit, verify links, #anchors,
+#    orphan assets, ffprobe H.264/zero-audio streams, CLI drift, falsifiability, Worker q-value
+#    negotiation, Svelte 5 hydration, and No-JS/1440px/390px WebKit layout
 make site-check
 
 # 4. Serve locally (uses the same negotiate.ts module as site/worker/index.ts)

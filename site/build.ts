@@ -27,13 +27,14 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 </svg>
 `;
 
-function sveltePlugin(generate: "client" | "server"): Plugin {
+function sveltePlugin(generate: "client" | "server", cssChunks?: string[]): Plugin {
   return {
     name: `svelte-${generate}`,
     setup(b) {
       b.onLoad({ filter: /\.svelte$/ }, async ({ path: filePath }) => {
         const source = await fs.promises.readFile(filePath, "utf8");
-        const { js } = compile(source, { filename: filePath, generate, dev: false });
+        const { js, css } = compile(source, { filename: filePath, generate, dev: false, css: "external" });
+        if (cssChunks && css?.code) cssChunks.push(css.code);
         return { contents: js.code, loader: "js" };
       });
     },
@@ -43,6 +44,7 @@ function sveltePlugin(generate: "client" | "server"): Plugin {
 async function compileSvelteBundles(): Promise<IslandRenderer> {
   fs.mkdirSync(CACHE, { recursive: true });
   const ssrOut = path.join(CACHE, "ssr.mjs");
+  const cssChunks: string[] = [];
 
   await esbuild({
     entryPoints: [path.join(SITE, "ssr.ts")],
@@ -64,8 +66,10 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
     target: "es2022",
     charset: "utf8",
     conditions: ["browser", "production"],
-    plugins: [sveltePlugin("client")],
+    plugins: [sveltePlugin("client", cssChunks)],
   });
+
+  writeOut("styles/islands.css", cssChunks.join("\n"));
 
   const mod = (await import(`${pathToFileURL(ssrOut).href}?t=${Date.now()}`)) as {
     renderIsland: IslandRenderer;
@@ -430,6 +434,7 @@ function renderLayout(props: LayoutProps): string {
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${SITE_URL}/media/${lang === "ko" ? "og-ko.png" : "og-en.png"}">
   <link rel="stylesheet" href="/styles/main.css">
+  <link rel="stylesheet" href="/styles/islands.css">
 </head>
 <body>
   <a class="skip-link" href="#main">${escapeHtml(t.skip)}</a>
@@ -488,24 +493,6 @@ function renderLanding(lang: Locale, version: string, renderIsland: IslandRender
   const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
   const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
   const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
-
-  const tabButtons = t.developers.tabs
-    .map(
-      (tab, idx) =>
-        `<button type="button" class="tab-btn" role="tab" id="tab-${tab.id}" aria-controls="panel-${tab.id}" aria-selected="${idx === 0 ? "true" : "false"}">${escapeHtml(tab.label)}</button>`
-    )
-    .join("");
-
-  const tabPanels = t.developers.tabs
-    .map(
-      (tab, idx) => `<div class="tab-panel" role="tabpanel" id="panel-${tab.id}" aria-labelledby="tab-${tab.id}"${idx === 0 ? "" : " hidden"}>
-        <div class="code-block-wrap">
-          <pre><code>${escapeHtml(tab.code)}</code></pre>
-          <button type="button" class="copy-btn" data-copy-text="${escapeHtml(tab.code)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
-        </div>
-      </div>`
-    )
-    .join("\n");
 
   const tableRows = t.measurements.rows
     .map(
@@ -583,10 +570,7 @@ function renderLanding(lang: Locale, version: string, renderIsland: IslandRender
         <div class="section-kicker">${escapeHtml(t.developers.kicker)}</div>
         <h2>${escapeHtml(t.developers.title)}</h2>
       </div>
-      <div data-tabs>
-        <div class="tab-bar" role="tablist">${tabButtons}</div>
-        ${tabPanels}
-      </div>
+      ${renderIsland("devtabs", lang)}
       <div class="agent-links agent-links-inline">
         <a class="chip-link" href="${llmsPath}">${llmsPath}</a>
         <a class="chip-link" href="${llmsFullPath}">${llmsFullPath}</a>
@@ -950,7 +934,7 @@ async function main(): Promise<void> {
   );
 
   console.log(
-    `Built spkaloud site v${version} -> ${DIST} (${docs.length * 2} doc pages, 5 Svelte 5 islands, cli.json, EN/KO landing, llms.txt, SKILL.md)`
+    `Built spkaloud site v${version} -> ${DIST} (${docs.length * 2} doc pages, 6 Svelte 5 islands, cli.json, EN/KO landing, llms.txt, SKILL.md)`
   );
 }
 

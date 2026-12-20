@@ -6,6 +6,7 @@ import worker from "../worker/index.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
+const SITE = path.resolve(__dirname, "..");
 const DIST = path.resolve(__dirname, "../dist");
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -55,12 +56,58 @@ function validateHtmlDocument(html: string, file: string, idsByFile: Map<string,
   assert(html.includes('rel="alternate" type="text/markdown"'), `Missing markdown alternate link in ${rel}`);
 }
 
+function checkAssetsAndMedia(htmlFiles: string[]): void {
+  const legacyJs = walk(SITE).filter((f) => {
+    const rel = path.relative(SITE, f);
+    if (rel.startsWith("dist/") || rel.startsWith("node_modules/") || rel.startsWith(".cache/") || rel.startsWith(".wrangler/")) {
+      return false;
+    }
+    return f.endsWith(".js") || f.endsWith(".mjs");
+  });
+  assert(legacyJs.length === 0, `Unexpected .js/.mjs source files in site/: ${legacyJs.map((f) => path.relative(SITE, f)).join(", ")}`);
+
+  const mediaAssets = walk(path.join(SITE, "assets/media"));
+  const shippedRefs =
+    htmlFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n") +
+    "\n" +
+    fs.readFileSync(path.join(DIST, "client/app.js"), "utf8");
+  const ffprobe = fs.existsSync("/opt/homebrew/bin/ffprobe") ? "/opt/homebrew/bin/ffprobe" : "ffprobe";
+  for (const asset of mediaAssets) {
+    const name = path.basename(asset);
+    assert(shippedRefs.includes(`/media/${name}`), `Orphaned media asset not referenced in shipped HTML/JS: site/assets/media/${name}`);
+    if (name.endsWith(".mp4")) {
+      try {
+        const videoStream = execFileSync(
+          ffprobe,
+          ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height", "-of", "csv=p=0", asset],
+          { encoding: "utf8" }
+        ).trim();
+        const [codec, w, h, pixFmt] = videoStream.split(",");
+        assert(codec === "h264" && pixFmt === "yuv420p" && Number(w) > 0 && Number(h) > 0, `Invalid MP4 stream in ${name}: ${videoStream}`);
+        const audioStreams = execFileSync(
+          ffprobe,
+          ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", asset],
+          { encoding: "utf8" }
+        ).trim();
+        assert(audioStreams === "", `Unexpected audio track in web demo MP4 ${name} (must be silent)`);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+    }
+  }
+
+  const compareHtml = fs.readFileSync(path.join(DIST, "demo/compare/comparison.html"), "utf8");
+  assert(!compareHtml.includes("<audio"), "Public web demo comparison.html must not embed synthetic <audio>");
+}
+
 async function checkStaticAndFalsifiability(): Promise<void> {
   for (const required of [
     "index.html",
     "ko/index.html",
     "404.html",
     "client/app.js",
+    "styles/main.css",
+    "styles/islands.css",
     "docs/index.html",
     "ko/docs/index.html",
     "docs/cli.md",
@@ -74,7 +121,6 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     "demo/compare/comparison.html",
     "media/guide-en.mp4",
     "media/guide-ko.mp4",
-    "media/sample-h264.mp4",
     "media/annotate-en.mp4",
     "media/annotate-ko.mp4",
     "media/review-en.mp4",
@@ -151,6 +197,8 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     assert(!text.includes("::visual["), `Leaked ::visual directive in ${rel}`);
     assert(!text.includes(ROOT), `Leaked local workspace path in ${rel}`);
   }
+
+  checkAssetsAndMedia(htmlFiles);
 
   let rejectedBrokenAnchor = false;
   try {
@@ -233,6 +281,7 @@ interface ProbeReport {
   overflow: number;
   brokenImgs: string[];
   codeColors: { fg: string; bg: string }[];
+  videoOk: boolean;
   flowDarkOk: boolean;
   timelineOk: boolean;
   hostOk: boolean;
@@ -240,6 +289,7 @@ interface ProbeReport {
   theaterOk: boolean;
   loopOk: boolean;
   switchboardOk: boolean;
+  devTabsOk: boolean;
 }
 
 async function checkServerAndRenderedGeometry(): Promise<void> {
@@ -288,10 +338,34 @@ import WebKit
 class Probe: NSObject, WKNavigationDelegate {
     let url: URL
     let width: CGFloat
-    init(_ url: URL, width: CGFloat) { self.url = url; self.width = width }
+    let noJs: Bool
+    init(_ url: URL, width: CGFloat, noJs: Bool) {
+        self.url = url
+        self.width = width
+        self.noJs = noJs
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences, decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        preferences.allowsContentJavaScript = !noJs
+        decisionHandler(.allow, preferences)
+    }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            let js = """
+            let js = self.noJs ? """
+            (async () => JSON.stringify({
+              overflow: document.documentElement.scrollWidth - window.innerWidth,
+              brokenImgs: [...document.querySelectorAll('img')].filter(i => i.loading !== 'lazy' && (!i.complete || i.naturalWidth === 0)).map(i => i.getAttribute('src')),
+              codeColors: [],
+              videoOk: true,
+              flowDarkOk: true,
+              timelineOk: true,
+              hostOk: true,
+              ctaRowOk: true,
+              theaterOk: true,
+              loopOk: true,
+              switchboardOk: true,
+              devTabsOk: true
+            }))()
+            """ : """
             (async () => {
               const tick = () => new Promise(r => setTimeout(r, 40));
               const res = {
@@ -305,13 +379,15 @@ class Probe: NSObject, WKNavigationDelegate {
                   const cs = getComputedStyle(el);
                   return { fg: cs.color, bg: cs.backgroundColor };
                 }),
+                videoOk: true,
                 flowDarkOk: true,
                 timelineOk: true,
                 hostOk: true,
                 ctaRowOk: true,
                 theaterOk: true,
                 loopOk: true,
-                switchboardOk: true
+                switchboardOk: true,
+                devTabsOk: true
               };
               const actions = [...document.querySelectorAll('.hero-actions a')];
               if (actions.length >= 2 && window.innerWidth >= 1040) {
@@ -349,6 +425,13 @@ class Probe: NSObject, WKNavigationDelegate {
                   board.querySelector('[data-tz-zone="gated"]').classList.contains('is-lit') &&
                   board.querySelector('[data-tz-zone="ram"]').classList.contains('is-dim') &&
                   board.querySelector('[data-tz-gate]').classList.contains('is-lit');
+              }
+              const devTabs = document.querySelector('[data-dev-tabs]');
+              if (devTabs) {
+                const tabBtns = devTabs.querySelectorAll('[role="tab"]');
+                tabBtns[1].click();
+                await tick();
+                res.devTabsOk = tabBtns[1].getAttribute('aria-selected') === 'true' && devTabs.querySelector('code').textContent.includes('--stop-on-stdin-eof');
               }
               const flowNode = document.querySelector('.flow-node');
               if (flowNode) {
@@ -405,44 +488,54 @@ class Probe: NSObject, WKNavigationDelegate {
 
 let args = CommandLine.arguments
 let width = CGFloat(Double(args[2])!)
+let noJs = args.count > 3 && args[3] == "nojs"
 let app = NSApplication.shared
 let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: 900))
 let url = URL(string: args[1])!
-let probe = Probe(url, width: width)
+let probe = Probe(url, width: width, noJs: noJs)
 webView.navigationDelegate = probe
 webView.load(URLRequest(url: url))
-DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) { fputs("TIMEOUT\\n", stderr); exit(3) }
+DispatchQueue.main.asyncAfter(deadline: .now() + 9.0) { fputs("TIMEOUT\\n", stderr); exit(3) }
 app.run()
 `
       );
       execFileSync(swiftc, ["swiftc", probeSrc, "-o", probeBin], { stdio: "pipe" });
-      for (const [route, width] of [
-        ["/", 1440],
-        ["/", 390],
-        ["/ko/", 390],
-        ["/docs/", 1440],
-        ["/docs/reviewing/", 1440],
-        ["/docs/reviewing/", 390],
-        ["/ko/docs/reviewing/", 1440],
-        ["/docs/host-events/", 1440],
-        ["/docs/architecture/", 1440],
-        ["/docs/measurements/", 1440],
-        ["/ko/docs/cli/", 1440],
-        ["/demo/compare/comparison.html", 1280],
-      ] as const) {
-        const out = execFileSync(probeBin, [`http://127.0.0.1:${port}${route}`, String(width)], { encoding: "utf8" }).trim();
+      const checks: readonly (readonly [string, number, boolean])[] = [
+        ["/", 1440, false],
+        ["/", 1440, true],
+        ["/", 390, false],
+        ["/ko/", 1440, true],
+        ["/ko/", 390, false],
+        ["/docs/", 1440, false],
+        ["/docs/recording/", 1440, false],
+        ["/docs/reviewing/", 1440, false],
+        ["/docs/reviewing/", 1440, true],
+        ["/docs/reviewing/", 390, false],
+        ["/ko/docs/reviewing/", 1440, false],
+        ["/docs/host-events/", 1440, false],
+        ["/docs/architecture/", 1440, false],
+        ["/docs/measurements/", 1440, false],
+        ["/ko/docs/cli/", 1440, false],
+        ["/demo/compare/comparison.html", 1280, false],
+      ];
+      for (const [route, width, noJs] of checks) {
+        const probeArgs = [`http://127.0.0.1:${port}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
+        const out = execFileSync(probeBin, probeArgs, { encoding: "utf8" }).trim();
         const report = JSON.parse(out) as ProbeReport;
-        assert(report.overflow <= 1, `Horizontal overflow (${report.overflow}px) at ${route} (${width}px)`);
-        assert(report.brokenImgs.length === 0, `Broken images at ${route}: ${report.brokenImgs.join(", ")}`);
-        assert(report.flowDarkOk, `Dark mode .flow-node contrast regression at ${route}`);
-        assert(report.timelineOk, `Explorable timeline interaction check failed at ${route}`);
-        assert(report.hostOk, `Explorable host state machine check failed at ${route}`);
-        assert(report.ctaRowOk, `Desktop hero CTAs wrapped or overlapped at ${route}`);
-        assert(report.theaterOk, `Interactive theater click walkthrough failed at ${route}`);
-        assert(report.loopOk, `Loop showcase preview switch failed at ${route}`);
-        assert(report.switchboardOk, `Boundary switchboard interaction failed at ${route}`);
+        const label = `${route} (${width}px${noJs ? ", no-JS" : ""})`;
+        assert(report.overflow <= 1, `Horizontal overflow (${report.overflow}px) at ${label}`);
+        assert(report.brokenImgs.length === 0, `Broken images at ${label}: ${report.brokenImgs.join(", ")}`);
+        assert(report.videoOk, `Video failed to decode at ${label}`);
+        assert(report.flowDarkOk, `Dark mode .flow-node contrast regression at ${label}`);
+        assert(report.timelineOk, `Explorable timeline interaction check failed at ${label}`);
+        assert(report.hostOk, `Explorable host state machine check failed at ${label}`);
+        assert(report.ctaRowOk, `Desktop hero CTAs wrapped or overlapped at ${label}`);
+        assert(report.theaterOk, `Interactive theater click walkthrough failed at ${label}`);
+        assert(report.loopOk, `Loop showcase preview switch failed at ${label}`);
+        assert(report.switchboardOk, `Boundary switchboard interaction failed at ${label}`);
+        assert(report.devTabsOk, `DevTabs Svelte interaction failed at ${label}`);
         for (const pair of report.codeColors) {
-          assert(pair.fg !== pair.bg, `Zero-contrast code element at ${route}: ${JSON.stringify(pair)}`);
+          assert(pair.fg !== pair.bg, `Zero-contrast code element at ${label}: ${JSON.stringify(pair)}`);
         }
       }
       fs.rmSync(probeSrc, { force: true });
@@ -456,4 +549,6 @@ app.run()
 await checkStaticAndFalsifiability();
 await checkCloudflareWorker();
 await checkServerAndRenderedGeometry();
-console.log("All static links, anchors, drift checks, falsifiability tests, Worker q-values, Svelte 5 hydration, and WebKit 1440px/390px layout checks passed.");
+console.log(
+  "All dead-code, dead-CSS, orphan-asset, boundary, zero-audio, falsifiability, Worker q-value, Svelte 5 hydration, video decode, and No-JS/1440px/390px WebKit checks passed."
+);

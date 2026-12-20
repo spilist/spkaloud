@@ -117,3 +117,33 @@
   <div class="eh-note">{note}</div>
   <div class="eh-log mono">{history.length ? history.join("\n") : ko ? "(아직 이벤트 없음)" : "(no events yet)"}</div>
 </section>
+
+<style>
+  .host-status-pill {
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .host-status-pill[data-state="unverified"] { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+  .host-status-pill[data-state="applied"] { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+  .host-status-pill[data-state="confirmed"] { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+  .host-status-pill[data-state="ambiguous"] { background: var(--red-soft); border-color: var(--red); color: var(--red); }
+  .eh-buttons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.7rem; }
+  .eh-note { font-size: 0.86rem; color: var(--ink-secondary); margin-bottom: 0.6rem; }
+  .eh-log {
+    font-size: 0.77rem;
+    line-height: 1.5;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--ink-secondary);
+    max-height: 120px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+</style>

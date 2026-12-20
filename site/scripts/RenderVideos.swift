@@ -3,10 +3,10 @@ import Foundation
 
 struct Palette {
     static let paper = NSColor(srgbRed: 0.957, green: 0.953, blue: 0.937, alpha: 1)
-    static let desktop = NSColor(srgbRed: 0.875, green: 0.894, blue: 0.925, alpha: 1)
-    static let menuBar = NSColor(srgbRed: 0.808, green: 0.835, blue: 0.878, alpha: 1)
+    static let desktop = NSColor(srgbRed: 0.902, green: 0.916, blue: 0.941, alpha: 1)
+    static let menuBar = NSColor(srgbRed: 0.835, green: 0.858, blue: 0.898, alpha: 1)
     static let white = NSColor.white
-    static let cardBorder = NSColor(srgbRed: 0.820, green: 0.843, blue: 0.882, alpha: 1)
+    static let cardBorder = NSColor(srgbRed: 0.808, green: 0.831, blue: 0.875, alpha: 1)
     static let ink = NSColor(srgbRed: 0.086, green: 0.098, blue: 0.125, alpha: 1)
     static let secondary = NSColor(srgbRed: 0.310, green: 0.341, blue: 0.396, alpha: 1)
     static let muted = NSColor(srgbRed: 0.502, green: 0.537, blue: 0.596, alpha: 1)
@@ -15,9 +15,8 @@ struct Palette {
     static let amber = NSColor(srgbRed: 0.851, green: 0.467, blue: 0.024, alpha: 1)
     static let green = NSColor(srgbRed: 0.118, green: 0.569, blue: 0.306, alpha: 1)
     static let track = NSColor(srgbRed: 0.816, green: 0.824, blue: 0.839, alpha: 1)
-    static let terminalBg = NSColor(srgbRed: 0.106, green: 0.118, blue: 0.145, alpha: 1)
+    static let terminalBg = NSColor(srgbRed: 0.098, green: 0.112, blue: 0.140, alpha: 1)
     static let terminalText = NSColor(srgbRed: 0.918, green: 0.933, blue: 0.961, alpha: 1)
-    static let terminalMuted = NSColor(srgbRed: 0.553, green: 0.600, blue: 0.678, alpha: 1)
 }
 
 enum LocaleCode: String {
@@ -38,9 +37,8 @@ struct LoadedAssets {
     }
 }
 
-struct StepCaption {
+struct StepBanner {
     let title: String
-    let body: String
     let badge: String
 }
 
@@ -97,7 +95,7 @@ struct Canvas {
         ctx.saveGState()
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         if shadow {
-            ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 16, color: NSColor.black.withAlphaComponent(0.10).cgColor)
+            ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 18, color: NSColor.black.withAlphaComponent(0.10).cgColor)
         }
         ctx.setFillColor(fill.cgColor)
         ctx.addPath(path)
@@ -152,61 +150,23 @@ struct Canvas {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    func drawShell(step: StepCaption, activeIndex: Int, stepCount: Int, barStatus: String, barRed: Bool, micLevel: Double, savedCheck: Bool = false) {
-        fillRect(CGRect(x: 0, y: 0, width: 424, height: height), color: Palette.paper)
-        fillRect(CGRect(x: 424, y: 0, width: width - 424, height: height), color: Palette.desktop)
-        fillRect(CGRect(x: 424, y: height - 48, width: width - 424, height: 48), color: Palette.menuBar)
+    func drawFullFrameShell(step: StepBanner, activeIndex: Int, stepCount: Int, barStatus: String, barRed: Bool, micLevel: Double, savedCheck: Bool = false) {
+        fillRect(CGRect(x: 0, y: 0, width: width, height: height), color: Palette.desktop)
+        fillRect(CGRect(x: 0, y: height - 44, width: width, height: 44), color: Palette.menuBar)
 
-        drawMark(at: CGPoint(x: 40, y: CGFloat(height) - 66), scale: 1.45, filled: true, level: 0.72, color: Palette.red)
-        drawText(
-            "spkaloud",
-            in: CGRect(x: 76, y: CGFloat(height) - 70, width: 220, height: 28),
-            font: .systemFont(ofSize: 19, weight: .bold),
-            color: Palette.ink
-        )
-
-        drawText(
-            step.title,
-            in: CGRect(x: 40, y: 244, width: 344, height: 112),
-            font: .systemFont(ofSize: 33, weight: .bold),
-            color: Palette.ink,
-            lineSpacing: 3
-        )
-        drawText(
-            step.body,
-            in: CGRect(x: 40, y: 152, width: 344, height: 92),
-            font: .systemFont(ofSize: 17.5, weight: .regular),
-            color: Palette.secondary,
-            lineSpacing: 5
-        )
-        drawText(
-            step.badge,
-            in: CGRect(x: 40, y: 84, width: 344, height: 40),
-            font: .monospacedSystemFont(ofSize: 16.5, weight: .semibold),
-            color: Palette.red
-        )
-
-        let totalW: CGFloat = 344
-        let gap: CGFloat = 10
-        let segW = (totalW - gap * CGFloat(stepCount - 1)) / CGFloat(stepCount)
-        for i in 0..<stepCount {
-            let x = 40 + CGFloat(i) * (segW + gap)
-            fillRect(CGRect(x: x, y: 42, width: segW, height: 4), color: i <= activeIndex ? Palette.red : Palette.track, radius: 2)
-        }
-
-        let pillW: CGFloat = barStatus.isEmpty ? 46 : max(136, CGFloat(barStatus.count) * 9.5 + 58)
-        let pillX = 424 + (CGFloat(width - 424) - pillW) / 2
-        let pillY = CGFloat(height) - 38
+        let pillW: CGFloat = barStatus.isEmpty ? 46 : max(144, CGFloat(barStatus.count) * 9.5 + 58)
+        let pillX = (CGFloat(width) - pillW) / 2
+        let pillY = CGFloat(height) - 36
         fillRect(
             CGRect(x: pillX, y: pillY, width: pillW, height: 28),
-            color: NSColor(srgbRed: 0.725, green: 0.761, blue: 0.816, alpha: 0.9),
+            color: NSColor(srgbRed: 0.745, green: 0.780, blue: 0.835, alpha: 0.92),
             radius: 7
         )
         if savedCheck {
             drawText(
                 "✓  " + barStatus,
                 in: CGRect(x: pillX + 10, y: pillY + 4, width: pillW - 20, height: 20),
-                font: .monospacedDigitSystemFont(ofSize: 14, weight: .bold),
+                font: .monospacedDigitSystemFont(ofSize: 13.5, weight: .bold),
                 color: Palette.green,
                 align: .center
             )
@@ -227,13 +187,39 @@ struct Canvas {
                 )
             }
         }
+
+        let barRect = CGRect(x: 36, y: 16, width: CGFloat(width) - 72, height: 48)
+        card(barRect, fill: Palette.paper, radius: 12, shadow: false)
+
+        drawMark(at: CGPoint(x: barRect.minX + 14, y: barRect.minY + 14), scale: 1.05, filled: true, level: 0.72, color: Palette.red)
+        drawText(
+            step.title,
+            in: CGRect(x: barRect.minX + 46, y: barRect.minY + 13, width: 520, height: 24),
+            font: .systemFont(ofSize: 16.5, weight: .bold),
+            color: Palette.ink
+        )
+        drawText(
+            step.badge,
+            in: CGRect(x: barRect.maxX - 380, y: barRect.minY + 14, width: 220, height: 22),
+            font: .monospacedSystemFont(ofSize: 13.5, weight: .semibold),
+            color: Palette.red,
+            align: .right
+        )
+
+        let totalW: CGFloat = 128
+        let gap: CGFloat = 6
+        let segW = (totalW - gap * CGFloat(stepCount - 1)) / CGFloat(stepCount)
+        for i in 0..<stepCount {
+            let x = barRect.maxX - 144 + CGFloat(i) * (segW + gap)
+            fillRect(CGRect(x: x, y: barRect.midY - 2.5, width: segW, height: 5), color: i <= activeIndex ? Palette.red : Palette.track, radius: 2.5)
+        }
     }
 
     func drawWaveform(in rect: CGRect, phase: Double, color: NSColor) {
-        let count = 24
+        let count = 36
         let step = rect.width / CGFloat(count)
         for i in 0..<count {
-            let wave = 0.25 + 0.75 * abs(sin(Double(i) * 0.58 + phase * 5.2) * cos(Double(i) * 0.29 - phase * 2.1))
+            let wave = 0.22 + 0.78 * abs(sin(Double(i) * 0.52 + phase * 5.0) * cos(Double(i) * 0.27 - phase * 2.1))
             let barH = max(4, rect.height * CGFloat(wave))
             let x = rect.minX + CGFloat(i) * step + step * 0.25
             let y = rect.midY - barH / 2
@@ -243,23 +229,23 @@ struct Canvas {
 }
 
 func renderAnnotate(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: LoadedAssets) {
-    let steps: [StepCaption] = locale == .ko
+    let steps: [StepBanner] = locale == .ko
         ? [
-            StepCaption(title: "장면 멈추기", body: "녹화 중 ⌃⌥A를 누르면\n현재 화면이 멈추고\n마이크는 계속 녹음됩니다.", badge: "메모 ⌃⌥A"),
-            StepCaption(title: "최대 5초 되돌리기", body: "문제가 방금 지나갔다면\n← / → 키로 직전 장면을\n다시 고릅니다.", badge: "←  1.800 s"),
-            StepCaption(title: "영역 표시와 메모", body: "문제 부분에 네모를 그리고\n짧은 메모를 남긴 뒤\nReturn을 누릅니다.", badge: "Return ↵"),
-            StepCaption(title: "디스크에 저장 완료", body: "메모가 로그에 기록되면\n메뉴 막대에 체크 표시가 뜨고\n영상과 별도로 남습니다.", badge: "savedAnnotationMs: 1800"),
+            StepBanner(title: "⌃⌥A로 화면 멈추기 (마이크는 계속 녹음)", badge: "메모 ⌃⌥A"),
+            StepBanner(title: "← / → 키로 최대 5초 전 장면 고르기", badge: "← 1.800 s"),
+            StepBanner(title: "문제 영역에 네모를 그리고 짧은 메모 입력", badge: "Return ↵"),
+            StepBanner(title: "디스크 동기화 완료 · 영상과 별도 기록", badge: "savedAnnotationMs"),
         ]
         : [
-            StepCaption(title: "Freeze the frame", body: "Press ⌃⌥A while recording.\nThe picture holds still while\nyour microphone stays on.", badge: "Note ⌃⌥A"),
-            StepCaption(title: "Step back 5 seconds", body: "If the moment just passed,\nuse ← / → before drawing\nto pick an earlier preview.", badge: "←  1.800 s"),
-            StepCaption(title: "Mark and note", body: "Drag a rectangle over the bug,\nadd a short note if useful,\nand press Return.", badge: "Return ↵"),
-            StepCaption(title: "Saved to disk", body: "A brief checkmark confirms\nthe note synced to the log,\nseparate from the movie.", badge: "savedAnnotationMs: 1800"),
+            StepBanner(title: "Freeze the frame with ⌃⌥A while mic keeps recording", badge: "Note ⌃⌥A"),
+            StepBanner(title: "Step back up to 5 seconds with ← / →", badge: "← 1.800 s"),
+            StepBanner(title: "Drag a box over the bug and press Return", badge: "Return ↵"),
+            StepBanner(title: "Synced to disk · stored separately from the movie", badge: "savedAnnotationMs"),
         ]
 
     let idx = t < 2.0 ? 0 : (t < 4.2 ? 1 : (t < 6.4 ? 2 : 3))
     let timerText = idx == 0 ? "00:04 · ⌃⌥A" : (idx == 3 ? (locale == .ko ? "저장됨" : "Saved") : "00:05 · ⌃⌥A")
-    canvas.drawShell(
+    canvas.drawFullFrameShell(
         step: steps[idx],
         activeIndex: idx,
         stepCount: 4,
@@ -269,57 +255,57 @@ func renderAnnotate(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loa
         savedCheck: idx == 3
     )
 
-    let stageRect = CGRect(x: 462, y: 102, width: 620, height: 348)
+    let stageRect = CGRect(x: 96, y: 132, width: 928, height: 432)
     let showingEarlier = t >= 2.6
-    canvas.card(stageRect, fill: Palette.white, radius: 12)
-    canvas.drawImage(showingEarlier ? assets.beforeFrame : assets.afterFrame, in: stageRect.insetBy(dx: 4, dy: 4), radius: 9)
+    canvas.card(stageRect, fill: Palette.white, radius: 14)
+    canvas.drawImage(showingEarlier ? assets.beforeFrame : assets.afterFrame, in: stageRect.insetBy(dx: 5, dy: 5), radius: 10)
 
     if idx >= 1 && idx <= 2 {
-        let stripRect = CGRect(x: 572, y: 46, width: 400, height: 40)
+        let stripRect = CGRect(x: 300, y: 78, width: 520, height: 42)
         canvas.card(stripRect, fill: Palette.white, radius: 10)
         let activeDot = showingEarlier ? 1 : 2
-        for i in 0..<4 {
-            let cx = stripRect.minX + 128 + CGFloat(i) * 44
+        for i in 0..<5 {
+            let cx = stripRect.minX + 148 + CGFloat(i) * 44
             let isSelected = i == activeDot
             canvas.fillRect(
-                CGRect(x: cx - (isSelected ? 7 : 4.5), y: stripRect.midY - (isSelected ? 7 : 4.5), width: isSelected ? 14 : 9, height: isSelected ? 14 : 9),
+                CGRect(x: cx - (isSelected ? 7.5 : 4.5), y: stripRect.midY - (isSelected ? 7.5 : 4.5), width: isSelected ? 15 : 9, height: isSelected ? 15 : 9),
                 color: isSelected ? Palette.amber : Palette.track,
-                radius: isSelected ? 7 : 4.5
+                radius: isSelected ? 7.5 : 4.5
             )
         }
         canvas.drawText(
             showingEarlier ? "←  1.800 s" : "2.200 s  →",
-            in: CGRect(x: stripRect.minX + 14, y: stripRect.minY + 10, width: 104, height: 22),
-            font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold),
+            in: CGRect(x: stripRect.minX + 18, y: stripRect.minY + 11, width: 112, height: 22),
+            font: .monospacedDigitSystemFont(ofSize: 13.5, weight: .semibold),
             color: Palette.ink
         )
-        canvas.drawWaveform(in: CGRect(x: stripRect.maxX - 96, y: stripRect.minY + 10, width: 80, height: 20), phase: t, color: Palette.red)
+        canvas.drawWaveform(in: CGRect(x: stripRect.maxX - 116, y: stripRect.minY + 11, width: 96, height: 20), phase: t, color: Palette.red)
     }
 
     if idx >= 2 {
         let progress = idx == 2 ? easeInOut((t - 4.2) / 1.0) : 1.0
-        let boxW = CGFloat(146 * progress)
-        let boxH = CGFloat(66 * progress)
-        let box = CGRect(x: stageRect.maxX - 168, y: stageRect.maxY - 82, width: max(12, boxW), height: max(12, boxH))
-        canvas.fillRect(box, color: Palette.amber.withAlphaComponent(0.14), radius: 8)
-        canvas.strokeRect(box, color: Palette.amber, lineWidth: 3, radius: 8)
+        let boxW = CGFloat(210 * progress)
+        let boxH = CGFloat(84 * progress)
+        let box = CGRect(x: stageRect.maxX - 234, y: stageRect.maxY - 104, width: max(14, boxW), height: max(14, boxH))
+        canvas.fillRect(box, color: Palette.amber.withAlphaComponent(0.16), radius: 9)
+        canvas.strokeRect(box, color: Palette.amber, lineWidth: 3.5, radius: 9)
 
         if t >= 5.0 {
-            let noteRect = CGRect(x: stageRect.minX + 24, y: stageRect.minY + 20, width: 452, height: 50)
-            canvas.card(noteRect, fill: Palette.white, radius: 10)
+            let noteRect = CGRect(x: stageRect.minX + 32, y: stageRect.minY + 28, width: 560, height: 54)
+            canvas.card(noteRect, fill: Palette.white, radius: 11)
             let noteText = locale == .ko ? "18장 미리보기를 닫았는데 1장으로 돌아감" : "Closed slide 18 preview, jumped back to slide 1"
             canvas.drawText(
                 noteText,
-                in: CGRect(x: noteRect.minX + 16, y: noteRect.minY + 14, width: noteRect.width - 90, height: 24),
-                font: .systemFont(ofSize: 14.5, weight: .medium),
+                in: CGRect(x: noteRect.minX + 18, y: noteRect.minY + 16, width: noteRect.width - 100, height: 24),
+                font: .systemFont(ofSize: 15.5, weight: .medium),
                 color: Palette.ink
             )
-            let retRect = CGRect(x: noteRect.maxX - 72, y: noteRect.minY + 11, width: 58, height: 28)
-            canvas.fillRect(retRect, color: idx == 3 ? Palette.green : Palette.blue, radius: 6)
+            let retRect = CGRect(x: noteRect.maxX - 76, y: noteRect.minY + 12, width: 62, height: 30)
+            canvas.fillRect(retRect, color: idx == 3 ? Palette.green : Palette.blue, radius: 7)
             canvas.drawText(
                 idx == 3 ? "✓" : "↵",
-                in: CGRect(x: retRect.minX, y: retRect.minY + 4, width: retRect.width, height: 20),
-                font: .systemFont(ofSize: 14, weight: .bold),
+                in: CGRect(x: retRect.minX, y: retRect.minY + 5, width: retRect.width, height: 20),
+                font: .systemFont(ofSize: 15, weight: .bold),
                 color: Palette.white,
                 align: .center
             )
@@ -328,138 +314,138 @@ func renderAnnotate(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loa
 }
 
 func renderReview(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: LoadedAssets) {
-    let steps: [StepCaption] = locale == .ko
+    let steps: [StepBanner] = locale == .ko
         ? [
-            StepCaption(title: "타임라인 훑어보기", body: "음량 파형, 주황색 메모 표시,\n파란 조작 점 위를 훑으며\n문제 시점을 바로 찾습니다.", badge: "spka open \"$ID\""),
-            StepCaption(title: "한 번에 페이지 검토", body: "긴 녹화는 1분 단위 화면판과\n앞뒤 2초 문맥 음성으로\n빠짐없이 살핍니다.", badge: "spka review --all"),
-            StepCaption(title: "한 시점 자세히 보기", body: "후보 시각 앞뒤 프레임과\n이벤트·영역 확대(--crop)를\n한 번에 추출합니다.", badge: "spka around 1958"),
-            StepCaption(title: "추측 대신 원음 확인", body: "정적인 화면의 음성 구간과\n누락 구간을 구분해\n놓친 피드백을 줄입니다.", badge: "voice.wav / FLAC"),
+            StepBanner(title: "네이티브 타임라인으로 파형 · 메모 · 조작 훑기", badge: "spka open"),
+            StepBanner(title: "긴 녹화는 1분 화면판 + ±2초 문맥 음성으로 한 번에 검토", badge: "spka review --all"),
+            StepBanner(title: "후보 시점 앞뒤 프레임과 영역 확대(--crop) 추출", badge: "spka around 1958"),
+            StepBanner(title: "정적 화면의 말과 누락 구간을 구분해 원음 확인", badge: "voice.wav / FLAC"),
         ]
         : [
-            StepCaption(title: "Scan the timeline", body: "Hover across audio peaks,\norange note squares and blue\naction dots to find the moment.", badge: "spka open \"$ID\""),
-            StepCaption(title: "Review in one pass", body: "Split long sessions into\none-minute contact sheets\nwith overlapping audio.", badge: "spka review --all"),
-            StepCaption(title: "Inspect one moment", body: "Pull before/after frames,\nnearby notes and optional\n--crop zoom for any instant.", badge: "spka around 1958"),
-            StepCaption(title: "Listen, never guess", body: "Flag speech over a still screen\nand distinguish capture gaps\nfrom quiet moments.", badge: "voice.wav / FLAC"),
+            StepBanner(title: "Scrub audio peaks, marks and actions natively", badge: "spka open"),
+            StepBanner(title: "Review long sessions as 1-min sheets + ±2s audio", badge: "spka review --all"),
+            StepBanner(title: "Extract before/after frames and optional --crop zoom", badge: "spka around 1958"),
+            StepBanner(title: "Flag speech on still screens and separate capture gaps", badge: "voice.wav / FLAC"),
         ]
 
     let idx = t < 2.2 ? 0 : (t < 4.5 ? 1 : (t < 6.4 ? 2 : 3))
-    canvas.drawShell(step: steps[idx], activeIndex: idx, stepCount: 4, barStatus: "", barRed: false, micLevel: 0.5)
+    canvas.drawFullFrameShell(step: steps[idx], activeIndex: idx, stepCount: 4, barStatus: "", barRed: false, micLevel: 0.5)
 
     if idx == 0 {
-        let previewRect = CGRect(x: 472, y: 204, width: 600, height: 242)
-        canvas.card(previewRect, fill: Palette.white, radius: 12)
-        canvas.drawImage(t < 1.2 ? assets.beforeFrame : assets.afterFrame, in: previewRect.insetBy(dx: 4, dy: 4), radius: 9)
+        let previewRect = CGRect(x: 136, y: 248, width: 848, height: 320)
+        canvas.card(previewRect, fill: Palette.white, radius: 13)
+        canvas.drawImage(t < 1.2 ? assets.beforeFrame : assets.afterFrame, in: previewRect.insetBy(dx: 5, dy: 5), radius: 9)
 
-        let controlsRect = CGRect(x: 472, y: 44, width: 600, height: 140)
-        canvas.card(controlsRect, fill: Palette.white, radius: 12)
-        canvas.drawImage(assets.controls(locale), in: controlsRect.insetBy(dx: 6, dy: 8), radius: 8, border: nil)
+        let controlsRect = CGRect(x: 136, y: 80, width: 848, height: 154)
+        canvas.card(controlsRect, fill: Palette.white, radius: 13)
+        canvas.drawImage(assets.controls(locale), in: controlsRect.insetBy(dx: 8, dy: 8), radius: 8, border: nil)
 
-        let playX = controlsRect.minX + 120 + CGFloat(easeInOut(t / 2.2)) * 340
-        canvas.fillRect(CGRect(x: playX, y: controlsRect.maxY - 62, width: 2.5, height: 52), color: Palette.red)
-        canvas.fillRect(CGRect(x: controlsRect.minX + 266, y: controlsRect.maxY - 62, width: 10, height: 10), color: Palette.amber, radius: 2)
+        let playX = controlsRect.minX + 160 + CGFloat(easeInOut(t / 2.2)) * 490
+        canvas.fillRect(CGRect(x: playX, y: controlsRect.maxY - 68, width: 3, height: 56), color: Palette.red)
+        canvas.fillRect(CGRect(x: controlsRect.minX + 372, y: controlsRect.maxY - 68, width: 11, height: 11), color: Palette.amber, radius: 2)
     } else if idx == 1 {
-        let sheetRect = CGRect(x: 462, y: 128, width: 620, height: 320)
-        canvas.card(sheetRect, fill: Palette.white, radius: 12)
-        canvas.drawImage(assets.overviewSheet, in: sheetRect.insetBy(dx: 10, dy: 12), radius: 8, border: nil)
+        let sheetRect = CGRect(x: 108, y: 162, width: 904, height: 406)
+        canvas.card(sheetRect, fill: Palette.white, radius: 14)
+        canvas.drawImage(assets.overviewSheet, in: sheetRect.insetBy(dx: 12, dy: 12), radius: 9, border: nil)
 
-        let cmdRect = CGRect(x: 462, y: 44, width: 620, height: 68)
-        canvas.card(cmdRect, fill: Palette.terminalBg, radius: 10, shadow: false)
+        let cmdRect = CGRect(x: 108, y: 80, width: 904, height: 68)
+        canvas.card(cmdRect, fill: Palette.terminalBg, radius: 11, shadow: false)
         canvas.drawText(
-            "$ spka review \"$ID\" --all --out pages\n{\"pageMs\":[0,5000], \"sheet\":\"sheet.png\", \"audio\":\"voice.wav\"}",
-            in: cmdRect.insetBy(dx: 16, dy: 12),
-            font: .monospacedSystemFont(ofSize: 13, weight: .medium),
+            "$ spka review \"$ID\" --all --out pages\n{\"pageMs\":[0,5000], \"sheet\":\"sheet.png\", \"audio\":\"voice.wav\", \"reused\":false}",
+            in: cmdRect.insetBy(dx: 18, dy: 12),
+            font: .monospacedSystemFont(ofSize: 13.5, weight: .medium),
             color: Palette.terminalText,
             lineSpacing: 6
         )
     } else {
-        let leftRect = CGRect(x: 462, y: 204, width: 298, height: 242)
-        let rightRect = CGRect(x: 784, y: 204, width: 298, height: 242)
-        canvas.card(leftRect, fill: Palette.white, radius: 12)
-        canvas.card(rightRect, fill: Palette.white, radius: 12)
-        canvas.drawImage(assets.beforeFrame, in: CGRect(x: leftRect.minX + 6, y: leftRect.minY + 42, width: leftRect.width - 12, height: 184), radius: 7)
-        canvas.drawImage(assets.afterFrame, in: CGRect(x: rightRect.minX + 6, y: rightRect.minY + 42, width: rightRect.width - 12, height: 184), radius: 7)
-        canvas.drawText("1.958 s · closePreview", in: CGRect(x: leftRect.minX + 12, y: leftRect.minY + 12, width: 274, height: 22), font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold), color: Palette.ink)
-        canvas.drawText("2.200 s · editor slide 1", in: CGRect(x: rightRect.minX + 12, y: rightRect.minY + 12, width: 274, height: 22), font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold), color: Palette.red)
+        let leftRect = CGRect(x: 72, y: 242, width: 472, height: 326)
+        let rightRect = CGRect(x: 576, y: 242, width: 472, height: 326)
+        canvas.card(leftRect, fill: Palette.white, radius: 13)
+        canvas.card(rightRect, fill: Palette.white, radius: 13)
+        canvas.drawImage(assets.beforeFrame, in: CGRect(x: leftRect.minX + 8, y: leftRect.minY + 46, width: leftRect.width - 16, height: 268), radius: 8)
+        canvas.drawImage(assets.afterFrame, in: CGRect(x: rightRect.minX + 8, y: rightRect.minY + 46, width: rightRect.width - 16, height: 268), radius: 8)
+        canvas.drawText("1.958 s · closePreview", in: CGRect(x: leftRect.minX + 16, y: leftRect.minY + 14, width: 440, height: 22), font: .monospacedDigitSystemFont(ofSize: 14, weight: .semibold), color: Palette.ink)
+        canvas.drawText("2.200 s · editor slide 1", in: CGRect(x: rightRect.minX + 16, y: rightRect.minY + 14, width: 440, height: 22), font: .monospacedDigitSystemFont(ofSize: 14, weight: .semibold), color: Palette.red)
 
         if idx == 2 {
-            let cropBox = CGRect(x: rightRect.minX + 16, y: rightRect.minY + 62, width: 150, height: 134)
-            canvas.strokeRect(cropBox, color: Palette.blue, lineWidth: 2.5, radius: 6)
+            let cropBox = CGRect(x: rightRect.minX + 24, y: rightRect.minY + 76, width: 220, height: 196)
+            canvas.strokeRect(cropBox, color: Palette.blue, lineWidth: 3, radius: 7)
         }
 
-        let audioCard = CGRect(x: 462, y: 44, width: 620, height: 140)
-        canvas.card(audioCard, fill: Palette.white, radius: 12)
+        let audioCard = CGRect(x: 72, y: 80, width: 976, height: 146)
+        canvas.card(audioCard, fill: Palette.white, radius: 13)
         let heading = locale == .ko ? "음성 발췌 · 458–3458 ms · audio: true · log: present" : "Audio excerpt · 458–3458 ms · audio: true · log: present"
-        canvas.drawText(heading, in: CGRect(x: audioCard.minX + 18, y: audioCard.maxY - 34, width: 584, height: 22), font: .monospacedDigitSystemFont(ofSize: 13, weight: .semibold), color: Palette.secondary)
-        canvas.drawWaveform(in: CGRect(x: audioCard.minX + 20, y: audioCard.minY + 52, width: 580, height: 42), phase: t, color: idx == 3 ? Palette.red : Palette.blue)
+        canvas.drawText(heading, in: CGRect(x: audioCard.minX + 22, y: audioCard.maxY - 34, width: 932, height: 22), font: .monospacedDigitSystemFont(ofSize: 13.5, weight: .semibold), color: Palette.secondary)
+        canvas.drawWaveform(in: CGRect(x: audioCard.minX + 24, y: audioCard.minY + 54, width: 928, height: 44), phase: t, color: idx == 3 ? Palette.red : Palette.blue)
         let quote = locale == .ko ? "“18장에서 미리보기를 닫았는데, 왜 첫 장으로 돌아가죠?”" : "“I closed the preview on slide eighteen. Why am I back on slide one?”"
-        canvas.drawText(quote, in: CGRect(x: audioCard.minX + 18, y: audioCard.minY + 14, width: 584, height: 26), font: .systemFont(ofSize: 14.5, weight: .medium), color: Palette.ink)
+        canvas.drawText(quote, in: CGRect(x: audioCard.minX + 22, y: audioCard.minY + 14, width: 932, height: 26), font: .systemFont(ofSize: 15.5, weight: .medium), color: Palette.ink)
     }
 }
 
 func renderShare(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: LoadedAssets) {
-    let steps: [StepCaption] = locale == .ko
+    let steps: [StepBanner] = locale == .ko
         ? [
-            StepCaption(title: "원본은 Mac에 보관", body: "필요한 구간만 파란 손잡이로\n골라냅니다. 원본 파일은\n건드리지 않습니다.", badge: "0:00.900 – 0:03.600"),
-            StepCaption(title: "전달할 범위 선택", body: "영상+소리, 무음 영상, 음성만,\n영상+조작 기록 중 받는 대상에\n맞는 트랙만 고릅니다.", badge: "spka clip / silent"),
-            StepCaption(title: "에이전트에 바로 전달", body: "저장 후 로컬 경로와 요청문이\n클립보드에 복사됩니다.\n클라우드 업로드는 없습니다.", badge: "로컬 경로만 복사"),
+            StepBanner(title: "파란 손잡이로 필요한 구간만 선택 (원본 불변)", badge: "0:00.9 – 0:03.6"),
+            StepBanner(title: "영상+소리 · 무음 · 음성만 · 조작 기록 중 트랙 선택", badge: "spka clip / silent"),
+            StepBanner(title: "저장 후 로컬 경로와 검토 요청문만 클립보드에 복사", badge: "업로드 0바이트"),
         ]
         : [
-            StepCaption(title: "Keep the original local", body: "Drag the blue handles to trim\nonly the relevant interval.\nThe original stays untouched.", badge: "0:00.900 – 0:03.600"),
-            StepCaption(title: "Choose what leaves", body: "Pick Video + Sound, Silent,\nAudio Only, or Movie + Events\nwith timestamps rebased to 0.", badge: "spka clip / silent"),
-            StepCaption(title: "Paste to your agent", body: "Copies a concise review prompt\nand local file path — never\nuploads or phones home.", badge: "Local path only"),
+            StepBanner(title: "Drag blue handles to keep only the needed seconds", badge: "0:00.9 – 0:03.6"),
+            StepBanner(title: "Pick Video + Sound, Silent, Audio Only, or Movie + Events", badge: "spka clip / silent"),
+            StepBanner(title: "Copy concise review prompt & local path — zero upload", badge: "0 bytes uploaded"),
         ]
 
     let idx = t < 2.5 ? 0 : (t < 5.0 ? 1 : 2)
-    canvas.drawShell(step: steps[idx], activeIndex: idx, stepCount: 3, barStatus: "", barRed: false, micLevel: 0.4)
+    canvas.drawFullFrameShell(step: steps[idx], activeIndex: idx, stepCount: 3, barStatus: "", barRed: false, micLevel: 0.4)
 
-    let controlsRect = CGRect(x: 462, y: 288, width: 620, height: 158)
-    canvas.card(controlsRect, fill: Palette.white, radius: 12)
-    canvas.drawImage(assets.controls(locale), in: controlsRect.insetBy(dx: 8, dy: 10), radius: 8, border: nil)
+    let controlsRect = CGRect(x: 96, y: 364, width: 928, height: 204)
+    canvas.card(controlsRect, fill: Palette.white, radius: 14)
+    canvas.drawImage(assets.controls(locale), in: controlsRect.insetBy(dx: 10, dy: 12), radius: 9, border: nil)
 
     if idx == 0 {
         let shrink = easeInOut(t / 2.2)
-        let leftX = controlsRect.minX + 28 + CGFloat(shrink * 94)
-        let rightX = controlsRect.maxX - 28 - CGFloat(shrink * 150)
-        canvas.fillRect(CGRect(x: leftX, y: controlsRect.maxY - 70, width: rightX - leftX, height: 56), color: Palette.blue.withAlphaComponent(0.12), radius: 4)
-        canvas.fillRect(CGRect(x: leftX, y: controlsRect.maxY - 72, width: 5, height: 60), color: Palette.blue, radius: 2.5)
-        canvas.fillRect(CGRect(x: rightX - 5, y: controlsRect.maxY - 72, width: 5, height: 60), color: Palette.blue, radius: 2.5)
+        let leftX = controlsRect.minX + 42 + CGFloat(shrink * 140)
+        let rightX = controlsRect.maxX - 42 - CGFloat(shrink * 220)
+        canvas.fillRect(CGRect(x: leftX, y: controlsRect.maxY - 88, width: rightX - leftX, height: 70), color: Palette.blue.withAlphaComponent(0.14), radius: 5)
+        canvas.fillRect(CGRect(x: leftX, y: controlsRect.maxY - 90, width: 6, height: 74), color: Palette.blue, radius: 3)
+        canvas.fillRect(CGRect(x: rightX - 6, y: controlsRect.maxY - 90, width: 6, height: 74), color: Palette.blue, radius: 3)
     }
 
     if idx == 1 {
-        let menuRect = CGRect(x: 462, y: 54, width: 290, height: 212)
-        canvas.card(menuRect, fill: Palette.white, radius: 12)
+        let menuRect = CGRect(x: 96, y: 84, width: 420, height: 258)
+        canvas.card(menuRect, fill: Palette.white, radius: 14)
         let options = locale == .ko
             ? ["영상과 소리", "무음 영상", "소리만 (WAV)", "영상과 조작 기록"]
             : ["Video + Sound", "Silent Video", "Audio Only (WAV)", "Movie + Events"]
         let selectedOption = min(3, Int(((t - 2.5) / 2.5) * 4))
         for (i, label) in options.enumerated() {
-            let row = CGRect(x: menuRect.minX + 10, y: menuRect.maxY - 52 - CGFloat(i) * 46, width: menuRect.width - 20, height: 38)
+            let row = CGRect(x: menuRect.minX + 14, y: menuRect.maxY - 62 - CGFloat(i) * 56, width: menuRect.width - 28, height: 46)
             if i == selectedOption {
-                canvas.fillRect(row, color: Palette.blue, radius: 8)
+                canvas.fillRect(row, color: Palette.blue, radius: 9)
             }
             canvas.drawText(
                 label,
-                in: CGRect(x: row.minX + 14, y: row.minY + 8, width: row.width - 28, height: 22),
-                font: .systemFont(ofSize: 15, weight: i == selectedOption ? .semibold : .regular),
+                in: CGRect(x: row.minX + 16, y: row.minY + 12, width: row.width - 32, height: 24),
+                font: .systemFont(ofSize: 16.5, weight: i == selectedOption ? .semibold : .regular),
                 color: i == selectedOption ? Palette.white : Palette.ink
             )
         }
 
-        let infoRect = CGRect(x: 772, y: 54, width: 310, height: 212)
-        canvas.card(infoRect, fill: Palette.terminalBg, radius: 12, shadow: false)
+        let infoRect = CGRect(x: 540, y: 84, width: 484, height: 258)
+        canvas.card(infoRect, fill: Palette.terminalBg, radius: 14, shadow: false)
         let infoText = locale == .ko
-            ? "$ spka clip \"$ID\" 1550 2000 cut\n\n• 발췌 시작 시각 0ms로 재정렬\n• 전송 session ID 제거\n• 영상만 열면 주변 로그 제외"
-            : "$ spka clip \"$ID\" 1550 2000 cut\n\n• Rebased to 0 ms start\n• Session ID stripped\n• Movie file alone omits logs"
-        canvas.drawText(infoText, in: infoRect.insetBy(dx: 16, dy: 18), font: .monospacedSystemFont(ofSize: 13.5, weight: .medium), color: Palette.terminalText, lineSpacing: 7)
+            ? "$ spka clip \"$ID\" 1550 2000 cut\n\n• 발췌 시작 시각 0ms로 재정렬\n• 원본 session ID 자동 제거\n• 영상 파일만 열면 주변 로그 제외"
+            : "$ spka clip \"$ID\" 1550 2000 cut\n\n• Rebased to 0 ms start\n• Original session ID stripped\n• Movie file alone omits logs"
+        canvas.drawText(infoText, in: infoRect.insetBy(dx: 24, dy: 24), font: .monospacedSystemFont(ofSize: 15, weight: .medium), color: Palette.terminalText, lineSpacing: 9)
     } else if idx == 2 {
-        let clipCard = CGRect(x: 462, y: 54, width: 620, height: 212)
-        canvas.card(clipCard, fill: Palette.white, radius: 12)
-        let badgeRect = CGRect(x: clipCard.minX + 20, y: clipCard.maxY - 46, width: 220, height: 28)
-        canvas.fillRect(badgeRect, color: Palette.green.withAlphaComponent(0.14), radius: 14)
+        let clipCard = CGRect(x: 96, y: 84, width: 928, height: 258)
+        canvas.card(clipCard, fill: Palette.white, radius: 14)
+        let badgeRect = CGRect(x: clipCard.minX + 26, y: clipCard.maxY - 56, width: 240, height: 32)
+        canvas.fillRect(badgeRect, color: Palette.green.withAlphaComponent(0.14), radius: 16)
         canvas.drawText(
             locale == .ko ? "✓ 클립보드에 복사됨" : "✓ Copied to clipboard",
-            in: CGRect(x: badgeRect.minX + 12, y: badgeRect.minY + 5, width: 196, height: 20),
-            font: .systemFont(ofSize: 13.5, weight: .semibold),
+            in: CGRect(x: badgeRect.minX + 14, y: badgeRect.minY + 6, width: 212, height: 22),
+            font: .systemFont(ofSize: 14.5, weight: .semibold),
             color: Palette.green
         )
         let promptText = locale == .ko
@@ -467,33 +453,33 @@ func renderShare(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loaded
             : "~/Movies/spkaloud/excerpt-0.9s-3.6s/\n\nFind where I described a problem. Compare the screen\nbefore and after. Separate what I said from what you\nsaw and what you inferred. Tell me if you missed audio."
         canvas.drawText(
             promptText,
-            in: CGRect(x: clipCard.minX + 20, y: clipCard.minY + 20, width: clipCard.width - 40, height: 130),
-            font: .monospacedSystemFont(ofSize: 13.5, weight: .regular),
+            in: CGRect(x: clipCard.minX + 26, y: clipCard.minY + 26, width: clipCard.width - 52, height: 160),
+            font: .monospacedSystemFont(ofSize: 15, weight: .regular),
             color: Palette.ink,
-            lineSpacing: 6
+            lineSpacing: 8
         )
     }
 }
 
 func renderVerify(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: LoadedAssets) {
-    let steps: [StepCaption] = locale == .ko
+    let steps: [StepBanner] = locale == .ko
         ? [
-            StepCaption(title: "같은 동작 시각 맞추기", body: "서로 다른 시각에 일어난\n같은 이벤트(closePreview)로\n수정 전후를 자동 정렬합니다.", badge: "1958 ms ↔ 1420 ms"),
-            StepCaption(title: "실제 comparison.html", body: "동작 순간과 직후 결과 화면을\n한눈에 나란히 대조합니다.\n버그(01/24) vs 수정(18/24).", badge: "pair/comparison.html"),
-            StepCaption(title: "주장과 화면 사실 구분", body: "외부 앱의 답글·적용·확인\n상태와 실제 픽셀 변화를\n따로 검증합니다.", badge: "hostReport + frames"),
+            StepBanner(title: "같은 동작(closePreview)으로 서로 다른 타이밍 자동 정렬", badge: "1958 ms ↔ 1420 ms"),
+            StepBanner(title: "동작 순간과 직후 결과를 나란히 대조하는 comparison.html", badge: "pair/comparison.html"),
+            StepBanner(title: "답글·적용 상태와 실제 픽셀 변화를 분리해 최종 확인", badge: "hostReport + frames"),
         ]
         : [
-            StepCaption(title: "Align the same action", body: "Match two recordings on one\nshared event (closePreview),\neven at different timestamps.", badge: "1958 ms ↔ 1420 ms"),
-            StepCaption(title: "Real comparison.html", body: "Shows both the aligned action\nand the outcome right after:\n01 / 24 (bug) vs 18 / 24 (fixed).", badge: "pair/comparison.html"),
-            StepCaption(title: "Separate claim from fact", body: "Distinguish unverified replies\nfrom applied changes — then\nconfirm with actual pixels.", badge: "hostReport + frames"),
+            StepBanner(title: "Align two recordings on the same action across different times", badge: "1958 ms ↔ 1420 ms"),
+            StepBanner(title: "Real comparison.html: aligned action + outcome side by side", badge: "pair/comparison.html"),
+            StepBanner(title: "Separate host claims from observed pixel evidence", badge: "hostReport + frames"),
         ]
 
-    let idx = t < 2.4 ? 0 : (t < 6.0 ? 1 : 2)
-    canvas.drawShell(step: steps[idx], activeIndex: idx, stepCount: 3, barStatus: "", barRed: false, micLevel: 0.4)
+    let idx = t < 2.2 ? 0 : (t < 6.0 ? 1 : 2)
+    canvas.drawFullFrameShell(step: steps[idx], activeIndex: idx, stepCount: 3, barStatus: "", barRed: false, micLevel: 0.4)
 
     if idx == 0 {
-        let termRect = CGRect(x: 462, y: 112, width: 620, height: 308)
-        canvas.card(termRect, fill: Palette.terminalBg, radius: 14, shadow: false)
+        let termRect = CGRect(x: 136, y: 120, width: 848, height: 410)
+        canvas.card(termRect, fill: Palette.terminalBg, radius: 16, shadow: false)
         let cmd = """
         $ spka compare "$BEFORE" "$AFTER" \\
             --event closePreview --out pair
@@ -506,36 +492,36 @@ func renderVerify(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loade
           "page": "pair/comparison.html"
         }
         """
-        canvas.drawText(cmd, in: termRect.insetBy(dx: 22, dy: 24), font: .monospacedSystemFont(ofSize: 14.5, weight: .medium), color: Palette.terminalText, lineSpacing: 7)
+        canvas.drawText(cmd, in: termRect.insetBy(dx: 34, dy: 38), font: .monospacedSystemFont(ofSize: 17.5, weight: .medium), color: Palette.terminalText, lineSpacing: 10)
     } else if idx == 1 {
-        let browserRect = CGRect(x: 454, y: 42, width: 636, height: 410)
-        canvas.card(browserRect, fill: Palette.white, radius: 12)
-        canvas.fillRect(CGRect(x: browserRect.minX, y: browserRect.maxY - 34, width: browserRect.width, height: 34), color: Palette.paper, radius: 10)
+        let browserRect = CGRect(x: 72, y: 80, width: 976, height: 492)
+        canvas.card(browserRect, fill: Palette.white, radius: 14)
+        canvas.fillRect(CGRect(x: browserRect.minX, y: browserRect.maxY - 36, width: browserRect.width, height: 36), color: Palette.paper, radius: 12)
         canvas.drawText(
             "file:///.../pair/comparison.html",
-            in: CGRect(x: browserRect.minX + 16, y: browserRect.maxY - 26, width: 420, height: 18),
-            font: .monospacedSystemFont(ofSize: 12, weight: .medium),
+            in: CGRect(x: browserRect.minX + 18, y: browserRect.maxY - 27, width: 500, height: 18),
+            font: .monospacedSystemFont(ofSize: 13, weight: .medium),
             color: Palette.secondary
         )
-        let viewport = CGRect(x: browserRect.minX + 8, y: browserRect.minY + 8, width: browserRect.width - 16, height: browserRect.height - 46)
-        canvas.drawImage(assets.realComparison, in: viewport, radius: 6, border: Palette.cardBorder)
+        let viewport = CGRect(x: browserRect.minX + 10, y: browserRect.minY + 10, width: browserRect.width - 20, height: browserRect.height - 50)
+        canvas.drawImage(assets.realComparison, in: viewport, radius: 7, border: Palette.cardBorder)
     } else {
-        let cardRect = CGRect(x: 454, y: 158, width: 636, height: 292)
-        canvas.card(cardRect, fill: Palette.white, radius: 12)
-        canvas.drawImage(assets.realComparison, in: cardRect.insetBy(dx: 8, dy: 8), radius: 7, border: Palette.cardBorder)
+        let cardRect = CGRect(x: 72, y: 204, width: 976, height: 368)
+        canvas.card(cardRect, fill: Palette.white, radius: 14)
+        canvas.drawImage(assets.realComparison, in: cardRect.insetBy(dx: 10, dy: 10), radius: 8, border: Palette.cardBorder)
 
-        let statusBar = CGRect(x: 454, y: 42, width: 636, height: 100)
-        canvas.card(statusBar, fill: Palette.white, radius: 12)
+        let statusBar = CGRect(x: 72, y: 80, width: 976, height: 108)
+        canvas.card(statusBar, fill: Palette.white, radius: 14)
         let badges: [(String, NSColor)] = [("unverified", Palette.muted), ("applied", Palette.blue), ("confirmed", Palette.green)]
         for (i, pair) in badges.enumerated() {
-            let pill = CGRect(x: statusBar.minX + 18 + CGFloat(i) * 116, y: statusBar.maxY - 40, width: 104, height: 26)
-            canvas.fillRect(pill, color: pair.1.withAlphaComponent(0.16), radius: 13)
-            canvas.drawText(pair.0, in: CGRect(x: pill.minX, y: pill.minY + 4, width: pill.width, height: 18), font: .monospacedSystemFont(ofSize: 12, weight: .bold), color: pair.1, align: .center)
+            let pill = CGRect(x: statusBar.minX + 24 + CGFloat(i) * 136, y: statusBar.maxY - 44, width: 120, height: 28)
+            canvas.fillRect(pill, color: pair.1.withAlphaComponent(0.16), radius: 14)
+            canvas.drawText(pair.0, in: CGRect(x: pill.minX, y: pill.minY + 5, width: pill.width, height: 20), font: .monospacedSystemFont(ofSize: 13, weight: .bold), color: pair.1, align: .center)
         }
         let verdict = locale == .ko
             ? "답글만으로 수정 완료를 추정하지 않습니다. 실제 프레임으로 확인하세요."
             : "A host reply alone never proves a fix. Confirm it in the frames."
-        canvas.drawText(verdict, in: CGRect(x: statusBar.minX + 18, y: statusBar.minY + 14, width: statusBar.width - 36, height: 24), font: .systemFont(ofSize: 13.5, weight: .semibold), color: Palette.ink)
+        canvas.drawText(verdict, in: CGRect(x: statusBar.minX + 24, y: statusBar.minY + 18, width: statusBar.width - 48, height: 26), font: .systemFont(ofSize: 15.5, weight: .semibold), color: Palette.ink)
     }
 }
 
@@ -675,7 +661,7 @@ func encodeVideo(
     drawFrame: (Canvas, Double) -> Void
 ) throws {
     let width = 1120
-    let height = 520
+    let height = 630
     let totalFrames = Int((duration * Double(fps)).rounded())
     let posterIndex = min(totalFrames - 1, Int((posterTime * Double(fps)).rounded()))
     let mp4URL = outDir.appendingPathComponent("\(name).mp4")
@@ -689,6 +675,7 @@ func encodeVideo(
         "-video_size", "\(width)x\(height)",
         "-framerate", "\(fps)",
         "-i", "pipe:0",
+        "-an",
         "-c:v", "libx264", "-preset", "slow", "-crf", "21",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart",
         mp4URL.path,

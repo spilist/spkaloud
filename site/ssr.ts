@@ -6,8 +6,9 @@ import LoopShowcase from "./components/LoopShowcase.svelte";
 import BoundarySwitchboard from "./components/BoundarySwitchboard.svelte";
 import TimelineExplorer from "./components/TimelineExplorer.svelte";
 import HostStateSim from "./components/HostStateSim.svelte";
+import DevTabs from "./components/DevTabs.svelte";
 
-export type IslandName = "theater" | "loop" | "switchboard" | "timeline" | "host";
+export type IslandName = "theater" | "loop" | "switchboard" | "timeline" | "host" | "devtabs";
 
 const ISLANDS: Record<IslandName, Component<{ lang: Locale }>> = {
   theater: Theater,
@@ -15,6 +16,7 @@ const ISLANDS: Record<IslandName, Component<{ lang: Locale }>> = {
   switchboard: BoundarySwitchboard,
   timeline: TimelineExplorer,
   host: HostStateSim,
+  devtabs: DevTabs,
 };
 
 export function renderIsland(name: IslandName, lang: Locale): string {

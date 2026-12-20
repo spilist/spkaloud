@@ -152,3 +152,68 @@
     {/each}
   </div>
 </section>
+
+<style>
+  .switchboard { margin: 0.5rem 0 1.4rem; }
+  .sw-bar { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.95rem; }
+  .sw-btn {
+    padding: 0.5rem 0.88rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .sw-btn:hover { border-color: var(--blue); }
+  .sw-btn.is-active { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .sw-readout {
+    padding: 0.85rem 1.05rem;
+    border-radius: 10px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    margin-bottom: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .sw-trace { margin: 0; font-size: 0.85rem; font-weight: 600; color: #7cb0ff; }
+  .sw-stays { margin: 0; font-size: 0.83rem; color: #b7c1d1; }
+  .tz-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr) auto minmax(0, 1.05fr);
+    gap: 1rem;
+    align-items: stretch;
+  }
+  .tz-col {
+    border-top: 2.5px solid var(--border-strong);
+    background: var(--surface);
+    border-radius: 0 0 10px 10px;
+    padding: 0.9rem 0.95rem;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .tz-col.is-dim { opacity: 0.4; }
+  .tz-col.is-lit { border-top-color: var(--red); opacity: 1; }
+  .tz-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.45rem; margin-bottom: 0.55rem; flex-wrap: wrap; }
+  .tz-sub { font-size: 0.74rem; color: var(--ink-muted); }
+  .tz-col ul { margin: 0; padding-left: 1.05rem; display: flex; flex-direction: column; gap: 0.34rem; font-size: 0.85rem; color: var(--ink-secondary); }
+  .tz-gate {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0 0.5rem;
+    border-left: 1.5px dashed var(--border-strong);
+    color: var(--ink-muted);
+  }
+  .tz-gate.is-lit { color: var(--green); border-left-color: var(--green); }
+  .tz-gate-label { font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
+  @media (max-width: 1040px) {
+    .tz-grid { grid-template-columns: minmax(0, 1fr); }
+    .tz-gate { flex-direction: row; border-left: 0; border-top: 1.5px dashed var(--border-strong); padding: 0.6rem 0 0; }
+  }
+</style>

@@ -106,12 +106,6 @@ else
     cp "$ROOT/docs/media/review.png" "$TMP/real-comparison.png"
 fi
 
-ffmpeg -nostdin -y -v error \
-    -i "$ROOT/docs/sample/2026-12-17-06-04-46-633/recording.mp4" \
-    -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
-    -an -movflags +faststart \
-    "$MEDIA/sample-h264.mp4"
-
 "$TMP/render-videos" \
     "$MEDIA" \
     "$DEMO/before-1800.png" \

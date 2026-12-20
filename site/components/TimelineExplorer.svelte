@@ -90,3 +90,33 @@
     </div>
   </div>
 </section>
+
+<style>
+  .explorable-sub { font-size: 0.78rem; color: var(--ink-muted); }
+  .explorable-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+    gap: 1.15rem;
+    align-items: start;
+  }
+  .explorable-frame-col { display: flex; flex-direction: column; gap: 0.45rem; }
+  .explorable-img { width: 100%; border-radius: 8px; border: 1px solid var(--border); background: #000; }
+  .explorable-readout { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.76rem; color: var(--ink-secondary); }
+  .explorable-ctrl-col { display: flex; flex-direction: column; gap: 0.55rem; min-width: 0; }
+  .slider-label { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 0.82rem; color: var(--ink-secondary); }
+  input[type="range"] { width: 100%; accent-color: var(--blue); cursor: pointer; }
+  .et-presets { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .et-svg { width: 100%; height: auto; display: block; margin: 0.15rem 0; }
+  .et-output {
+    font-size: 0.78rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    overflow-x: auto;
+  }
+  @media (max-width: 860px) {
+    .explorable-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

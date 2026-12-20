@@ -6,6 +6,7 @@ import LoopShowcase from "../components/LoopShowcase.svelte";
 import BoundarySwitchboard from "../components/BoundarySwitchboard.svelte";
 import TimelineExplorer from "../components/TimelineExplorer.svelte";
 import HostStateSim from "../components/HostStateSim.svelte";
+import DevTabs from "../components/DevTabs.svelte";
 
 const ISLANDS: Record<IslandName, Component<{ lang: Locale }>> = {
   theater: Theater,
@@ -13,6 +14,7 @@ const ISLANDS: Record<IslandName, Component<{ lang: Locale }>> = {
   switchboard: BoundarySwitchboard,
   timeline: TimelineExplorer,
   host: HostStateSim,
+  devtabs: DevTabs,
 };
 
 const root = document.documentElement;
@@ -100,22 +102,6 @@ if (journeyVideos.length && !reduceMotion && "IntersectionObserver" in window) {
   );
   journeyVideos.forEach((v) => observer.observe(v));
 }
-
-document.querySelectorAll<HTMLElement>("[data-tabs]").forEach((container) => {
-  const buttons = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-  const panels = [...container.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
-  const activate = (id: string | null) => {
-    buttons.forEach((b) => {
-      b.setAttribute("aria-selected", b.getAttribute("aria-controls") === id ? "true" : "false");
-    });
-    panels.forEach((p) => {
-      p.hidden = p.id !== id;
-    });
-  };
-  buttons.forEach((b) => {
-    b.addEventListener("click", () => activate(b.getAttribute("aria-controls")));
-  });
-});
 
 const filterInput = document.querySelector<HTMLInputElement>("[data-docs-filter]");
 if (filterInput) {
