@@ -1,0 +1,18 @@
+{
+  "name": "spkaloud-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
+    "build": "node build.ts",
+    "check": "npm run typecheck && node build.ts && node scripts/check-site.ts",
+    "serve": "node scripts/serve.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.4",
+    "svelte": "^5.33.0",
+    "svelte-check": "^4.2.1",
+    "typescript": "^5.8.3"
+  }
+}

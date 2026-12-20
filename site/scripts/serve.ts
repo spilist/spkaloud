@@ -2,13 +2,13 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { wantsMarkdown, markdownTarget, markdownNotFound } from "../worker/negotiate.js";
+import { wantsMarkdown, markdownTarget, markdownNotFound } from "../worker/negotiate.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, "../dist");
 const PORT = Number(process.env.PORT || 4173);
 
-const MIME = {
+const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
   let rel = decodeURIComponent(url.pathname);
   const mdMode = wantsMarkdown(req.headers.accept);
-  let canonicalLink = null;
+  let canonicalLink: string | null = null;
 
   if (mdMode) {
     const target = markdownTarget(rel);
@@ -56,7 +56,7 @@ const server = http.createServer((req, res) => {
   const ext = path.extname(resolved);
   const stat = fs.statSync(resolved);
   const contentType = MIME[ext] || "application/octet-stream";
-  const headers = {
+  const headers: Record<string, string | number> = {
     "Content-Type": contentType,
     "Accept-Ranges": "bytes",
     Vary: "Accept",

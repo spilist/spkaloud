@@ -1,4 +1,4 @@
-function mediaQuality(acceptHeader, mediaType) {
+function mediaQuality(acceptHeader: string | undefined, mediaType: string): number {
   let best = -1;
   for (const part of String(acceptHeader || "").split(",")) {
     const [rawType, ...params] = part.trim().toLowerCase().split(";");
@@ -13,7 +13,7 @@ function mediaQuality(acceptHeader, mediaType) {
   return best;
 }
 
-export function wantsMarkdown(acceptHeader = "") {
+export function wantsMarkdown(acceptHeader: string | undefined = ""): boolean {
   const mdQ = mediaQuality(acceptHeader, "text/markdown");
   const htmlQ = mediaQuality(acceptHeader, "text/html");
   const plainQ = mediaQuality(acceptHeader, "text/plain");
@@ -22,7 +22,7 @@ export function wantsMarkdown(acceptHeader = "") {
   return false;
 }
 
-export function markdownTarget(pathname) {
+export function markdownTarget(pathname: string): string | null {
   let clean = pathname;
   if (clean.endsWith("/.md")) {
     clean = clean.slice(0, -"/.md".length) || "/";
@@ -34,13 +34,17 @@ export function markdownTarget(pathname) {
   if (clean === "/ko") return "/ko/llms.txt";
   if (clean === "/docs") return "/docs/index.md";
   if (clean === "/ko/docs") return "/ko/docs/index.md";
-  if ((clean.startsWith("/docs/") || clean.startsWith("/ko/docs/")) && !clean.endsWith(".md") && !clean.endsWith(".json")) {
+  if (
+    (clean.startsWith("/docs/") || clean.startsWith("/ko/docs/")) &&
+    !clean.endsWith(".md") &&
+    !clean.endsWith(".json")
+  ) {
     return `${clean}.md`;
   }
   return null;
 }
 
-export function markdownNotFound(pathname) {
+export function markdownNotFound(pathname: string): string {
   const isKo = pathname.startsWith("/ko/");
   return isKo
     ? `# 문서를 찾을 수 없습니다\n\n요청한 경로 \`${pathname}\`의 마크다운 문서가 없습니다.\n\n- 전체 색인: https://spkaloud.stdy.blog/ko/llms.txt\n- 영문 색인: https://spkaloud.stdy.blog/llms.txt\n- CLI 매니페스트: https://spkaloud.stdy.blog/docs/cli.json\n- 에이전트 스킬: https://spkaloud.stdy.blog/SKILL.md\n`

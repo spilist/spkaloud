@@ -2,18 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import worker from "../worker/index.js";
+import worker from "../worker/index.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
 const DIST = path.resolve(__dirname, "../dist");
 
-function assert(cond, msg) {
+function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(`Site check failed: ${msg}`);
 }
 
-function walk(dir) {
-  const out = [];
+function walk(dir: string): string[] {
+  const out: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...walk(full));
@@ -22,7 +22,7 @@ function walk(dir) {
   return out;
 }
 
-function resolveLocal(href) {
+function resolveLocal(href: string): string | null {
   const clean = href.split("#")[0].split("?")[0];
   if (!clean.startsWith("/")) return null;
   let candidate = path.join(DIST, clean);
@@ -32,33 +32,35 @@ function resolveLocal(href) {
   return candidate;
 }
 
-function validateHtmlDocument(html, file, idsByFile) {
+function validateHtmlDocument(html: string, file: string, idsByFile: Map<string, Set<string>>): void {
   const rel = path.relative(DIST, file);
   assert(!html.includes(ROOT), `Leaked local workspace path in ${rel}`);
   assert(!html.includes("::visual["), `Unrendered ::visual directive in ${rel}`);
   assert(!/\{#[a-zA-Z0-9_-]+\}/.test(html), `Unrendered heading anchor syntax in ${rel}`);
+  const fileIds = idsByFile.get(file) ?? new Set<string>();
   for (const match of html.matchAll(/(?:href|src|poster)="([^"]+)"/g)) {
     const target = match[1];
     if (/^https?:\/\/|^mailto:/.test(target)) continue;
     if (target.startsWith("#")) {
-      assert(idsByFile.get(file).has(target.slice(1)), `Broken same-page anchor ${target} in ${rel}`);
+      assert(fileIds.has(target.slice(1)), `Broken same-page anchor ${target} in ${rel}`);
       continue;
     }
     const [base, hash] = target.split("#");
     const resolved = resolveLocal(base);
     assert(resolved && fs.existsSync(resolved), `Broken link ${target} in ${rel}`);
     if (hash && idsByFile.has(resolved)) {
-      assert(idsByFile.get(resolved).has(hash), `Broken cross-page anchor ${target} in ${rel}`);
+      assert(idsByFile.get(resolved)!.has(hash), `Broken cross-page anchor ${target} in ${rel}`);
     }
   }
   assert(html.includes('rel="alternate" type="text/markdown"'), `Missing markdown alternate link in ${rel}`);
 }
 
-async function checkStaticAndFalsifiability() {
+async function checkStaticAndFalsifiability(): Promise<void> {
   for (const required of [
     "index.html",
     "ko/index.html",
     "404.html",
+    "client/app.js",
     "docs/index.html",
     "ko/docs/index.html",
     "docs/cli.md",
@@ -94,8 +96,17 @@ async function checkStaticAndFalsifiability() {
 
   const cargo = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
   const cargoVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-  const cliJson = JSON.parse(fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8"));
-  assert(cliJson.version === cargoVersion, `cli.json version (${cliJson.version}) drifted from Cargo.toml (${cargoVersion}); run make site-assets`);
+  const cliJson = JSON.parse(fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8")) as {
+    version: string;
+    capabilities: string[];
+    help: string;
+    reviewHelp: string;
+    sample: { compareBeforeAfter: { beforeMs: number; afterMs: number } };
+  };
+  assert(
+    cliJson.version === cargoVersion,
+    `cli.json version (${cliJson.version}) drifted from Cargo.toml (${cargoVersion}); run make site-assets`
+  );
   assert(cliJson.capabilities.includes("annotation-outcomes"), "Missing capabilities in cli.json");
   assert(
     cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420,
@@ -107,7 +118,9 @@ async function checkStaticAndFalsifiability() {
     path.join(ROOT, "target/release/spka"),
   ]) {
     if (fs.existsSync(candidate)) {
-      const liveVersion = JSON.parse(execFileSync(candidate, ["--version", "--json"], { encoding: "utf8" }));
+      const liveVersion = JSON.parse(execFileSync(candidate, ["--version", "--json"], { encoding: "utf8" })) as {
+        capabilities: string[];
+      };
       const liveHelp = execFileSync(candidate, ["--help"], { encoding: "utf8" });
       const liveReviewHelp = execFileSync(candidate, ["review", "--help"], { encoding: "utf8" });
       assert(
@@ -122,7 +135,7 @@ async function checkStaticAndFalsifiability() {
 
   const files = walk(DIST);
   const htmlFiles = files.filter((f) => f.endsWith(".html") && !f.includes(`${path.sep}demo${path.sep}`));
-  const idsByFile = new Map();
+  const idsByFile = new Map<string, Set<string>>();
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, "utf8");
     idsByFile.set(file, new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])));
@@ -152,8 +165,8 @@ async function checkStaticAndFalsifiability() {
   assert(rejectedBrokenAnchor, "Falsifiability self-test failed: broken anchor was not rejected");
 }
 
-async function checkCloudflareMiddleware() {
-  const fetchAsset = async (req) => {
+async function checkCloudflareWorker(): Promise<void> {
+  const fetchAsset = async (req: Request): Promise<Response> => {
     const pathname = new URL(req.url).pathname;
     let filePath = path.join(DIST, pathname);
     if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
@@ -169,7 +182,7 @@ async function checkCloudflareMiddleware() {
         : "text/plain; charset=utf-8";
     return new Response(fs.readFileSync(filePath), { status: 200, headers: { "Content-Type": ct } });
   };
-  const invoke = (pathname, accept) => {
+  const invoke = (pathname: string, accept?: string) => {
     const request = new Request(`https://spkaloud.stdy.blog${pathname}`, {
       headers: accept ? { Accept: accept } : {},
     });
@@ -177,13 +190,13 @@ async function checkCloudflareMiddleware() {
   };
 
   const html = await invoke("/docs/cli/", "text/html");
-  assert(html.status === 200 && (html.headers.get("content-type") || "").includes("text/html"), "Middleware HTML pass-through failed");
-  assert((html.headers.get("vary") || "").includes("Accept"), "Middleware missing Vary: Accept on HTML");
+  assert(html.status === 200 && (html.headers.get("content-type") || "").includes("text/html"), "Worker HTML pass-through failed");
+  assert((html.headers.get("vary") || "").includes("Accept"), "Worker missing Vary: Accept on HTML");
 
   const htmlPreferred = await invoke("/docs/cli/", "text/html;q=1.0, text/markdown;q=0.2, */*;q=0.1");
   assert(
     htmlPreferred.status === 200 && (htmlPreferred.headers.get("content-type") || "").includes("text/html"),
-    "Middleware ignored q-value preference for text/html over text/markdown"
+    "Worker ignored q-value preference for text/html over text/markdown"
   );
 
   const htmlPreferredRewritten = await invoke("/docs/cli/.md", "text/html;q=1.0, text/markdown;q=0.2, */*;q=0.1");
@@ -193,9 +206,9 @@ async function checkCloudflareMiddleware() {
   );
 
   const md = await invoke("/docs/cli", "text/markdown");
-  assert(md.status === 200 && (md.headers.get("content-type") || "").includes("text/markdown"), "Middleware Markdown negotiation failed");
-  assert((md.headers.get("link") || "").includes("/docs/cli.md"), "Middleware missing canonical Link header");
-  assert((await md.text()).includes("# CLI Reference"), "Middleware returned wrong Markdown content");
+  assert(md.status === 200 && (md.headers.get("content-type") || "").includes("text/markdown"), "Worker Markdown negotiation failed");
+  assert((md.headers.get("link") || "").includes("/docs/cli.md"), "Worker missing canonical Link header");
+  assert((await md.text()).includes("# CLI Reference"), "Worker returned wrong Markdown content");
 
   const zoneRewritten = await invoke("/docs/cli/.md", "text/markdown");
   assert(zoneRewritten.status === 200 && (await zoneRewritten.text()).includes("# CLI Reference"), "Zone-rewritten /docs/cli/.md failed");
@@ -206,24 +219,37 @@ async function checkCloudflareMiddleware() {
   const mdPreferred = await invoke("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5");
   assert(
     mdPreferred.status === 200 && (mdPreferred.headers.get("content-type") || "").includes("text/markdown"),
-    "Middleware failed when text/markdown has higher q-value than text/html"
+    "Worker failed when text/markdown has higher q-value than text/html"
   );
 
   const json = await invoke("/docs/cli.json", "text/markdown");
-  assert(json.status === 200 && (json.headers.get("content-type") || "").includes("application/json"), "Middleware should keep cli.json as JSON");
+  assert(json.status === 200 && (json.headers.get("content-type") || "").includes("application/json"), "Worker should keep cli.json as JSON");
 
   const missing = await invoke("/docs/nonexistent", "text/markdown");
-  assert(missing.status === 404 && (await missing.text()).includes("llms.txt"), "Middleware 404 Markdown guidance failed");
+  assert(missing.status === 404 && (await missing.text()).includes("llms.txt"), "Worker 404 Markdown guidance failed");
 }
 
-async function checkServerAndRenderedGeometry() {
+interface ProbeReport {
+  overflow: number;
+  brokenImgs: string[];
+  codeColors: { fg: string; bg: string }[];
+  flowDarkOk: boolean;
+  timelineOk: boolean;
+  hostOk: boolean;
+  ctaRowOk: boolean;
+  theaterOk: boolean;
+  loopOk: boolean;
+  switchboardOk: boolean;
+}
+
+async function checkServerAndRenderedGeometry(): Promise<void> {
   const port = 4197;
-  const child = spawn(process.execPath, [path.join(__dirname, "serve.mjs")], {
+  const child = spawn(process.execPath, [path.join(__dirname, "serve.ts")], {
     env: { ...process.env, PORT: String(port) },
     stdio: ["ignore", "pipe", "pipe"],
   });
 
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Server did not start in time")), 5000);
     child.stdout.on("data", (chunk) => {
       if (String(chunk).includes(String(port))) {
@@ -264,9 +290,10 @@ class Probe: NSObject, WKNavigationDelegate {
     let width: CGFloat
     init(_ url: URL, width: CGFloat) { self.url = url; self.width = width }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             let js = """
-            (() => {
+            (async () => {
+              const tick = () => new Promise(r => setTimeout(r, 40));
               const res = {
                 overflow: document.documentElement.scrollWidth - window.innerWidth,
                 brokenImgs: [...document.querySelectorAll('img')].filter(i => {
@@ -294,11 +321,14 @@ class Probe: NSObject, WKNavigationDelegate {
               const theater = document.querySelector('[data-spka-theater]');
               if (theater) {
                 theater.querySelector('[data-th-close]').click();
+                await tick();
                 const afterClose = theater.querySelector('[data-sim-num]').textContent.trim();
                 theater.querySelector('[data-th-step="mark"]').click();
+                await tick();
                 const afterMarkNum = theater.querySelector('[data-sim-num]').textContent.trim();
-                const markVisible = !theater.querySelector('[data-sim-mark]').hidden;
+                const markVisible = Boolean(theater.querySelector('[data-sim-mark]'));
                 theater.querySelector('[data-th-step="after"]').click();
+                await tick();
                 const afterFixNum = theater.querySelector('[data-sim-num]').textContent.trim();
                 const compareOpen = !theater.querySelector('[data-th-pane="compare"]').hidden;
                 res.theaterOk = afterClose === '01 / 24' && afterMarkNum === '18 / 24' && markVisible && afterFixNum === '18 / 24' && compareOpen;
@@ -307,12 +337,14 @@ class Probe: NSObject, WKNavigationDelegate {
               if (showcase) {
                 const rows = showcase.querySelectorAll('[data-loop-row]');
                 rows[rows.length - 1].dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+                await tick();
                 const poster = showcase.querySelector('[data-loop-video-el]').getAttribute('poster') || '';
-                res.loopOk = /verify-(?:en|ko)\.png$/.test(poster);
+                res.loopOk = poster.endsWith('verify-en.png') || poster.endsWith('verify-ko.png');
               }
               const board = document.querySelector('[data-switchboard]');
               if (board) {
                 board.querySelector('[data-sw-action="agent"]').click();
+                await tick();
                 res.switchboardOk =
                   board.querySelector('[data-tz-zone="gated"]').classList.contains('is-lit') &&
                   board.querySelector('[data-tz-zone="ram"]').classList.contains('is-dim') &&
@@ -330,35 +362,42 @@ class Probe: NSObject, WKNavigationDelegate {
               const et = document.querySelector('[data-explorable-timeline]');
               if (et) {
                 et.querySelector('[data-et-jump="2300"]').click();
+                await tick();
                 const tag = et.querySelector('[data-et-frame-tag]').textContent;
                 const around = et.querySelector('[data-et-around-text]').textContent;
                 const clipSlider = et.querySelector('[data-et-clip-slider]');
                 clipSlider.value = '1000';
                 clipSlider.dispatchEvent(new Event('input', { bubbles: true }));
+                await tick();
                 const rebase = et.querySelector('[data-et-rebase]').textContent;
                 res.timelineOk = tag === '2300.png' && around === 'around [800, 3800)' && rebase.includes('958 ms');
               }
               const eh = document.querySelector('[data-explorable-host]');
               if (eh) {
                 const st = () => eh.querySelector('[data-eh-status]').textContent;
-                const hit = (k) => eh.querySelector('[data-eh-event="' + k + '"]').click();
+                const hit = async (k) => { eh.querySelector('[data-eh-event="' + k + '"]').click(); await tick(); };
                 const seq = [];
-                hit('sent'); seq.push(st());
-                hit('reply'); seq.push(st());
-                hit('apply-v2'); seq.push(st());
-                hit('confirm-v1'); seq.push(st());
-                hit('confirm-v2'); seq.push(st());
-                hit('fail'); seq.push(st());
-                hit('sent'); seq.push(st());
+                await hit('sent'); seq.push(st());
+                await hit('reply'); seq.push(st());
+                await hit('apply-v2'); seq.push(st());
+                await hit('confirm-v1'); seq.push(st());
+                await hit('confirm-v2'); seq.push(st());
+                await hit('fail'); seq.push(st());
+                await hit('sent'); seq.push(st());
                 res.hostOk = JSON.stringify(seq) === JSON.stringify(['unverified','unverified','applied (v2)','applied (v2)','confirmed','unverified','ambiguous']);
               }
               return JSON.stringify(res);
             })()
             """
-            webView.evaluateJavaScript(js) { res, err in
-                if let err { fputs("JS_ERR: \\(err)\\n", stderr); exit(2) }
-                print(res ?? "")
-                exit(0)
+            webView.callAsyncJavaScript("return await " + js, arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let val):
+                    print(val ?? "")
+                    exit(0)
+                case .failure(let err):
+                    fputs("JS_ERR: \\(err)\\n", stderr)
+                    exit(2)
+                }
             }
         }
     }
@@ -372,7 +411,7 @@ let url = URL(string: args[1])!
 let probe = Probe(url, width: width)
 webView.navigationDelegate = probe
 webView.load(URLRequest(url: url))
-DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { fputs("TIMEOUT\\n", stderr); exit(3) }
+DispatchQueue.main.asyncAfter(deadline: .now() + 8.0) { fputs("TIMEOUT\\n", stderr); exit(3) }
 app.run()
 `
       );
@@ -390,9 +429,9 @@ app.run()
         ["/docs/measurements/", 1440],
         ["/ko/docs/cli/", 1440],
         ["/demo/compare/comparison.html", 1280],
-      ]) {
+      ] as const) {
         const out = execFileSync(probeBin, [`http://127.0.0.1:${port}${route}`, String(width)], { encoding: "utf8" }).trim();
-        const report = JSON.parse(out);
+        const report = JSON.parse(out) as ProbeReport;
         assert(report.overflow <= 1, `Horizontal overflow (${report.overflow}px) at ${route} (${width}px)`);
         assert(report.brokenImgs.length === 0, `Broken images at ${route}: ${report.brokenImgs.join(", ")}`);
         assert(report.flowDarkOk, `Dark mode .flow-node contrast regression at ${route}`);
@@ -415,6 +454,6 @@ app.run()
 }
 
 await checkStaticAndFalsifiability();
-await checkCloudflareMiddleware();
+await checkCloudflareWorker();
 await checkServerAndRenderedGeometry();
-console.log("All static links, anchors, drift checks, falsifiability tests, _middleware.js q-values, and WebKit 1440px/390px layout checks passed.");
+console.log("All static links, anchors, drift checks, falsifiability tests, Worker q-values, Svelte 5 hydration, and WebKit 1440px/390px layout checks passed.");

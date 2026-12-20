@@ -1,4 +1,9 @@
-export function renderVisual(name, lang) {
+import type { Locale } from "./i18n.ts";
+import type { IslandName } from "../ssr.ts";
+
+export type IslandRenderer = (name: IslandName, lang: Locale) => string;
+
+export function renderVisual(name: string, lang: Locale, renderIsland: IslandRenderer): string {
   const ko = lang === "ko";
   switch (name) {
     case "jtbd-flow":
@@ -69,54 +74,10 @@ export function renderVisual(name, lang) {
 </figure>`;
 
     case "explorable-timeline":
-      return `<section class="explorable" data-explorable-timeline aria-label="${ko ? "인터랙티브 타임라인 탐색기" : "Explorable timeline inspector"}">
-  <div class="explorable-head">
-    <strong>${ko ? "직접 움직여 보기 · 타임라인, around 구간, clip 0ms 재정렬" : "Explore directly · Timeline, around window & clip rebasing"}</strong>
-    <span class="mono explorable-sub">docs/sample · 5,000 ms</span>
-  </div>
-  <div class="explorable-grid">
-    <div class="explorable-frame-col">
-      <img class="explorable-img" data-et-img src="/demo/compare/before/1958.png" alt="${ko ? "선택한 시점의 실제 추출 프레임" : "Extracted frame at selected timestamp"}">
-      <div class="explorable-readout mono">
-        <span data-et-label>1958 ms · closePreview</span>
-        <span data-et-frame-tag>1958.png</span>
-      </div>
-    </div>
-    <div class="explorable-ctrl-col">
-      <label class="slider-label">
-        <span>${ko ? "관찰 시각 (around)" : "Inspect time (around)"}</span>
-        <strong class="mono" data-et-time-val>1958 ms</strong>
-      </label>
-      <input type="range" min="0" max="4999" value="1958" step="1" data-et-slider>
-      <div class="et-presets">
-        <button type="button" class="seek-btn" data-et-jump="1708">1708 ms</button>
-        <button type="button" class="seek-btn is-active" data-et-jump="1958">1958 ms · closePreview</button>
-        <button type="button" class="seek-btn" data-et-jump="2000">2000 ms</button>
-        <button type="button" class="seek-btn" data-et-jump="2300">2300 ms · bug</button>
-      </div>
-      <svg class="et-svg" viewBox="0 0 500 62" role="img" aria-label="${ko ? "5초 타임라인과 around·clip 구간" : "5-second timeline with around and clip intervals"}">
-        <rect x="0" y="22" width="500" height="10" rx="5" fill="var(--chrome)"/>
-        <rect data-et-around-bar x="46" y="22" width="300" height="10" rx="5" fill="var(--blue)" opacity="0.32"/>
-        <rect data-et-clip-bar x="155" y="36" width="45" height="6" rx="3" fill="var(--amber)"/>
-        <line x1="3" y1="16" x2="3" y2="38" stroke="var(--ink-muted)" stroke-width="1.5"/>
-        <line x1="196" y1="14" x2="196" y2="40" stroke="var(--red)" stroke-width="2"/>
-        <line x1="212" y1="16" x2="212" y2="38" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="2 2"/>
-        <circle data-et-cursor cx="196" cy="27" r="5.5" fill="var(--blue)"/>
-        <text x="0" y="11" font-size="10.5" fill="var(--ink-muted)" font-family="ui-monospace, monospace">0s</text>
-        <text x="196" y="11" font-size="10.5" fill="var(--red)" font-family="ui-monospace, monospace" text-anchor="middle">1.958s</text>
-        <text x="500" y="11" font-size="10.5" fill="var(--ink-muted)" font-family="ui-monospace, monospace" text-anchor="end">5.0s</text>
-        <text x="0" y="57" font-size="10.5" fill="var(--blue)" font-family="ui-monospace, monospace" data-et-around-text>around [458, 3458)</text>
-        <text x="500" y="57" font-size="10.5" fill="var(--amber)" font-family="ui-monospace, monospace" text-anchor="end" data-et-clip-text>clip [1550, 2000)</text>
-      </svg>
-      <label class="slider-label">
-        <span>${ko ? "발췌 시작점 (spka clip START 2000)" : "Clip start (spka clip START 2000)"}</span>
-        <strong class="mono" data-et-clip-val>1550 ms</strong>
-      </label>
-      <input type="range" min="0" max="1950" value="1550" step="10" data-et-clip-slider>
-      <div class="et-output mono" data-et-rebase>closePreview: 1958 − 1550 = 408 ms · editor(2121 ms): excluded (&ge; 2000)</div>
-    </div>
-  </div>
-</section>`;
+      return renderIsland("timeline", lang);
+
+    case "boundary-switchboard":
+      return renderIsland("switchboard", lang);
 
     case "page-overlap-diagram":
       return `<figure class="visual-block">
@@ -163,23 +124,7 @@ export function renderVisual(name, lang) {
 </figure>`;
 
     case "explorable-host-state":
-      return `<section class="explorable" data-explorable-host aria-label="${ko ? "호스트 요청 상태 머신 시뮬레이터" : "Interactive host request state machine"}">
-  <div class="explorable-head">
-    <strong>${ko ? "직접 눌러 보기 · Lean 4 호스트 요청 상태 전이 (policy::advance)" : "Try it live · Lean 4 host request state machine (policy::advance)"}</strong>
-    <span class="host-status-pill mono" data-eh-status>missing</span>
-  </div>
-  <div class="eh-buttons">
-    <button type="button" class="seek-btn" data-eh-event="sent">request.sent</button>
-    <button type="button" class="seek-btn" data-eh-event="reply">reply.received</button>
-    <button type="button" class="seek-btn" data-eh-event="apply-v2">change.applied (v2)</button>
-    <button type="button" class="seek-btn" data-eh-event="confirm-v1">change.confirmed (v1 ≠ v2)</button>
-    <button type="button" class="seek-btn" data-eh-event="confirm-v2">change.confirmed (v2)</button>
-    <button type="button" class="seek-btn" data-eh-event="fail">change.failed</button>
-    <button type="button" class="copy-btn-light" data-eh-reset>${ko ? "초기화" : "Reset"}</button>
-  </div>
-  <div class="eh-note" data-eh-note>${ko ? "이벤트를 순서대로 눌러 보세요. 답글만 받으면 unverified에 머물고, 리비전이 다른 확인은 무시됩니다." : "Click events in order. A reply alone stays unverified, and a mismatched revision never confirms."}</div>
-  <div class="eh-log mono" data-eh-log>${ko ? "(아직 이벤트 없음)" : "(no events yet)"}</div>
-</section>
+      return `${renderIsland("host", lang)}
 <figure class="visual-block">
   <svg class="diagram-svg" viewBox="0 0 680 114" role="img" aria-label="${ko ? "stdin EOF 호스트 수명 전이 다이어그램" : "Host stdin EOF lifetime diagram"}">
     <rect x="12" y="32" width="108" height="40" rx="8" fill="var(--surface-subtle)" stroke="var(--border-strong)"/>
@@ -288,117 +233,6 @@ export function renderVisual(name, lang) {
   <div class="ledger-row"><dt>${ko ? "동작" : "Do"}</dt><dd>${ko ? "디스크 fsync 후 응답, 호스트 종료 시 자동 취소/마무리, Lean 4 요청 상태 추적" : "fsync before ack, auto-abort/finalize on EOF, Lean 4 request state machine"}</dd></div>
   <div class="ledger-row"><dt>${ko ? "결과" : "Out"}</dt><dd>${ko ? "녹화 타임라인에 정렬된 호스트 이벤트와 hostReport 상태 판정" : "Timeline-aligned host events and hostReport status per request"}<span class="ledger-note">${ko ? "호스트 없이도 spkaloud 단독 동작 · 답글만으로 수정 완료 단정 금지" : "Optional integration — spkaloud works standalone · reply never proves a fix"}</span></dd></div>
 </dl>`;
-
-    case "boundary-switchboard": {
-      const actions = ko
-        ? [
-            {
-              id: "record",
-              label: "화면 · 음성 녹화",
-              zones: "ram,local",
-              gate: "0",
-              trace: "선택한 창·영역 + 마이크만 ~/Movies/spkaloud에 로컬 저장됩니다.",
-              stays: "차단: 시스템 오디오, 키보드 입력 글자, 클립보드, 선택 밖 화면, 클라우드 업로드 (0바이트).",
-            },
-            {
-              id: "mark",
-              label: "⌃⌥A 5초 되돌려 메모",
-              zones: "ram,local",
-              gate: "0",
-              trace: "직전 5초 프리뷰(최대 10장)는 RAM에만 유지되고, 확정된 메모만 로컬 로그에 동기화됩니다.",
-              stays: "취소(Esc)한 메모는 디스크에 남지 않으며, 메모 원문은 공유 비교 리포트에 포함되지 않습니다.",
-            },
-            {
-              id: "agent",
-              label: "에이전트에 요청 붙여넣기",
-              zones: "local,gated",
-              gate: "1",
-              trace: "내가 클립보드에서 직접 붙여넣은 단일 녹화 경로만 에이전트가 조회합니다.",
-              stays: "승인 없이 전체 녹화 보관함을 스캔하거나 백그라운드 데몬이 자동 전송하지 않습니다.",
-            },
-            {
-              id: "export",
-              label: "구간 발췌 · 비교 리포트 공유",
-              zones: "local,gated",
-              gate: "1",
-              trace: "spka clip은 필요한 구간만 0ms로 재정렬하고 세션 ID를 제거해 새 폴더로 만듭니다.",
-              stays: "원본 녹화는 Mac에 그대로 남고, comparison.html에는 메모 원문과 로컬 절대 경로가 빠집니다.",
-            },
-          ]
-        : [
-            {
-              id: "record",
-              label: "Record screen & mic",
-              zones: "ram,local",
-              gate: "0",
-              trace: "Only the chosen window/region and optional mic write locally to ~/Movies/spkaloud.",
-              stays: "Never captured: system audio, typed characters, clipboard, unselected screens, or cloud uploads (0 bytes).",
-            },
-            {
-              id: "mark",
-              label: "⌃⌥A 5s rewind mark",
-              zones: "ram,local",
-              gate: "0",
-              trace: "The last 5s preview ring (up to 10 frames) stays in RAM; only confirmed marks sync to the local log.",
-              stays: "Cancelled marks (Esc) leave nothing on disk, and raw note text stays out of shared comparison HTML.",
-            },
-            {
-              id: "agent",
-              label: "Paste request to agent",
-              zones: "local,gated",
-              gate: "1",
-              trace: "Only the single recording path you explicitly paste crosses to your chosen coding agent.",
-              stays: "No background daemon and no silent enumeration of the rest of your ~/Movies/spkaloud library.",
-            },
-            {
-              id: "export",
-              label: "Export clip or compare report",
-              zones: "local,gated",
-              gate: "1",
-              trace: "spka clip trims only the chosen seconds, rebases timestamps to 0 ms, and strips original session IDs.",
-              stays: "The original recording stays local; comparison.html omits raw note text and local workspace paths.",
-            },
-          ];
-
-      const zones = ko
-        ? [
-            { id: "ram", title: "메모리 (RAM)", sub: "종료 시 소멸", items: ["최근 5초 되돌리기 프리뷰", "취소된 선택·메모", "실시간 음량 레벨"] },
-            { id: "local", title: "내 Mac 로컬", sub: "~/Movies/spkaloud", items: ["원본 HEVC 영상 · 모노 AAC", "조작·메모 이벤트 로그", "1분 검토 화면판 · 캐시"] },
-            { id: "gated", title: "선택 반출", sub: "내가 직접 공유 시", items: ["붙여넣은 단일 녹화 경로", "구간 발췌(clip / silent / audio)", "경로·메모 제외 comparison.html"] },
-          ]
-        : [
-            { id: "ram", title: "Memory (RAM)", sub: "Volatile", items: ["5-second rewind preview ring", "Cancelled picks & marks", "Live microphone meter"] },
-            { id: "local", title: "Your Mac", sub: "~/Movies/spkaloud", items: ["Original HEVC + mono AAC", "Event & annotation log", "1-min review sheets & cache"] },
-            { id: "gated", title: "Explicit handoff", sub: "Only when you share", items: ["Single pasted recording path", "Trimmed clip / silent / audio", "Path-free comparison.html"] },
-          ];
-
-      const first = actions[0];
-      const buttons = actions
-        .map(
-          (a, i) =>
-            `<button type="button" class="sw-btn${i === 0 ? " is-active" : ""}" data-sw-action="${a.id}" data-sw-zones="${a.zones}" data-sw-gate="${a.gate}" data-sw-trace="${a.trace.replaceAll('"', "&quot;")}" data-sw-stays="${a.stays.replaceAll('"', "&quot;")}" aria-pressed="${i === 0 ? "true" : "false"}">${a.label}</button>`
-        )
-        .join("");
-      const cols = zones
-        .map((z) => {
-          const lit = first.zones.split(",").includes(z.id);
-          const col = `<div class="tz-col ${lit ? "is-lit" : "is-dim"}" data-tz-zone="${z.id}"><div class="tz-head"><strong>${z.title}</strong><span class="mono tz-sub">${z.sub}</span></div><ul>${z.items.map((it) => `<li>${it}</li>`).join("")}</ul></div>`;
-          if (z.id === "gated") {
-            return `<div class="tz-gate" data-tz-gate><span class="mono tz-gate-label">${ko ? "사용자 승인" : "User approval"}</span><span aria-hidden="true">→</span></div>${col}`;
-          }
-          return col;
-        })
-        .join("");
-
-      return `<section class="switchboard" data-switchboard aria-label="${ko ? "데이터 경계 스위치보드" : "Data boundary switchboard"}">
-  <div class="sw-bar" role="group">${buttons}</div>
-  <div class="sw-readout" aria-live="polite">
-    <p class="sw-trace mono" data-sw-trace-out>${first.trace}</p>
-    <p class="sw-stays" data-sw-stays-out>${first.stays}</p>
-  </div>
-  <div class="tz-grid">${cols}</div>
-</section>`;
-    }
 
     default:
       return "";

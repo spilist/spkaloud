@@ -1,7 +1,15 @@
-import { wantsMarkdown, markdownTarget, markdownNotFound } from "./negotiate.js";
+import { wantsMarkdown, markdownTarget, markdownNotFound } from "./negotiate.ts";
+
+export interface AssetsBinding {
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface WorkerEnv {
+  ASSETS: AssetsBinding;
+}
 
 export default {
-  async fetch(request, env) {
+  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
     const accept = request.headers.get("Accept") || "";
     const mdWanted = wantsMarkdown(accept);
@@ -22,7 +30,7 @@ export default {
           status: 404,
           headers: {
             "Content-Type": "text/markdown; charset=utf-8",
-            "Vary": "Accept",
+            Vary: "Accept",
           },
         });
       }
@@ -42,7 +50,7 @@ export default {
         status: 404,
         headers: {
           "Content-Type": "text/markdown; charset=utf-8",
-          "Vary": "Accept",
+          Vary: "Accept",
         },
       });
     }

@@ -9,7 +9,18 @@ const MEDIA_OUT = path.join(SITE, "assets/media");
 const DEMO = path.join(SITE, "assets/demo/compare");
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
-function dataUri(filePath) {
+interface CardSpec {
+  file: string;
+  lang: "en" | "ko";
+  kicker: string;
+  title: string;
+  sub: string;
+  beforeLabel: string;
+  afterLabel: string;
+  url: string;
+}
+
+function dataUri(filePath: string): string {
   const b64 = fs.readFileSync(filePath).toString("base64");
   return `data:image/png;base64,${b64}`;
 }
@@ -17,7 +28,7 @@ function dataUri(filePath) {
 const beforeImg = dataUri(path.join(DEMO, "before/2300.png"));
 const afterImg = dataUri(path.join(DEMO, "after/1800.png"));
 
-const CARDS = [
+const CARDS: CardSpec[] = [
   {
     file: "og-en.png",
     lang: "en",
@@ -40,7 +51,7 @@ const CARDS = [
   },
 ];
 
-function renderCardHtml(card) {
+function renderCardHtml(card: CardSpec): string {
   return `<!doctype html>
 <html lang="${card.lang}">
 <head>

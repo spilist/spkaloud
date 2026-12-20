@@ -28,5 +28,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build and verify site
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install site dev tools
+        run: npm --prefix site ci
+      - name: Typecheck, build and verify site
         run: make site-check

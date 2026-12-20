@@ -1,4 +1,45 @@
-export const DOC_GROUPS = {
+import type { Locale } from "./i18n.ts";
+
+export interface DocGroup {
+  id: "start" | "workflow" | "integration" | "engineering";
+  label: string;
+}
+
+export interface DocLocaleEntry {
+  title: string;
+  summary: string;
+  markdown: string;
+}
+
+export interface DocRecord {
+  slug: string;
+  group: DocGroup["id"];
+  keywords: string;
+  en: DocLocaleEntry;
+  ko: DocLocaleEntry;
+}
+
+export interface RepoDocs {
+  goal: string;
+  principles: string;
+  reviewing: string;
+  hostEvents: string;
+  architecture: string;
+  verification: string;
+  measurementsEn: string;
+  measurementsKo: string;
+  skill: string;
+}
+
+export interface CliDoc {
+  version?: string;
+  capabilities?: string[];
+  help?: string;
+  reviewHelp?: string;
+  sample?: Record<string, unknown>;
+}
+
+export const DOC_GROUPS: Record<Locale, DocGroup[]> = {
   en: [
     { id: "start", label: "Getting Started" },
     { id: "workflow", label: "Workflow & CLI" },
@@ -13,14 +54,22 @@ export const DOC_GROUPS = {
   ],
 };
 
-function stripH1(md) {
+function stripH1(md: string): string {
   return md
     .replace(/^#\s+[^\n]+\n+/, "")
     .replace(/^\[(?:한국어|English)\]\([^)]+\)\s*·\s*\[README\]\([^)]+\)\n+/, "")
     .trim();
 }
 
-export function getDocs({ version, repoDocs, cliDoc }) {
+export function getDocs({
+  version,
+  repoDocs,
+  cliDoc,
+}: {
+  version: string;
+  repoDocs: RepoDocs;
+  cliDoc: CliDoc;
+}): DocRecord[] {
   const capabilitiesList = (cliDoc.capabilities || []).map((c) => `\`${c}\``).join(", ");
   const spkaHelp = (cliDoc.help || "").trim();
   const reviewHelp = (cliDoc.reviewHelp || "").trim();

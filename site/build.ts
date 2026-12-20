@@ -1,14 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { UI, SITE_URL, REPO_URL, INSTALL_CMD } from "./content/i18n.mjs";
-import { DOC_GROUPS, getDocs } from "./content/docs.mjs";
-import { renderVisual } from "./content/visuals.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build as esbuild, type Plugin } from "esbuild";
+import { compile } from "svelte/compiler";
+import { UI, SITE_URL, REPO_URL, INSTALL_CMD, type Locale } from "./content/i18n.ts";
+import { DOC_GROUPS, getDocs, type CliDoc, type DocRecord, type RepoDocs } from "./content/docs.ts";
+import { renderVisual, type IslandRenderer } from "./content/visuals.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const SITE = __dirname;
 const DIST = path.join(SITE, "dist");
+const CACHE = path.join(SITE, ".cache");
 
 const BRAND_SVG = `<svg class="brand-mark" viewBox="0 0 20 18" fill="none" aria-hidden="true">
   <path d="M7.75 14 L4.5 16.7 L4.5 13.8 C2.25 13.15 1.4 11.7 1.4 9.4 L1.4 6 C1.4 2.85 3.1 1.5 6.5 1.5 L13.5 1.5 C16.9 1.5 18.6 2.85 18.6 6 L18.6 9.5 C18.6 12.5 16.9 14 13.5 14 Z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -24,13 +27,59 @@ const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"
 </svg>
 `;
 
-function readVersion() {
+function sveltePlugin(generate: "client" | "server"): Plugin {
+  return {
+    name: `svelte-${generate}`,
+    setup(b) {
+      b.onLoad({ filter: /\.svelte$/ }, async ({ path: filePath }) => {
+        const source = await fs.promises.readFile(filePath, "utf8");
+        const { js } = compile(source, { filename: filePath, generate, dev: false });
+        return { contents: js.code, loader: "js" };
+      });
+    },
+  };
+}
+
+async function compileSvelteBundles(): Promise<IslandRenderer> {
+  fs.mkdirSync(CACHE, { recursive: true });
+  const ssrOut = path.join(CACHE, "ssr.mjs");
+
+  await esbuild({
+    entryPoints: [path.join(SITE, "ssr.ts")],
+    outfile: ssrOut,
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    target: "node22",
+    conditions: ["node", "production"],
+    plugins: [sveltePlugin("server")],
+  });
+
+  await esbuild({
+    entryPoints: [path.join(SITE, "client/app.ts")],
+    outfile: path.join(DIST, "client/app.js"),
+    bundle: true,
+    minify: true,
+    format: "esm",
+    target: "es2022",
+    charset: "utf8",
+    conditions: ["browser", "production"],
+    plugins: [sveltePlugin("client")],
+  });
+
+  const mod = (await import(`${pathToFileURL(ssrOut).href}?t=${Date.now()}`)) as {
+    renderIsland: IslandRenderer;
+  };
+  return mod.renderIsland;
+}
+
+function readVersion(): string {
   const cargo = fs.readFileSync(path.join(ROOT, "Cargo.toml"), "utf8");
   const match = cargo.match(/^version\s*=\s*"([^"]+)"/m);
   return match ? match[1] : "0.5.0";
 }
 
-function escapeHtml(value) {
+function escapeHtml(value: string): string {
   return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -38,7 +87,7 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
-function slugify(text) {
+function slugify(text: string): string {
   return (
     text
       .toLowerCase()
@@ -50,7 +99,7 @@ function slugify(text) {
   );
 }
 
-function resolveDocHref(rawHref, lang) {
+function resolveDocHref(rawHref: string, lang: Locale): string {
   let href = rawHref.trim();
   if (href.startsWith("<") && href.endsWith(">")) href = href.slice(1, -1);
   if (/^https?:\/\/|^mailto:|^#/.test(href)) return href;
@@ -61,14 +110,16 @@ function resolveDocHref(rawHref, lang) {
   const prefix = lang === "ko" ? "/ko/docs" : "/docs";
 
   if (filePart === "../README.md" && hashPart === "install") return `${prefix}/install/`;
-  if (filePart === "../README.ko.md" && (hashPart === "설치" || hashPart === "%EC%84%A4%EC%B9%98")) return `/ko/docs/install/`;
-  const docMap = {
+  if (filePart === "../README.ko.md" && (hashPart === "설치" || hashPart === "%EC%84%A4%EC%B9%98")) {
+    return "/ko/docs/install/";
+  }
+  const docMap: Record<string, string> = {
     "HostEvents.md": `${prefix}/host-events/`,
     "Reviewing.md": `${prefix}/reviewing/`,
     "Architecture.md": `${prefix}/architecture/`,
     "Verification.md": `${prefix}/measurements/`,
     "Measurements.md": `${prefix}/measurements/`,
-    "Measurements.ko.md": `/ko/docs/measurements/`,
+    "Measurements.ko.md": "/ko/docs/measurements/",
     "../skills/spkaloud/SKILL.md": `${prefix}/agent-skill/`,
     "../README.md": lang === "ko" ? "/ko/" : "/",
     "../README.ko.md": "/ko/",
@@ -80,7 +131,7 @@ function resolveDocHref(rawHref, lang) {
   return `${REPO_URL}/blob/main/docs/${filePart}${hash}`;
 }
 
-function rewriteMarkdownLinks(md, lang, makeAbsolute) {
+function rewriteMarkdownLinks(md: string, lang: Locale, makeAbsolute: boolean): string {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
   let inFence = false;
   return lines
@@ -90,7 +141,7 @@ function rewriteMarkdownLinks(md, lang, makeAbsolute) {
         return line;
       }
       if (inFence) return line;
-      return line.replace(/(!?\[[^\]]+\])\(([^)]+)\)/g, (full, label, target) => {
+      return line.replace(/(!?\[[^\]]+\])\(([^)]+)\)/g, (_full, label: string, target: string) => {
         let resolved = resolveDocHref(target, lang);
         if (makeAbsolute && resolved.startsWith("/")) {
           if (resolved.endsWith("/") && (resolved.startsWith("/docs/") || resolved.startsWith("/ko/docs/"))) {
@@ -109,25 +160,25 @@ function rewriteMarkdownLinks(md, lang, makeAbsolute) {
     .join("\n");
 }
 
-function renderInline(raw, lang) {
-  const tokens = [];
-  let text = raw.replace(/`([^`]+)`/g, (_, code) => {
+function renderInline(raw: string, lang: Locale): string {
+  const tokens: string[] = [];
+  let text = raw.replace(/`([^`]+)`/g, (_m, code: string) => {
     const idx = tokens.length;
     tokens.push(`<code>${escapeHtml(code)}</code>`);
     return `\u0000T${idx}\u0000`;
   });
-  text = text.replace(/<kbd>([^<]+)<\/kbd>/g, (_, key) => {
+  text = text.replace(/<kbd>([^<]+)<\/kbd>/g, (_m, key: string) => {
     const idx = tokens.length;
     tokens.push(`<kbd>${escapeHtml(key)}</kbd>`);
     return `\u0000T${idx}\u0000`;
   });
-  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
+  text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, src: string) => {
     const idx = tokens.length;
     const resolved = resolveDocHref(src, lang);
     tokens.push(`<img src="${escapeHtml(resolved)}" alt="${escapeHtml(alt)}" loading="lazy">`);
     return `\u0000T${idx}\u0000`;
   });
-  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, href: string) => {
     const idx = tokens.length;
     const resolved = resolveDocHref(href, lang);
     const external = /^https?:\/\//.test(resolved);
@@ -138,17 +189,29 @@ function renderInline(raw, lang) {
   text = escapeHtml(text);
   text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-  return text.replace(/\u0000T(\d+)\u0000/g, (_, i) => tokens[Number(i)]);
+  return text.replace(/\u0000T(\d+)\u0000/g, (_m, i: string) => tokens[Number(i)]);
 }
 
-function renderMarkdown(md, lang, copyLabel, copiedLabel) {
+interface TocItem {
+  level: number;
+  id: string;
+  title: string;
+}
+
+function renderMarkdown(
+  md: string,
+  lang: Locale,
+  copyLabel: string,
+  copiedLabel: string,
+  renderIsland: IslandRenderer
+): { html: string; toc: TocItem[] } {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
-  const html = [];
-  const toc = [];
+  const html: string[] = [];
+  const toc: TocItem[] = [];
   let i = 0;
 
-  const isTableSep = (line) => /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line);
-  const splitRow = (line) =>
+  const isTableSep = (line: string) => /^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?\s*$/.test(line);
+  const splitRow = (line: string) =>
     line
       .trim()
       .replace(/^\|/, "")
@@ -172,7 +235,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
 
     const visualMatch = line.trim().match(/^::visual\[([a-z0-9-]+)\]$/);
     if (visualMatch) {
-      const rendered = renderVisual(visualMatch[1], lang);
+      const rendered = renderVisual(visualMatch[1], lang, renderIsland);
       if (rendered) html.push(rendered);
       i++;
       continue;
@@ -180,7 +243,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
 
     if (line.startsWith("```")) {
       const langName = line.slice(3).trim();
-      const buf = [];
+      const buf: string[] = [];
       i++;
       while (i < lines.length && !lines[i].startsWith("```")) {
         buf.push(lines[i]);
@@ -209,7 +272,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
     }
 
     if (line.startsWith(">")) {
-      const buf = [];
+      const buf: string[] = [];
       while (i < lines.length && lines[i].startsWith(">")) {
         buf.push(lines[i].replace(/^>\s?/, ""));
         i++;
@@ -221,7 +284,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
     if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
       const headers = splitRow(line);
       i += 2;
-      const rows = [];
+      const rows: string[][] = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
         rows.push(splitRow(lines[i]));
         i++;
@@ -235,7 +298,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
     }
 
     if (/^[-*]\s+/.test(line)) {
-      const items = [];
+      const items: string[] = [];
       while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
         items.push(lines[i].replace(/^[-*]\s+/, ""));
         i++;
@@ -245,7 +308,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
     }
 
     if (/^\d+\.\s+/.test(line)) {
-      const items = [];
+      const items: string[] = [];
       while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
         let item = lines[i].replace(/^\d+\.\s+/, "");
         i++;
@@ -260,7 +323,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
     }
 
     if (/^\s{4}\S/.test(line)) {
-      const buf = [];
+      const buf: string[] = [];
       while (i < lines.length && (/^\s{4}/.test(lines[i]) || !lines[i].trim())) {
         if (!lines[i].trim() && (i + 1 >= lines.length || !/^\s{4}/.test(lines[i + 1]))) break;
         buf.push(lines[i].replace(/^ {4}/, ""));
@@ -271,7 +334,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
       continue;
     }
 
-    const para = [];
+    const para: string[] = [];
     while (
       i < lines.length &&
       lines[i].trim() &&
@@ -294,23 +357,23 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
   return { html: html.join("\n"), toc };
 }
 
-function docUrl(lang, slug) {
+function docUrl(lang: Locale, slug: string): string {
   const prefix = lang === "ko" ? "/ko/docs" : "/docs";
   return slug === "index" ? `${prefix}/` : `${prefix}/${slug}/`;
 }
 
-function docMdUrl(lang, slug) {
+function docMdUrl(lang: Locale, slug: string): string {
   const prefix = lang === "ko" ? "/ko/docs" : "/docs";
   return `${prefix}/${slug}.md`;
 }
 
-function writeOut(relPath, content) {
+function writeOut(relPath: string, content: string): void {
   const full = path.join(DIST, relPath);
   fs.mkdirSync(path.dirname(full), { recursive: true });
   fs.writeFileSync(full, content);
 }
 
-function copyDir(src, dest) {
+function copyDir(src: string, dest: string): void {
   if (!fs.existsSync(src)) return;
   fs.mkdirSync(dest, { recursive: true });
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
@@ -321,18 +384,21 @@ function copyDir(src, dest) {
   }
 }
 
-function renderLayout({
-  lang,
-  version,
-  title,
-  description,
-  canonicalPath,
-  enPath,
-  koPath,
-  altMdPath,
-  currentNav,
-  bodyHtml,
-}) {
+interface LayoutProps {
+  lang: Locale;
+  version: string;
+  title: string;
+  description: string;
+  canonicalPath: string;
+  enPath: string;
+  koPath: string;
+  altMdPath: string;
+  currentNav: "landing" | "docs" | "";
+  bodyHtml: string;
+}
+
+function renderLayout(props: LayoutProps): string {
+  const { lang, version, title, description, canonicalPath, enPath, koPath, altMdPath, currentNav, bodyHtml } = props;
   const t = UI[lang];
   const homePath = lang === "ko" ? "/ko/" : "/";
   const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
@@ -411,30 +477,17 @@ function renderLayout({
       </div>
     </div>
   </footer>
-  <script src="/client/app.js" defer></script>
+  <script type="module" src="/client/app.js"></script>
 </body>
 </html>
 `;
 }
 
-function renderLanding(lang, version) {
+function renderLanding(lang: Locale, version: string, renderIsland: IslandRenderer): string {
   const t = UI[lang];
-  const th = t.hero.theater;
   const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
   const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
   const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
-
-  const firstStep = t.journey.steps[0];
-  const loopRowsHtml = t.journey.steps
-    .map(
-      (step, idx) => `<a class="loop-row${idx === 0 ? " is-active" : ""}" href="${step.docHref}" data-loop-row data-loop-video="${step.video}" data-loop-poster="${step.poster}" data-loop-title="${escapeHtml(step.title)}" data-loop-io="${escapeHtml(step.io)}" data-loop-cmd="${escapeHtml(step.cmd)}" data-loop-doc-href="${step.docHref}" data-loop-doc-label="${escapeHtml(step.docLabel)}"${step.liveDemoHref ? ` data-loop-demo-href="${step.liveDemoHref}" data-loop-demo-label="${escapeHtml(step.liveDemoLabel)}"` : ""}>
-        <span class="loop-num">${escapeHtml(step.num)}</span>
-        <span class="loop-name">${escapeHtml(step.name)}</span>
-        <span class="loop-artifact">${escapeHtml(step.artifact)}</span>
-        <span class="loop-go" aria-hidden="true">→</span>
-      </a>`
-    )
-    .join("\n");
 
   const tabButtons = t.developers.tabs
     .map(
@@ -480,95 +533,7 @@ function renderLanding(lang, version) {
         </div>
       </div>
 
-      <div class="theater" data-spka-theater
-        data-hud-live="${escapeHtml(th.hudLive)}"
-        data-hud-marked="${escapeHtml(th.hudMarked)}"
-        data-hud-after="${escapeHtml(th.hudAfter)}"
-        data-quote-bug="${escapeHtml(th.quoteBug)}"
-        data-quote-mark="${escapeHtml(th.quoteMark)}"
-        data-quote-after="${escapeHtml(th.quoteAfter)}"
-        data-state="preview">
-        <div class="th-main">
-          <div class="th-topbar">
-            <span class="th-hud mono" data-th-hud><span class="live-dot" aria-hidden="true"></span>${escapeHtml(th.hudLive)}</span>
-            <span class="th-hint">${escapeHtml(th.hint)}</span>
-          </div>
-
-          <div class="th-stage">
-            <div class="sim-app" data-sim-app>
-              <div class="sim-win-bar">
-                <span class="sim-mode" data-sim-mode>Preview</span>
-                <span class="sim-brand mono">spkaloud / SAMPLE</span>
-                <button type="button" class="sim-close" data-th-close title="Close preview (×)" aria-label="Close preview">×</button>
-              </div>
-              <div class="sim-body" data-sim-body>
-                <div class="sim-sidebar" data-sim-sidebar hidden>
-                  <div class="sim-thumb" data-sim-thumb="0">1</div>
-                  <div class="sim-thumb" data-sim-thumb="1">2</div>
-                  <div class="sim-thumb" data-sim-thumb="2">3</div>
-                </div>
-                <div class="sim-slide">
-                  <div class="sim-slide-title" data-sim-title>User feedback</div>
-                  <div class="sim-slide-bar" data-sim-bar></div>
-                  <div class="sim-slide-num mono" data-sim-num>18 / 24</div>
-                </div>
-              </div>
-              <div class="sim-mark-box" data-sim-mark hidden>
-                <span class="sim-mark-note">${lang === "ko" ? "18장 닫기 → 1장으로 튕김" : "Closed slide 18 → jumped to 1"}</span>
-              </div>
-              <div class="sim-badge mono" data-sim-badge hidden></div>
-            </div>
-            <div class="th-caption" data-th-caption>${escapeHtml(th.quoteBug)}</div>
-          </div>
-
-          <div class="th-controls" role="group" aria-label="Interactive walkthrough">
-            <button type="button" class="th-step-btn is-active" data-th-step="bug" aria-pressed="true">${escapeHtml(th.btnBug)}</button>
-            <button type="button" class="th-step-btn" data-th-step="mark" aria-pressed="false">${escapeHtml(th.btnMark)}</button>
-            <button type="button" class="th-step-btn" data-th-step="after" aria-pressed="false">${escapeHtml(th.btnAfter)}</button>
-          </div>
-        </div>
-
-        <div class="th-inspector" data-th-inspector>
-          <div class="th-tabs" role="tablist">
-            <button type="button" class="th-tab is-active" role="tab" aria-selected="true" data-th-tab="agent">${escapeHtml(th.tabAgent)}</button>
-            <button type="button" class="th-tab" role="tab" aria-selected="false" data-th-tab="compare">${escapeHtml(th.tabCompare)}</button>
-            <button type="button" class="th-tab" role="tab" aria-selected="false" data-th-tab="local">${escapeHtml(th.tabLocal)}</button>
-          </div>
-
-          <div class="th-pane" data-th-pane="agent">
-            <div class="th-bubble">
-              <span class="th-role mono">${escapeHtml(th.agentUserLabel)}</span>
-              <p>${escapeHtml(th.agentUserPrompt)}</p>
-            </div>
-            <div class="th-bubble is-agent">
-              <span class="th-role mono">${escapeHtml(th.agentReplyLabel)}</span>
-              <code class="th-cmd">$ ${escapeHtml(th.agentCmd)}</code>
-              <p>${escapeHtml(th.agentReply)}</p>
-            </div>
-            <a class="th-link" href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(th.openCompare)}</a>
-          </div>
-
-          <div class="th-pane" data-th-pane="compare" hidden>
-            <figure class="th-cmp is-bug" data-th-cmp="bug">
-              <div class="th-cmp-head"><span>${escapeHtml(th.beforeTag)}</span><strong class="mono">${escapeHtml(th.beforeBadge)}</strong></div>
-              <img src="/demo/compare/before/2300.png" alt="${escapeHtml(th.beforeTag)}">
-            </figure>
-            <figure class="th-cmp is-fixed" data-th-cmp="after">
-              <div class="th-cmp-head"><span>${escapeHtml(th.afterTag)}</span><strong class="mono">${escapeHtml(th.afterBadge)}</strong></div>
-              <img src="/demo/compare/after/1800.png" alt="${escapeHtml(th.afterTag)}">
-            </figure>
-            <a class="th-link" href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(th.openCompare)}</a>
-          </div>
-
-          <div class="th-pane" data-th-pane="local" hidden>
-            <div class="th-local-pill mono">${escapeHtml(th.localStatus)}</div>
-            <ul class="th-local-list">
-              ${th.localItems.map((it) => `<li>${escapeHtml(it)}</li>`).join("")}
-            </ul>
-            <a class="th-link" href="#boundaries">${lang === "ko" ? "데이터 경계 자세히 보기 ↓" : "Inspect data boundaries ↓"}</a>
-          </div>
-        </div>
-      </div>
+      ${renderIsland("theater", lang)}
     </div>
   </section>
 
@@ -598,32 +563,7 @@ function renderLanding(lang, version) {
         <a class="bar-link" href="${docsHome}">${escapeHtml(t.journey.allDocs)}</a>
       </div>
 
-      <div class="loop-grid" data-loop-showcase>
-        <div class="loop-list">
-          ${loopRowsHtml}
-        </div>
-        <div class="loop-stage">
-          <div class="loop-cinema">
-            <video data-journey-video data-loop-video-el muted loop playsinline controls preload="metadata" poster="${firstStep.poster}">
-              <source src="${firstStep.video}" type="video/mp4">
-            </video>
-            <div class="loop-caption">
-              <strong data-loop-title-el>${escapeHtml(firstStep.title)}</strong>
-              <span class="mono" data-loop-io-el>${escapeHtml(firstStep.io)}</span>
-            </div>
-            <div class="loop-bar">
-              <div class="step-cmd">
-                <code data-loop-cmd-el>$ ${escapeHtml(firstStep.cmd)}</code>
-                <button type="button" class="copy-btn" data-loop-copy data-copy-text="${escapeHtml(firstStep.cmd)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
-              </div>
-              <div class="step-actions">
-                <a class="btn btn-primary" data-loop-demo-el href="/demo/compare/comparison.html" target="_blank" rel="noopener" hidden>${lang === "ko" ? "실제 비교 리포트 ↗" : "Open live report ↗"}</a>
-                <a class="btn" data-loop-doc-el href="${firstStep.docHref}">${escapeHtml(firstStep.docLabel)}</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      ${renderIsland("loop", lang)}
     </div>
   </section>
 
@@ -633,7 +573,7 @@ function renderLanding(lang, version) {
         <div class="section-kicker">${escapeHtml(t.boundaries.kicker)}</div>
         <h2>${escapeHtml(t.boundaries.title)}</h2>
       </div>
-      ${renderVisual("boundary-switchboard", lang)}
+      ${renderIsland("switchboard", lang)}
     </div>
   </section>
 
@@ -663,7 +603,7 @@ function renderLanding(lang, version) {
         <h2>${escapeHtml(t.measurements.title)}</h2>
       </div>
 
-      ${renderVisual("measurements-bars", lang)}
+      ${renderVisual("measurements-bars", lang, renderIsland)}
 
       <div class="bench-card">
         <div class="table-wrap">
@@ -704,7 +644,13 @@ function renderLanding(lang, version) {
   });
 }
 
-function renderDocPage(lang, doc, allDocs, version) {
+function renderDocPage(
+  lang: Locale,
+  doc: DocRecord,
+  allDocs: DocRecord[],
+  version: string,
+  renderIsland: IslandRenderer
+): string {
   const t = UI[lang];
   const entry = doc[lang];
   const mdPath = docMdUrl(lang, doc.slug);
@@ -714,7 +660,7 @@ function renderDocPage(lang, doc, allDocs, version) {
   const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
   const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
 
-  const { html: articleHtml, toc } = renderMarkdown(entry.markdown, lang, t.copy, t.copied);
+  const { html: articleHtml, toc } = renderMarkdown(entry.markdown, lang, t.copy, t.copied, renderIsland);
 
   const sidebarHtml = DOC_GROUPS[lang]
     .map((group) => {
@@ -799,14 +745,14 @@ function renderDocPage(lang, doc, allDocs, version) {
   });
 }
 
-function stripVisualDirectives(md) {
+function stripVisualDirectives(md: string): string {
   return md
     .replace(/^::visual\[[a-z0-9-]+\]\s*$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
-function buildDocMarkdown(lang, doc, version) {
+function buildDocMarkdown(lang: Locale, doc: DocRecord, version: string): string {
   const entry = doc[lang];
   const canonical = `${SITE_URL}${docUrl(lang, doc.slug)}`;
   const llms = lang === "ko" ? `${SITE_URL}/ko/llms.txt` : `${SITE_URL}/llms.txt`;
@@ -827,7 +773,7 @@ ${normalizedBody}
 `;
 }
 
-function buildLlmsTxt(lang, docs, version) {
+function buildLlmsTxt(lang: Locale, docs: DocRecord[], version: string): string {
   const isKo = lang === "ko";
   const intro = isKo
     ? `# spkaloud (${version})
@@ -879,16 +825,16 @@ function buildLlmsTxt(lang, docs, version) {
   return intro + lines.join("\n") + "\n" + footer;
 }
 
-function buildLlmsFull(lang, docs, version) {
+function buildLlmsFull(lang: Locale, docs: DocRecord[], version: string): string {
   const header = buildLlmsTxt(lang, docs, version);
   const sections = docs.map((d) => buildDocMarkdown(lang, d, version)).join("\n\n---\n\n");
   return `${header}\n\n---\n\n${sections}\n`;
 }
 
-function main() {
+async function main(): Promise<void> {
   const version = readVersion();
-  const readRepo = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-  const repoDocs = {
+  const readRepo = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+  const repoDocs: RepoDocs = {
     goal: readRepo("docs/Goal.md"),
     principles: readRepo("docs/Principles.md"),
     reviewing: readRepo("docs/Reviewing.md"),
@@ -900,14 +846,17 @@ function main() {
     skill: readRepo("skills/spkaloud/SKILL.md"),
   };
   const cliJsonPath = path.join(SITE, "assets/demo/cli.json");
-  const cliDoc = fs.existsSync(cliJsonPath) ? JSON.parse(fs.readFileSync(cliJsonPath, "utf8")) : { capabilities: [], help: "", reviewHelp: "" };
+  const cliDoc: CliDoc = fs.existsSync(cliJsonPath)
+    ? (JSON.parse(fs.readFileSync(cliJsonPath, "utf8")) as CliDoc)
+    : { capabilities: [], help: "", reviewHelp: "" };
   const docs = getDocs({ version, repoDocs, cliDoc });
 
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
+  const renderIsland = await compileSvelteBundles();
+
   copyDir(path.join(SITE, "styles"), path.join(DIST, "styles"));
-  copyDir(path.join(SITE, "client"), path.join(DIST, "client"));
   copyDir(path.join(ROOT, "docs/media"), path.join(DIST, "media"));
   copyDir(path.join(SITE, "assets/media"), path.join(DIST, "media"));
   copyDir(path.join(SITE, "assets/demo"), path.join(DIST, "demo"));
@@ -916,8 +865,8 @@ function main() {
   writeOut("SKILL.md", repoDocs.skill);
   writeOut("docs/cli.json", JSON.stringify(cliDoc, null, 2) + "\n");
 
-  writeOut("index.html", renderLanding("en", version));
-  writeOut("ko/index.html", renderLanding("ko", version));
+  writeOut("index.html", renderLanding("en", version, renderIsland));
+  writeOut("ko/index.html", renderLanding("ko", version, renderIsland));
   writeOut(
     "404.html",
     renderLayout({
@@ -935,7 +884,7 @@ function main() {
   );
 
   const sitemapUrls = ["/", "/ko/"];
-  for (const lang of ["en", "ko"]) {
+  for (const lang of ["en", "ko"] as const) {
     for (const doc of docs) {
       const htmlPath =
         doc.slug === "index"
@@ -947,7 +896,7 @@ function main() {
             : `docs/${doc.slug}/index.html`;
       const mdPath = lang === "ko" ? `ko/docs/${doc.slug}.md` : `docs/${doc.slug}.md`;
 
-      writeOut(htmlPath, renderDocPage(lang, doc, docs, version));
+      writeOut(htmlPath, renderDocPage(lang, doc, docs, version, renderIsland));
       writeOut(mdPath, buildDocMarkdown(lang, doc, version));
       sitemapUrls.push(docUrl(lang, doc.slug));
     }
@@ -1000,7 +949,9 @@ function main() {
 `
   );
 
-  console.log(`Built spkaloud site v${version} -> ${DIST} (${docs.length * 2} doc pages, cli.json, EN/KO landing, llms.txt, SKILL.md)`);
+  console.log(
+    `Built spkaloud site v${version} -> ${DIST} (${docs.length * 2} doc pages, 5 Svelte 5 islands, cli.json, EN/KO landing, llms.txt, SKILL.md)`
+  );
 }
 
-main();
+await main();

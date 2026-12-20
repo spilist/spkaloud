@@ -121,7 +121,7 @@ ffmpeg -nostdin -y -v error \
     "$ROOT/docs/media/controls-ko.png" \
     "$TMP/real-comparison.png"
 
-node "$ROOT/site/scripts/generate-og.mjs"
+node "$ROOT/site/scripts/generate-og.ts"
 
 chmod -R a+rX "$ASSETS"
 du -sh "$ASSETS" "$MEDIA" "$DEMO"

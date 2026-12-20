@@ -1,3 +1,122 @@
+export type Locale = "en" | "ko";
+
+export interface TheaterCopy {
+  hint: string;
+  hudLive: string;
+  hudMarked: string;
+  hudAfter: string;
+  quoteBug: string;
+  quoteMark: string;
+  quoteAfter: string;
+  btnBug: string;
+  btnMark: string;
+  btnAfter: string;
+  tabAgent: string;
+  tabCompare: string;
+  tabLocal: string;
+  agentUserLabel: string;
+  agentUserPrompt: string;
+  agentReplyLabel: string;
+  agentCmd: string;
+  agentReply: string;
+  beforeTag: string;
+  beforeBadge: string;
+  afterTag: string;
+  afterBadge: string;
+  openCompare: string;
+  localStatus: string;
+  localItems: string[];
+  markNote: string;
+  badgeBug: string;
+  badgeMark: string;
+  badgeAfter: string;
+  boundariesLink: string;
+}
+
+export interface JourneyStep {
+  num: string;
+  name: string;
+  artifact: string;
+  title: string;
+  io: string;
+  video: string;
+  poster: string;
+  cmd: string;
+  docHref: string;
+  docLabel: string;
+  liveDemoHref?: string;
+  liveDemoLabel?: string;
+}
+
+export interface DevTab {
+  id: string;
+  label: string;
+  code: string;
+}
+
+export interface UiCopy {
+  langName: string;
+  skip: string;
+  nav: {
+    journey: string;
+    boundaries: string;
+    developers: string;
+    measurements: string;
+    docs: string;
+    github: string;
+  };
+  themeToggle: string;
+  copy: string;
+  copied: string;
+  copyMd: string;
+  viewMd: string;
+  onThisPage: string;
+  forAgents: string;
+  searchDocs: string;
+  previous: string;
+  next: string;
+  hero: {
+    titleLine1: string;
+    titleLine2: string;
+    sub: string;
+    installCta: string;
+    docsCta: string;
+    meta: string[];
+    theater: TheaterCopy;
+  };
+  install: {
+    kicker: string;
+    title: string;
+    note: string;
+    label: string;
+  };
+  journey: {
+    kicker: string;
+    title: string;
+    allDocs: string;
+    steps: JourneyStep[];
+  };
+  boundaries: {
+    kicker: string;
+    title: string;
+  };
+  developers: {
+    kicker: string;
+    title: string;
+    tabs: DevTab[];
+  };
+  measurements: {
+    kicker: string;
+    title: string;
+    tableHead: [string, string, string];
+    rows: [string, string, string][];
+    boundaries: string[];
+  };
+  footer: {
+    note: string;
+  };
+}
+
 export const SITE_URL = "https://spkaloud.stdy.blog";
 export const REPO_URL = "https://github.com/spilist/spkaloud";
 
@@ -5,7 +124,7 @@ export const INSTALL_CMD = `brew tap spilist/spkaloud https://github.com/spilist
 brew trust --formula spilist/spkaloud/spkaloud
 brew install spilist/spkaloud/spkaloud`;
 
-export const UI = {
+export const UI: Record<Locale, UiCopy> = {
   en: {
     langName: "English",
     skip: "Skip to main content",
@@ -64,6 +183,11 @@ export const UI = {
           "System audio, typed keys & clipboard never captured",
           "Only the path or clip you explicitly share leaves your Mac",
         ],
+        markNote: "Closed slide 18 → jumped to 1",
+        badgeBug: "Bug: jumped from slide 18 → 01 / 24 (2.12s)",
+        badgeMark: "⌃⌥A · rewound 5s + marked region synced",
+        badgeAfter: "Verified: stays on slide 18 / 24 after closing",
+        boundariesLink: "Inspect data boundaries ↓",
       },
     },
     install: {
@@ -261,6 +385,11 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
           "시스템 오디오·키 입력 글자·클립보드는 절대 수집 제외",
           "내가 직접 붙여넣거나 발췌한 항목만 외부로 전달",
         ],
+        markNote: "18장 닫기 → 1장으로 튕김",
+        badgeBug: "버그: 18장 → 01/24로 튕김 (2.12초)",
+        badgeMark: "⌃⌥A · 5초 되돌림 + 영역 표시 저장됨",
+        badgeAfter: "수정 확인: 닫기 직후에도 18 / 24 유지",
+        boundariesLink: "데이터 경계 자세히 보기 ↓",
       },
     },
     install: {

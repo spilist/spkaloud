@@ -119,10 +119,12 @@ offline:
 site-assets: bundle
 	bash site/scripts/generate-assets.sh
 site:
-	node site/build.mjs
-site-check: site
-	node site/scripts/check-site.mjs
+	node site/build.ts
+site-check:
+	npm --prefix site run typecheck
+	node site/build.ts
+	node site/scripts/check-site.ts
 site-serve: site
-	node site/scripts/serve.mjs
+	node site/scripts/serve.ts
 site-deploy: site-check
 	@set -eu; cd site && npx --yes wrangler deploy
