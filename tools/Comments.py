@@ -1,8 +1,10 @@
+import io
 import pathlib
 import re
 import subprocess
 import sys
 import tempfile
+import tokenize
 
 GENERATED = {
     "src/timeline.rs",
@@ -25,13 +27,16 @@ EXTENSIONS = {
 SHEBANG = re.compile(r"^#!")
 PY_DIRECTIVE = re.compile(
     r"^#\s*(?:-\*-\s*coding[:=].*-\*-|coding[:=]\s*[A-Za-z0-9_.-]+|"
-    r"type:\s*ignore(?:\[[^\]]*\])?|noqa(?::\s*[A-Za-z0-9_,\s-]+)?|"
+    r"type:\s*ignore(?:\[[^\]]*\])?|noqa(?::\s*[\w-]+(?:\s*,\s*[\w-]+)*)?|"
     r"fmt:\s*(?:off|on)|pragma:\s*no\s+cover|"
     r"(?:ruff|mypy):\s*(?:disable|enable)(?:=[A-Za-z0-9_,\s-]+)?)\s*$"
 )
 SHELL_DIRECTIVE = re.compile(
-    r"^#\s*shellcheck\s+(?:disable|enable|shell|source)="
-    r"[A-Za-z0-9_,./-]+(?:\s+[A-Za-z0-9_,./-]+)*\s*$"
+    r"^#\s*shellcheck(?:\s+(?:disable|enable|shell|source)=[A-Za-z0-9_,./-]+)+\s*$"
+)
+PYTHON_STDIN = re.compile(
+    r"(?:^|[\s;|&(])(?:\S*/)?python(?:3(?:\.\d+)?)?"
+    r"(?:\s+-[bBdEiIOPqRsSuvx]+)*(?:\s+--)?(?:\s+-(?:\s+[^;&|]*)?)?\s*$"
 )
 RUBY_DIRECTIVE = re.compile(
     r"^#\s*(?:frozen_string_literal:\s*(?:true|false)|encoding:\s*[A-Za-z0-9_-]+|"
@@ -39,8 +44,8 @@ RUBY_DIRECTIVE = re.compile(
 )
 
 
-def machine_directive(kind, line, text):
-    if kind in {"shell", "python", "ruby"} and line == 1 and SHEBANG.match(text):
+def machine_directive(kind, line, text, column):
+    if kind in {"shell", "python", "ruby"} and line == 1 and column == 0 and SHEBANG.match(text):
         return True
     if kind == "python":
         return bool(PY_DIRECTIVE.match(text))
@@ -51,11 +56,11 @@ def machine_directive(kind, line, text):
     return False
 
 
-def add_lines(out, line, text, kind):
+def add_lines(out, line, text, kind, column=0):
     for offset, part in enumerate(text.split("\n")):
         number = line + offset
         trimmed = part.strip()
-        if trimmed and not machine_directive(kind, number, trimmed):
+        if trimmed and not machine_directive(kind, number, trimmed, column):
             out.append((number, kind, trimmed))
 
 
@@ -101,7 +106,7 @@ def rust_string_end(text, i):
     return len(text)
 
 
-def rust_char_end(text, i):
+def quoted_char_end(text, i):
     if i >= len(text) or text[i] != "'":
         return None
     j = i + 1
@@ -116,7 +121,7 @@ def rust_char_end(text, i):
     return None
 
 
-def rust_skip_block(text, i):
+def slash_block_end(text, i):
     depth = 1
     j = i + 2
     while j < len(text) and depth:
@@ -139,7 +144,7 @@ def rust_skip_trivia(text, i, limit):
             end = text.find("\n", i)
             i = limit if end < 0 else min(end + 1, limit)
         elif text.startswith("/*", i):
-            i = min(rust_skip_block(text, i), limit)
+            i = min(slash_block_end(text, i), limit)
         else:
             break
     return i
@@ -158,7 +163,7 @@ def rust_attribute_end(text, i):
         if raw is not None:
             j = raw
             continue
-        char_end = rust_char_end(text, j)
+        char_end = quoted_char_end(text, j)
         if char_end is not None:
             j = char_end
             continue
@@ -167,7 +172,7 @@ def rust_attribute_end(text, i):
             j = len(text) if end < 0 else end + 1
             continue
         if text.startswith("/*", j):
-            j = rust_skip_block(text, j)
+            j = slash_block_end(text, j)
             continue
         if text[j] == "[":
             depth += 1
@@ -192,14 +197,14 @@ def rust_tokens(segment):
             i = len(segment) if end < 0 else end + 1
             continue
         if segment.startswith("/*", i):
-            i = rust_skip_block(segment, i)
+            i = slash_block_end(segment, i)
             continue
         raw = rust_string_end(segment, i)
         if raw is not None:
             tokens.append(("lit", ""))
             i = raw
             continue
-        char_end = rust_char_end(segment, i)
+        char_end = quoted_char_end(segment, i)
         if char_end is not None:
             tokens.append(("lit", ""))
             i = char_end
@@ -244,7 +249,7 @@ def rust_comments(text):
             i = end
             continue
         if text.startswith("/*", i):
-            end = rust_skip_block(text, i)
+            end = slash_block_end(text, i)
             doc = (text.startswith("/**", i) and not text.startswith("/**/", i)) or text.startswith(
                 "/*!", i
             )
@@ -263,7 +268,7 @@ def rust_comments(text):
         if raw is not None:
             i = raw
             continue
-        char_end = rust_char_end(text, i)
+        char_end = quoted_char_end(text, i)
         if char_end is not None:
             i = char_end
             continue
@@ -271,22 +276,7 @@ def rust_comments(text):
     return out
 
 
-def swift_skip_block(text, i):
-    depth = 1
-    j = i + 2
-    while j < len(text) and depth:
-        if text.startswith("/*", j):
-            depth += 1
-            j += 2
-        elif text.startswith("*/", j):
-            depth -= 1
-            j += 2
-        else:
-            j += 1
-    return j
-
-
-def swift_string_end(text, i):
+def swift_string_end(text, i, out):
     j = i
     hashes = 0
     while j < len(text) and text[j] == "#":
@@ -298,9 +288,14 @@ def swift_string_end(text, i):
     quote = '"""' if multiline else '"'
     j += len(quote)
     closing = quote + "#" * hashes
+    escape = "\\" + "#" * hashes
     while j < len(text):
-        if text[j] == "\\" and hashes == 0:
-            j += 2
+        if text.startswith(escape, j):
+            j += len(escape)
+            if text.startswith("(", j):
+                j = swift_scan(text, j + 1, out, 1)
+            else:
+                j += 1
         elif text.startswith(closing, j):
             return j + len(closing)
         else:
@@ -308,10 +303,15 @@ def swift_string_end(text, i):
     return len(text)
 
 
-def swift_comments(text):
-    out = []
-    i = 0
+def swift_scan(text, i, out, depth):
     while i < len(text):
+        if depth:
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if not depth:
+                    return i + 1
         if text.startswith("//", i):
             end = text.find("\n", i)
             end = len(text) if end < 0 else end
@@ -320,7 +320,7 @@ def swift_comments(text):
             i = end
             continue
         if text.startswith("/*", i):
-            end = swift_skip_block(text, i)
+            end = slash_block_end(text, i)
             doc = (text.startswith("/**", i) and not text.startswith("/**/", i)) or text.startswith(
                 "/*!", i
             )
@@ -328,49 +328,31 @@ def swift_comments(text):
             i = end
             continue
         if text[i] == "#" or text[i] == '"':
-            end = swift_string_end(text, i)
+            end = swift_string_end(text, i, out)
             if end is not None:
                 i = end
                 continue
         i += 1
+    return i
+
+
+def swift_comments(text):
+    out = []
+    swift_scan(text, 0, out, 0)
     return out
-
-
-def python_string_end(text, i):
-    quote = text[i]
-    triple = text.startswith(quote * 3, i)
-    closing = quote * (3 if triple else 1)
-    j = i + len(closing)
-    while j < len(text):
-        if text[j] == "\\":
-            j += 2
-        elif text.startswith(closing, j):
-            return j + len(closing)
-        else:
-            j += 1
-    return len(text)
 
 
 def python_comments(text):
     out = []
-    i = 0
-    while i < len(text):
-        if text[i] in "'\"":
-            i = python_string_end(text, i)
-            continue
-        if text[i] == "#":
-            end = text.find("\n", i)
-            end = len(text) if end < 0 else end
-            add_lines(out, line_at(text, i), text[i:end], "python")
-            i = end
-            continue
-        i += 1
+    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+        if token.type == tokenize.COMMENT:
+            line, column = token.start
+            add_lines(out, line, token.string, "python", column)
     return out
 
 
-def shell_scan_line(line, out, line_no, result):
+def shell_scan_line(line, out, line_no, result, quote=None):
     i = 0
-    quote = None
     while i < len(line):
         c = line[i]
         if quote == "'":
@@ -399,8 +381,15 @@ def shell_scan_line(line, out, line_no, result):
             i = len(line) if end < 0 else end + 1
             continue
         if c == "#" and (i == 0 or line[i - 1] in " \t;|&()<>"):
-            add_lines(out, line_no, line[i:], "shell")
+            add_lines(out, line_no, line[i:], "shell", i)
             break
+        if line.startswith("((", i):
+            depth = 2
+            i += 2
+            while i < len(line) and depth:
+                depth += (line[i] == "(") - (line[i] == ")")
+                i += 1
+            continue
         if line.startswith("<<<", i):
             i += 3
             continue
@@ -427,23 +416,24 @@ def shell_scan_line(line, out, line_no, result):
                     continue
                 delimiter = match.group(0)
                 j += len(delimiter)
-            result.append((delimiter, strip_tabs))
+            result.append((delimiter, strip_tabs, bool(PYTHON_STDIN.search(line[:i]))))
             i = j
             continue
         i += 1
+    return quote
 
 
 def shell_comments(text):
     out = []
     lines = text.split("\n")
     index = 0
+    quote = None
     while index < len(lines):
         line = lines[index]
         pending = []
-        shell_scan_line(line, out, index + 1, pending)
+        quote = shell_scan_line(line, out, index + 1, pending, quote)
         index += 1
-        if pending:
-            delimiter, strip_tabs = pending[0]
+        for delimiter, strip_tabs, python in pending:
             body = []
             body_start = index + 1
             while index < len(lines):
@@ -453,7 +443,10 @@ def shell_comments(text):
                     break
                 body.append(lines[index])
                 index += 1
-            if delimiter.upper() in {"PY", "PYTHON"}:
+            else:
+                index = body_start - 1
+                break
+            if python:
                 for line_no, kind, comment in lex_comments("python", "\n".join(body)):
                     out.append((line_no + body_start - 1, kind, comment))
     return out
@@ -484,6 +477,10 @@ def lean_comments(text):
             doc = text.startswith("/--", i) or text.startswith("/-!", i)
             add_lines(out, line_at(text, i), text[i:j], "lean-doc" if doc else "lean")
             i = j
+            continue
+        char_end = quoted_char_end(text, i)
+        if char_end is not None:
+            i = char_end
             continue
         if text[i] == '"':
             j = i + 1
@@ -563,7 +560,7 @@ def ruby_comments(text):
                         j += 1
                 continue
             if c == "#":
-                add_lines(out, index + 1, line[j:], "ruby")
+                add_lines(out, index + 1, line[j:], "ruby", j)
                 break
             j += 1
         index += 1
@@ -590,15 +587,9 @@ def make_comments(text):
 
 def xml_comments(text):
     out = []
-    i = 0
-    while i < len(text):
-        start = text.find("<!--", i)
-        if start < 0:
-            break
-        end = text.find("-->", start + 4)
-        end = len(text) if end < 0 else end + 3
-        add_lines(out, line_at(text, start), text[start:end], "xml")
-        i = end
+    for token in re.finditer(r"<!\[CDATA\[.*?\]\]>|<!--.*?(?:-->|\Z)", text, re.DOTALL):
+        if token.group().startswith("<!--"):
+            add_lines(out, line_at(text, token.start()), token.group(), "xml")
     return out
 
 
@@ -691,16 +682,27 @@ def self_test():
         ("rust", '#[allow(dead_code, reason = "why")]\nfn a() {}\n', ["rust-doc"]),
         ("rust", '#[allow(dead_code)]\n#[cfg(test)]\nfn a() {}\n', []),
         ("rust", 'fn a() { ("// no", r##"/* no */"##, \'"\', \'x\'); }\n', []),
+        ("swift", r'let s = "count \(1 /* why */)"', ["swift"]),
+        ("swift", r'let s = #"count \#(1 /* why */)"#', ["swift"]),
+        ("swift", r'let s = "\("https://example.test")"', []),
+        ("swift", r'let s = "\\(1 /* literal */)"', []),
         ("swift", "// why\nlet x = 1\n", ["swift"]),
         ("swift", "/// what\nlet x = 1\n", ["swift-doc"]),
         ("swift", "/* one /* two */ end */\nlet x = 1\n", ["swift"]),
         ("swift", '#if FIXTURE\n@MainActor let x = "// no"\n#endif\n', []),
+        ("python", "x = 1 #! why\n# noqa: F401 because local\n", ["python", "python"]),
         ("python", "# why\nx = 1\n", ["python"]),
         ("python", 'x = "# no"\ny = """# no\n// no"""\n', []),
         ("python", "# type: ignore\nx = 1\n", []),
+        ("shell", 'n=$((1 << bits))\n# why\nbits\n', ["shell"]),
+        ("shell", "python3 -I - <<'EOF'\n# why\nEOF\n", ["python"]),
+        ("shell", "cat <<'PY'\n# text\nPY\n", []),
+        ("shell", "s='first\n# text\nlast' # why\n", ["shell"]),
+        ("shell", "# shellcheck disable=SC2086 because local\n", ["shell"]),
         ("shell", "# why\necho ok\n", ["shell"]),
         ("shell", "#!/bin/sh\necho '#' \"# no\" ${#x} $#\n", []),
         ("shell", "python3 - <<'PY'\n# why\nx = 1\nPY\n", ["python"]),
+        ("lean", "def c : Char := '\"'\n-- why\n", ["lean"]),
         ("lean", "-- why\ndef x := 1\n", ["lean"]),
         ("lean", "/-- what -/\ndef x := 1\n", ["lean-doc"]),
         ("lean", 'def x := "-- no"\n', []),
@@ -711,6 +713,7 @@ def self_test():
         ("make", "all:\n\techo '# no' # why\n", ["shell"]),
         ("ruby", "# why\nx = 1\n", ["ruby"]),
         ("ruby", 'x = "spka #{version}"\n', []),
+        ("xml", "<plist><string><![CDATA[<!-- text -->]]></string></plist>", []),
         ("xml", "<?xml version=\"1.0\"?>\n<!-- why -->\n<plist/>\n", ["xml"]),
     ]
     for language, text, expected in cases:
@@ -740,6 +743,9 @@ def main(arguments):
         root = pathlib.Path(arguments[0])
     else:
         root = pathlib.Path(__file__).resolve().parent.parent
+    if not root.is_dir():
+        print("comments: expected a source directory", file=sys.stderr)
+        return 2
     scanned, violations = scan_root(root)
     if violations:
         for name, line, kind, comment in violations:
