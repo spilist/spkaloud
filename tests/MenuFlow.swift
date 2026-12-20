@@ -88,15 +88,7 @@ import AppKit
             delegate.pasteboard.clearContents()
             let preview = await selection.thumbnail(in:URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!))
             precondition(preview != nil)
-            let cli = Process()
-            cli.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
-            cli.arguments = ["timeline",selection.id]
-            let pipe = Pipe()
-            cli.standardOutput = pipe
-            try! cli.run()
-            let summary = try! JSONDecoder().decode(Response.self,from:pipe.fileHandleForReading.readDataToEndOfFile())
-            cli.waitUntilExit()
-            precondition(canReview(idle:true,observed:selection.id,saved:summary.id))
+            let summary = try! await delegate.timeline(selection.id)!
             let picker = RangePicker(summary)!
             let panel = picker.panel
             panel.contentView!.layoutSubtreeIfNeeded()

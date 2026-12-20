@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::{
     ffi::CString,
     fs::{self, File},
-    io::Write,
+    io::{BufReader, Write},
     path::{Path, PathBuf},
 };
 
@@ -86,7 +86,7 @@ pub fn manifest(dir: &Path) -> Result<Value> {
         path.symlink_metadata().is_ok_and(|m| m.is_file()),
         "Recording missing or incomplete"
     );
-    let summary: Value = serde_json::from_reader(File::open(path)?)?;
+    let summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
     let file = dir.join("recording.mp4").symlink_metadata()?;
     ensure!(
         file.is_file()

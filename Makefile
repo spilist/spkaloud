@@ -91,6 +91,11 @@ check: bundle
 model:
 	java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc -config proofs/Recording.cfg proofs/Recording.tla
 
+.PHONY: measure-review
+measure-review: binaries
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tools/Review.swift -o target/release/measure-review
+	target/release/measure-review
+
 .PHONY: measure
 measure: check
 	@find $(APP) -type f -exec stat -f '%z' {} + | awk '{n += $$1} END {print "App bytes", n}'

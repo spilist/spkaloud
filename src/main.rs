@@ -8,7 +8,12 @@ mod session;
 mod timeline;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    io::{BufWriter, Write},
+    path::PathBuf,
+    process::Command,
+};
 fn native() -> Result<Command> {
     runtime::sibling("spka-capture")
 }
@@ -159,7 +164,11 @@ fn main() -> Result<()> {
                 .stdin(std::process::Stdio::piped())
                 .stdout(std::process::Stdio::null())
                 .spawn()?;
-            serde_json::to_writer(child.stdin.take().context("Review unavailable")?, &summary)?;
+            {
+                let mut input = BufWriter::new(child.stdin.take().context("Review unavailable")?);
+                serde_json::to_writer(&mut input, &summary)?;
+                input.flush()?;
+            }
             ensure!(child.wait()?.success(), "Review failed");
             Ok(())
         }

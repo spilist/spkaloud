@@ -303,10 +303,12 @@ struct Response: Decodable {
                 while true {
                     let chunk = output.fileHandleForReading.availableData
                     if chunk.isEmpty { break }
-                    pending.append(chunk)
-                    while let end = pending.firstIndex(of:10) {
-                        let line = pending[..<end]
-                        pending.removeSubrange(...end)
+                    var rest = chunk[...]
+                    while let end = rest.firstIndex(of:10) {
+                        pending.append(rest[..<end])
+                        rest = rest[(end+1)...]
+                        let line = pending
+                        pending = Data()
                         guard let state = try? JSONDecoder().decode(Response.self,from:line) else { continue }
                         if let outcome = state.annotation, outcome != "accepted" {
                             DispatchQueue.main.async {
@@ -334,6 +336,7 @@ struct Response: Decodable {
                             }
                         }
                     }
+                    pending.append(rest)
                 }
                 process.waitUntilExit()
                 reply.resume(returning:last)
@@ -670,6 +673,12 @@ struct Response: Decodable {
         return URL(fileURLWithPath:output)
     }
 
+    func timeline(_ id:String) async throws -> Response? {
+        guard let summary = try await run(["timeline",id]),
+              canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return nil }
+        return summary
+    }
+
     private func reviewFile(_ id:String) {
         guard phase == .idle && !exporting else { return }
         exporting = true
@@ -677,8 +686,7 @@ struct Response: Decodable {
         Task {
             defer { exporting = false; describeLast() }
             do {
-                guard let summary = try await run(["timeline",id]),
-                      canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return }
+                guard let summary = try await timeline(id) else { return }
                 try await present(summary)
             } catch { alert(error.localizedDescription) }
         }
