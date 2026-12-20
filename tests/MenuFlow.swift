@@ -109,6 +109,7 @@ import AppKit
                 precondition(summary.ticks?.first(where:{ $0.kind == "annotation" })?.text == "여기")
                 let controls = panel.contentView!.subviews.compactMap { $0 as? NSStackView }.flatMap { $0.arrangedSubviews }
                 let menu = controls.compactMap { $0 as? NSPopUpButton }.first(where: { $0.pullsDown })!.menu!
+                menu.delegate?.menuNeedsUpdate?(menu)
                 menu.performActionForItem(at:1)
                 precondition(track.cursor == 1250)
                 let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
@@ -120,6 +121,7 @@ import AppKit
                 precondition(soundMenu !== menu && summary.soundMs?.first?.first == 0)
                 track.start = 500
                 track.end = 3200
+                soundMenu.delegate?.menuNeedsUpdate?(soundMenu)
                 soundMenu.performActionForItem(at:1)
                 precondition(track.cursor == 0 && track.start == 500 && track.end == 3200)
                 track.start = 0

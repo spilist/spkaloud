@@ -26,6 +26,23 @@ import AppKit
         Double(DispatchTime.now().uptimeNanoseconds-start)/1e6
     }
 
+    static func checkLastJumps(_ picker:RangePicker) {
+        let stacks = picker.panel.contentView!.subviews.compactMap { $0 as? NSStackView }
+        let menus = stacks.flatMap { $0.arrangedSubviews }.compactMap { $0 as? NSPopUpButton }.filter { $0.pullsDown }
+        precondition(menus.count == 2)
+        for (button,offset) in zip(menus,[60000,2000]) {
+            var menu = button.menu!
+            while true {
+                menu.delegate?.menuNeedsUpdate?(menu)
+                precondition(menu.numberOfItems <= 33)
+                guard let sub = menu.items.last!.submenu else { break }
+                menu = sub
+            }
+            menu.performActionForItem(at:menu.numberOfItems-1)
+            precondition(picker.track.cursor == picker.track.duration-offset)
+        }
+    }
+
     static func measure(_ folder:URL, _ minutes:Int) async throws {
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
         try input(folder,minutes)
@@ -52,6 +69,7 @@ import AppKit
                         if scale == 1 { full.append(ms) } else { close.append(ms) }
                     }
                 }
+                checkLastJumps(picker)
                 picker.panel.close()
             }
         }

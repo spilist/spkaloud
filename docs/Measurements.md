@@ -10,6 +10,19 @@ With the five-second sample as SPKA_HOME input, run `spka around latest 1958 --o
 
 An hour of synthetic index entries at one equal-score candidate per second previously returned 24 timestamps between 0 and 23 seconds. The new selection reached all twelve five-minute windows. This measures index selection only.
 
+### Opening a long timeline
+
+Run `make measure-review`. The input copies the five-second synthetic movie and varies only the timeline metadata. It uses five events per second including one note per minute, one indexed change every 400 ms and alternating loud and quiet seconds. A temporary folder supplies the menu's input. This measures the CLI pipe, AppKit construction and viewport calculations. It excludes video playback, actual drawing and human reaction time.
+
+Medians in milliseconds on one Mac, from 2cf9d17 to the buffered reader and grouped menus. Five opens, 25 full-width zoom changes and 125 zoom changes near one minute per length. The baseline used the same harness with the old menu reader exposed and no menu depth assertion. Runs were separate and system load varied.
+
+| Minutes | CLI through decoding | Window and layout | Full zoom | Minute zoom |
+|---:|---:|---:|---:|---:|
+| 30 | 69.57 → 31.05 | 54.40 → 34.27 | 1.370 → 0.342 | 0.088 → 0.025 |
+| 480 | 4506.68 → 370.95 | 309.91 → 38.61 | 21.931 → 3.895 | 0.558 → 0.024 |
+
+First window setup can take longer. The largest 30-minute window construction time was 124.70 ms before and 139.86 ms after. The synthetic 480-minute run reached the last of 480 notes and 14,400 sound ranges. Each open menu holds up to 32 choices plus a pull-down title.
+
 ### Sound beyond the shortlist
 
 Run `make binaries` and `python3 tools/Listening.py`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.

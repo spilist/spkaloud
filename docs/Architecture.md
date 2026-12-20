@@ -17,7 +17,8 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [evidence.rs](../src/evidence.rs) | Candidate ranking, action alignment, media references and incident folders |
 | [Visual.swift](../native/Visual.swift) | One change detector for capture buffers and local movies |
 | [Annotation.swift](../native/Annotation.swift) | A frozen frame from the active recording |
-| [RangePicker.swift](../native/RangePicker.swift) | Player, timeline and the selected disclosure scope |
+| [RangePicker.swift](../native/RangePicker.swift) | Player, jump menus and export choices |
+| [Track.swift](../native/Track.swift) | Visible timeline, playhead, zoom and the selected disclosure scope |
 | [Menu.swift](../native/Menu.swift) | Localized UI, shortcut, accessibility preferences and clipboard |
 | [Selection.swift](../native/Selection.swift) and [Start.swift](../native/Start.swift) | System picker, region geometry, permission prompts and confirmation |
 | [Capture.swift](../native/Capture.swift) and [Media.swift](../native/Media.swift) | Apple capture, encoding, frame sampling and media export |
@@ -76,7 +77,7 @@ A single time parser accepts integer milliseconds or minutes and seconds. Events
 
 Rust joins adjacent meter bins at or above −50 dBFS in `soundMs`. Missing bins break a run. Only whole bins inside the request qualify, including a shortened last bin at the recording end. `moments` uses stored one-second peaks independently of the ranked onsets. The player uses the displayed meter resolution, which can be finer on short recordings. Decoded mono PCM is split at meter boundaries even for a one-second interval. Live capture still attributes each buffer to its start. Jumping moves the cursor and pauses playback. It leaves both export handles alone.
 
-The CLI resolves the requested input and prepares the timeline before launching the review window with `spka open`. It sends the selected time and timeline via a pipe. No additional status item or global shortcut is registered. The recent menu defers thumbnail decoding until opened. The timeline merges visual changes, audio peaks and action dots into screen columns and rebuilds them when the viewport changes. A new hover cancels its predecessor.
+The CLI resolves the requested input and prepares the timeline before launching the review window with `spka open`. It sends the selected time and timeline via a pipe. No additional status item or global shortcut is registered. The recent menu defers thumbnail decoding until opened. The menu scans each new pipe chunk for the next line terminator. It builds note and sound menus by timestamp group on demand. Rust sends ticks ordered by event time. The track binary searches the visible slices of ticks and changes, indexes audio by interval and groups these samples into screen columns on viewport changes. All visible notes survive grouping. A new hover cancels its predecessor.
 
 See [verification](Verification.md) for the executable rules and their limits.
 
