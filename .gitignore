@@ -20,4 +20,5 @@ manifest.json
 !site/assets/demo/compare/after/voice.wav
 
 /site/dist/
+.wrangler/
 /.local/
