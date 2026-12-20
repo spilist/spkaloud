@@ -1,6 +1,6 @@
 # spkaloud
 
-[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Measurements](#measurements) · [llms.txt](https://spkaloud.stdy.blog/llms.txt) · [MIT](LICENSE)
+[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Storage](#app-and-recording-sizes) · [MIT](LICENSE)
 
 **Record your Mac screen and voice. Show your agent what happened before and after a problem.**
 
@@ -8,9 +8,7 @@
 
 [![Open the sample showing slide 18 at 1.8 s and slide 1 at 2.2 s](docs/media/review.png)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4)
 
-[5-second sample · 69 kB](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4) · [Review it with your agent](#cli)
-
-The app keeps recordings and events local. It copies instructions and a path to the clipboard. Check where your agent processes files before pasting.
+[5-second sample · 69 kB](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/sample/2026-12-17-06-04-46-633/recording.mp4) · [Share a clip](#review-the-feedback)
 
 ## Install
 
@@ -26,12 +24,12 @@ spka --version
 spka menu
 ```
 
-Look for the speech bubble in the menu bar. Quit before running `brew upgrade spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
-
-**Development build 0.6.0-dev** adds sound cues, playback progress, resume and checks for changed files on export. To try these examples, quit the installed menu and run `make run` from the checkout. Use `target/local/spkaloud Dev.app/Contents/MacOS/spka` for its CLI.
+Open the speech bubble in the menu bar to start.
 
 <details>
-<summary>Build without Homebrew</summary>
+<summary>Update, uninstall or build from source</summary>
+
+Look for the speech bubble in the menu bar. Quit before running `brew upgrade spilist/spkaloud/spkaloud`. Rebuilding a locally signed app can trigger new permission prompts. Uninstall with `brew uninstall spilist/spkaloud/spkaloud`. Recordings stay in `~/Movies/spkaloud`.
 
 Install [Rust 1.89+](https://rustup.rs/), Git and Make. The first build needs internet access. Lean, Java and FFmpeg are unnecessary at runtime.
 
@@ -46,17 +44,37 @@ The app installs in `~/Applications`. Add `~/.local/bin` to your PATH for the CL
 
 For local development, quit any running copy and use `make run DEBUG=1`. Look for **Dev · Debug** under Quit. Both `make run` and `make install` use the sole valid Apple Development identity when available. With none, they default to ad hoc signing. With several, set `SIGN_IDENTITY` to a certificate fingerprint or `-` for ad hoc signing. Unlock the login keychain if prompted. Changing from ad hoc signing can require fresh permissions. An incompatible update of a certificate-signed copy stops before replacement. Run `make run` after quitting to disable diagnostics.
 
+**Development build 0.6.0-dev** adds sound cues, playback progress, resume and checks for changed files on export. To try these examples, quit the installed menu and run `make run` from the checkout. Use `target/local/spkaloud Dev.app/Contents/MacOS/spka` for its CLI.
+
 </details>
 
-## Record your first minute
+## App and recording sizes
 
-[![Choose a window, narrate, stop and copy a review request](docs/media/guide-en.png)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4)
+The spkaloud 0.5.0 app takes about 2 MB on your Mac.
+
+| Recording time | MP4 size |
+|---|---:|
+| 1 minute | 5.7 MB |
+| 10 minutes | 55.2 MB |
+| 30 minutes | About 166 MB |
+| 1 hour | About 331 MB |
+
+We recorded scrolling text at 2560 × 1440 with sound. The 30-minute and one-hour estimates use the rate from the 10-minute recording. Size varies with motion, resolution and sound.
+
+## Record a window
+
+1. Click the speech bubble in the menu bar. Turn on **Microphone** to narrate.
+2. Choose **Window…**, then select the window you want to show. When the timer starts, repeat the action and say what you expected.
+3. Press **⌃⌥S** to stop. The recording stays in `~/Movies/spkaloud`.
+
+[![Choose a window, narrate, stop and review the recording](docs/media/guide-en.png)](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4)
+
+Missed the moment? Press **⌃⌥A** while recording. Before drawing, use **←** or **→** to look back up to five seconds. Draw a box and press **Return** to save or **Esc** to cancel.
+
+<details>
+<summary>Permissions, recording scope and shortcuts</summary>
 
 [12-second silent walkthrough](https://github.com/spilist/spkaloud/raw/refs/heads/main/docs/media/guide-en.mp4) · Choose **Window…** for one window or **Application…** for multiple windows on the same display. Drag to record a **Selected Portion…** or press Esc to cancel. Stop with **⌃⌥S** or the menu.
-
-### Point to the problem
-
-The menu bar shows the timer and **Note ⌃⌥A** when the shortcut is available. While recording, press **⌃⌥A** or choose **Annotate Frame…**. If the moment just passed, use **← / →** before drawing to choose a recent scene. Arrows appear when earlier previews are available, up to five seconds back. Drag a rectangle and press **Return**. Type a note first if useful, or just keep talking. **Esc** cancels. The microphone stays on if enabled. The underlying app can keep changing.
 
 When the menu bar is hidden, a small indicator can show elapsed time and the available shortcut over a captured window or a verified separate app. Display and region recordings keep the status in the menu bar to avoid filming the indicator.
 
@@ -73,15 +91,20 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 
 The development and installed apps have separate Input Monitoring permissions. Choose **Interactions → Request Access for This App…**. If no prompt appears, use **Show This App in Finder**, allow that copy in System Settings and relaunch it. During recording, `input: off` in `spka status` means that session has no interaction log.
 
+</details>
+
 ## Review the feedback
 
-After stopping, choose **Copy Original Review Request** and paste into a local agent. The request points to the recording folder including its events.
+**Send a clip.** Open **Review Recording…**. Drag the two handles around the part you need and press **Space** to check it. Choose **Video + Sound** or **Silent Video**, then **Save…**. The original stays intact.
 
-For an excerpt, choose **Review Recording…**. Pick an earlier session in **Recent Recordings** or select **Open Movie or Folder…** for a recording folder, an excerpt folder or a local MOV or MP4. Selecting a folder includes its events. Selecting only the movie skips them.
+**Ask an agent on this Mac.** Choose **Save & Copy Request…** for the selection or **Copy Original Review Request** for the entire recording and its event log. Paste the request into your agent. The clipboard contains instructions and local paths. Check where the agent processes files before pasting.
 
-Open Recent Recordings for thumbnails and audio levels. Hold ⌥ while choosing a recording to copy its original review request. Hover over the timeline to preview, pinch to zoom and scroll sideways to pan. **Select All** restores the full timeline and keeps your place.
+<details>
+<summary>Review controls and playback in 0.6.0-dev</summary>
 
-![Synthetic timeline with a 0.9–3.6 second selection and a blue playback mark up to 2 seconds](docs/media/controls-en.png)
+Open **Recent Recordings** to see a thumbnail, duration and MP4 size for each recording. Hold ⌥ while choosing a recording to copy its original review request. Hover over the timeline to preview, pinch to zoom and scroll sideways to pan. **Select All** restores the full timeline and keeps your place.
+
+![Position 00:02.000 within a 2.7-second selection from 00:00.900 to 00:03.600](docs/media/controls-en.png)
 
 **Unplayed sound** plays from the first remaining sound in your selection. It keeps the pauses that follow. The line under the waveform shows measured sound played with audio enabled. The counter skips unavailable audio and the player flags it separately. **Recording gaps** takes you to missing input marked in red.
 
@@ -91,45 +114,41 @@ Reopen the same recording from the menu to return to your last position, zoom, s
 2. Choose video with sound, silent video, audio alone or a movie with its events. Choices depend on the tracks available.
 3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice and may contain data supplied by other apps.
 
-> Find where I described a problem. Compare the screen before and after. Separate what I said from what you saw and what you inferred. Tell me if you couldn't hear the audio.
-
 Check the picture and sound before sharing externally. You can attach MP4 in clients with [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding). Audio delivery depends on the model and client. Export an H.264 copy if HEVC is unsupported.
+
+</details>
 
 ## CLI
 
-**Try the sample without capture permissions.** Run this from a [checkout](https://github.com/spilist/spkaloud) with `spka` on your PATH. The production encoder recorded synthetic frames and an eSpeak voice. Host events place the preview closing at 1.958 s and the editor returning to slide 1 at 2.121 s.
+Run the five-second sample from the repository root with `spka` on your PATH. It uses a synthetic screen and voice and needs no capture permissions.
 
 ```sh
 (
   export SPKA_HOME="$PWD/docs/sample"
-  spka inspect latest
-  spka moments latest
-  spka around latest 1958
-  spka review latest --out pages
-  spka overview latest overview.png
-  spka events latest 1800 2200
-  spka frame latest 1800 before.png
-  spka frame latest 2200 after.png
-  spka clip latest 1550 2000 cut
-  spka compare latest ./cut
+  spka clip latest 00:01.550 00:02.600 cut &&
+  spka compare latest ./cut --event closePreview --out pair &&
+  open pair/comparison.html
 )
 ```
 
-The last command matches `closePreview` at 1.958 s in the recording to 0.408 s in the cut. Both inputs use the same review commands. This checks alignment. To verify a fix, compare with a second recording and inspect the resulting screen.
+The preview closes at **00:01.958** in the original and **00:00.408** in the clip. To compare a fix, use a second recording of the same action.
 
-[See the contact sheet produced by these commands](docs/media/overview.png)
+[See frames from the original recording](docs/media/overview.png)
+
+<details>
+<summary>Review, export and host commands</summary>
 
 **For agents** · Prefer the recording the user named. `spka inspect latest` returns one JSON line for the newest complete session with ID, paths, peak dBFS, event counts and notes. Pin that ID for subsequent calls. `events ID START END` includes the start and excludes the end in milliseconds. `frame` refuses to overwrite a file. Start a capture or upload content only when asked.
 
 | Review one session | Command |
 |---|---|
-| Open the review window at an exact time | `spka open "$ID" 0:01.958` |
-| Keep evidence inside a chosen interval | `spka around "$ID" 1958 1900 2100` |
+| Open the review window at an exact time | `spka open "$ID" 00:01.958` |
+| Keep evidence inside a chosen interval | `spka around "$ID" 00:01.958 00:01.900 00:02.100` |
 | Find bursts of changes or interaction | `spka moments "$ID" 0:01 0:04` |
-| Extract frames, audio and an action summary | `spka around "$ID" 1958 --out evidence` |
-| Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 1958 2430 --out pair` |
+| Extract frames, audio and an action summary | `spka around "$ID" 00:01.958 --out evidence` |
+| Align the same action before and after a fix | `spka compare "$BEFORE" "$AFTER" 00:01.958 00:02.430 --out pair` |
 | Match one shared host event | `spka compare "$BEFORE" "$AFTER" --event request.sent` |
-| Omit sound and events | `spka silent "$ID" 1000 3000 cut.mp4` |
+| Omit sound and events | `spka silent "$ID" 00:01 00:03 cut.mp4` |
 | Compare sampled changes, actions and mic levels in up to 12 windows | `spka overview "$ID" sheet.png` |
 | Listen to the microphone alone | `spka audio "$ID" 0:01 0:04 voice.wav` |
 | Save video and events relative to the start of the excerpt | `spka clip "$ID" 0:01 0:04 excerpt` |
@@ -193,34 +212,8 @@ Stop sending events if the session changes. Retrying a lost reply can duplicate 
 
 `spka list` includes incomplete sessions. `spka latest` selects the newest valid recording. `spka actions` reads settings. Use `spka actions on` or `off` to change them.
 
-`moments` prioritizes explicit annotations. The `rect` on an `annotation` event contains x, y, width and height as fractions measured from the top left. At the exact event time, e.g. `spka around "$ID" 1250 --out detail`, the output includes one crop per mark in log order (`region-1.png`, `region-2.png`, …) alongside the original frames.
+`moments` prioritizes explicit annotations. The `rect` on an `annotation` event contains x, y, width and height as fractions measured from the top left. At the exact event time, e.g. `spka around "$ID" 00:01.250 --out detail`, the output includes one crop per mark in log order (`region-1.png`, `region-2.png`, …) alongside the original frames.
 
-## Measurements
+</details>
 
-**5.70 MB for a minute of scrolling text.** The recorder encoded a synthetic 2560 × 1440 desktop at 10 fps with a 48 kHz tone. No video drops were reported. Real size depends on motion, resolution and sound.
-
-| Measured on an Apple M1 Max | Result |
-|---|---:|
-| App, CLI, helper and icon | 2.19 MB |
-| Synthetic one-minute video with 200 ms popups | 20 of 20 sampled |
-| Scan time with a blinking distractor | 1.49 s |
-| CLI status median | 3.86 ms |
-| Host event write median | 7.22 ms |
-
-The 1280 × 720 fixture repeats one kind of popup at 10 fps. Detecting real product defects is a separate question. The bundle and CLI numbers are from 0.6.0-dev. Each command ran 50 times in each of five synthetic sessions. The table shows the median of the five session medians.
-
-[100 cycles, recording CPU and estimated power, accelerated 15-minute workload](docs/Measurements.md)
-
-## What the implementation guarantees
-
-Rust owns sessions, commands and archives. Swift uses AppKit, ScreenCaptureKit and AVFoundation. Lean 4 generates executable rules for both languages. TLA+ checks the ordering of concurrent steps in a finite model.
-
-- **Selection** starts with the chosen action. Area selection requests a drag before screen lookup. The crop must fit the display.
-- **Readiness** requires video and, when requested, microphone samples. The interactive setup gate requires confirmation before constructing the recorder.
-- **Pointer bounds** for screens and areas are independent of window metadata. App and window recordings omit points if ownership cannot be verified.
-- **Scope** limits automatic command events to app and window sessions.
-- **Completion** requires a positive duration and a nonempty file whose byte count matches its manifest. The model checks that acknowledgements follow saves and publication follows media completion.
-
-These claims cover the generated rules and the modeled protocol. OS permissions, physical capture, the code generators themselves and power-loss durability are outside those proofs.
-
-[Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture](docs/Architecture.md) · [Verification](docs/Verification.md) · [Design references](docs/Research.md)
+[llms.txt](https://spkaloud.stdy.blog/llms.txt) · [Development and measurements](docs/Measurements.md) · [Principles](docs/Principles.md) · [Architecture](docs/Architecture.md) · [Verification](docs/Verification.md) · [Design references](docs/Research.md)

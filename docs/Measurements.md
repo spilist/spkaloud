@@ -2,7 +2,18 @@
 
 [한국어](Measurements.ko.md) · [README](../README.md)
 
-Current encoding targets HEVC at 900 kb/s and AAC at 48 kb/s. The 0.6.0-dev ad hoc bundle measured 2,192,810 bytes on Apple M1 Max. Each of five runs of the `make measure` tool made 50 calls per command. The median of the five run medians was 3.858 ms for status and 7.221 ms for a synced host event. Per-run p95 values ranged from 6.343 to 21.247 ms for status and 9.832 to 17.020 ms for events. The five-second synthetic MP4 had a median size of 294,603 bytes with zero reported video drops in all runs.
+[App and recording sizes](../README.md#app-and-recording-sizes) covers the stable release. This page records how the samples were made and how to repeat the development checks.
+
+## Development build
+
+On an Apple M1 Max the ad hoc 0.6.0-dev bundle grew from 2,192,810 bytes at 50426d2 to 2,198,618 at 0d54333. HEVC targets 900 kb/s and mono AAC targets 48 kb/s.
+
+| Build | Status median | Status p95 range | Synced event median | Event p95 range |
+|---|---:|---:|---:|---:|
+| 50426d2 | 5.518 ms | 10.573–25.508 ms | 9.087 ms | 11.974–29.626 ms |
+| 0d54333 | 3.546 ms | 3.940–31.348 ms | 9.819 ms | 9.797–35.580 ms |
+
+Five pairs ran the same `target/measure` harness with the same five-second synthetic input. Build order alternated. Each session timed 50 calls per command, including process startup. The table gives the middle of the five medians and the range of per-run p95s. System load varied. The MP4 median was 294,603 bytes for both builds, with no reported video drops in ten sessions.
 
 The three executables from `make binaries` grew from 1,890,056 bytes at 2cf9d17 to 2,017,224 bytes at 733213f on the same Mac. The menu accounted for 110,400 of the additional 127,168 bytes. These totals exclude the icon, bundle metadata and final signing.
 
@@ -124,7 +135,11 @@ make model TLA_JAR=/absolute/path/to/tla2tools.jar
 
 ## Scrolling text
 
-After `make check`, run `bash tools/Profile.sh` with FFmpeg including drawtext. The script feeds the production encoder a 60-second 2560 × 1440 scrolling chart of 20 px text at 10 fps with a tone. The last two seconds hold the picture. The 5,701,942-byte MP4 had zero reported video drops. At 30.5 seconds optional Tesseract matched 38 repetitions of the test phrase. This is a legibility sample, not a recognition rate. The input is decoded from disk. ScreenCaptureKit, live microphone delivery and personal footage are outside this measurement.
+The signed 0.5.0 app on this Mac totaled 2,103,922 bytes. An ad hoc bundle from the v0.5.0 tag totaled 2,049,062 bytes. Both count the regular files inside the bundle. The README rounds to the nearest decimal MB.
+
+The v0.5.0 fixture build produced 5,701,870 bytes in one minute and 55,180,364 bytes in ten minutes, with zero reported video drops in both runs. The MP4 counts exclude sidecar files. The 30-minute and one-hour estimates multiply the ten-minute byte count by three and six before rounding.
+
+Use the tag's `make check` fixture binaries with `bash tools/Profile.sh` and FFmpeg with drawtext. Repeat with `-t 600` in place of `-t 60`. The encoder gets synthetic scrolling 20 px text at 2560 × 1440 and 10 fps plus a 440 Hz tone at 48 kHz. The final two seconds hold the picture. In both runs Tesseract matched 38 repetitions of the test phrase at `00:30.500`. The input comes from a file. Live screen capture and microphone delivery remain unmeasured here.
 
 ## Short incidents
 
