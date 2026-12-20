@@ -8,6 +8,8 @@ use std::{
     process::{Child, Stdio},
 };
 
+pub const SIGNAL_DB: i64 = -50;
+
 #[derive(Default)]
 pub struct Counts {
     pub pointer: u64,
@@ -179,11 +181,15 @@ fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
         }
         if let Some(levels) = sound["seconds"].as_array() {
             let quiet = levels
-                .split(|v| v.as_i64().is_none_or(|db| db >= -50))
+                .split(|v| v.as_i64().is_none_or(|db| db >= SIGNAL_DB))
                 .map(<[_]>::len)
                 .max()
                 .unwrap_or(0);
-            if quiet >= 30 && summary["peakDbFS"].as_i64().is_some_and(|db| db >= -50) {
+            if quiet >= 30
+                && summary["peakDbFS"]
+                    .as_i64()
+                    .is_some_and(|db| db >= SIGNAL_DB)
+            {
                 notes.push("quietStretch");
             }
             summary["levels"] = sound["seconds"].take();
@@ -192,7 +198,7 @@ fn recording(dir: &Path, mut summary: Value) -> Result<Value> {
             summary["highMicMs"] = sound["hotMs"].clone();
         }
         match summary["peakDbFS"].as_i64() {
-            Some(db) if db < -50 => notes.push("quietMic"),
+            Some(db) if db < SIGNAL_DB => notes.push("quietMic"),
             None => notes.push("unmeasuredMic"),
             _ => (),
         }
@@ -394,7 +400,7 @@ pub fn windows(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
                         samples
                             .iter()
                             .filter_map(Value::as_i64)
-                            .filter(|db| *db >= -50)
+                            .filter(|db| *db >= SIGNAL_DB)
                             .count()
                     );
                 }

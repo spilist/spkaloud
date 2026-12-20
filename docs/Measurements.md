@@ -10,6 +10,12 @@ With the five-second sample as SPKA_HOME input, run `spka around latest 1958 --o
 
 An hour of synthetic index entries at one equal-score candidate per second previously returned 24 timestamps between 0 and 23 seconds. The new selection reached all twelve five-minute windows. This measures index selection only.
 
+### Sound beyond the shortlist
+
+Run `make binaries` and `python3 tools/Listening.py`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.
+
+Two one-second peak scans of the same movie agreed after splitting decoded buffers at bin boundaries. Before the change, different runs included only seven or eight complete samples with the extra ranges. With precomputed indexes, seven `moments` calls produced a median of 12.85 ms and 2,005 bytes of JSON in one run. Machine load was uncontrolled.
+
 ### Lossless review audio
 
 Run `spka review INPUT --all --out pages`, then repeat with `--all --flac --out pages`. Use the returned paths. The same local 65-second test movie was reviewed in both formats for each row. The video was black at 2 fps. Each audio track looped the synthetic sample, encoded as mono AAC. Figures sum both output pages including overlap.

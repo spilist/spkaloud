@@ -86,6 +86,16 @@ theorem nearPeakRatio (score peak : Nat) :
 def validWindow {N : Type} {B : Sort _} (both : B → B → B) (le lt : N → N → B)
     (lo hi duration : N) := both (lt lo hi) (le hi duration)
 
+theorem joinedWindows (lo a b c hi ms : Nat) (lower : lo ≤ a)
+    (first : validWindow And (· ≤ ·) (· < ·) a b hi)
+    (second : validWindow And (· ≤ ·) (· < ·) b c hi) :
+    (inInterval And (· ≤ ·) (· < ·) ms a c ↔
+      inInterval And (· ≤ ·) (· < ·) ms a b ∨ inInterval And (· ≤ ·) (· < ·) ms b c) ∧
+    (inInterval And (· ≤ ·) (· < ·) ms a c → inInterval And (· ≤ ·) (· < ·) ms lo hi) := by
+  unfold validWindow at first second
+  unfold inInterval
+  omega
+
 def offset {N : Type} (sub : N → N → N) (ms lo : N) := sub ms lo
 
 theorem rebased (ms lo hi duration : Nat)

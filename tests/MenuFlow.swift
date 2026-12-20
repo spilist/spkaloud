@@ -124,6 +124,14 @@ import AppKit
                     try? await Task.sleep(for:.milliseconds(50))
                 }
                 precondition(!caption.isHidden && caption.stringValue == "여기")
+                let soundMenu = controls.compactMap { $0 as? NSPopUpButton }.last(where: { $0.pullsDown })!.menu!
+                precondition(soundMenu !== menu && summary.soundMs?.first?.first == 0)
+                track.start = 500
+                track.end = 3200
+                soundMenu.performActionForItem(at:1)
+                precondition(track.cursor == 0 && track.start == 500 && track.end == 3200)
+                track.start = 0
+                track.end = track.duration
                 panel.performClose(nil)
             }
             let closed = await picker.choose()

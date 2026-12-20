@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 struct Response: Decodable {
     let focusMs:Int?
     let intervalMs:Int?
+    let soundMs:[[Int]]?
     let levels:[Int?]?
     let ticks:[Tick]?
     let changes:[[Int]]?

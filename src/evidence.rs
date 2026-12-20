@@ -50,6 +50,39 @@ fn changes(summary: &Value, lo: u64, hi: u64) -> Result<Vec<[u64; 2]>> {
         .collect())
 }
 
+fn append_range(ranges: &mut Vec<[u64; 2]>, start: u64, end: u64) {
+    match ranges.last_mut() {
+        Some(prev) if prev[1] == start => prev[1] = end,
+        _ => ranges.push([start, end]),
+    }
+}
+
+fn sound_ranges(
+    levels: &Value,
+    step: u64,
+    lo: u64,
+    hi: u64,
+    duration: u64,
+) -> Option<Vec<[u64; 2]>> {
+    let mut ranges = Vec::<[u64; 2]>::new();
+    let samples = levels.as_array()?;
+    let mut measured = false;
+    for (index, sample) in samples.iter().enumerate().skip(lo.div_ceil(step) as usize) {
+        let start = index as u64 * step;
+        let end = (start + step).min(duration);
+        if !policy::valid_window(start, end, hi) {
+            break;
+        }
+        let Some(db) = sample.as_i64() else { continue };
+        measured = true;
+        if db < review::SIGNAL_DB {
+            continue;
+        }
+        append_range(&mut ranges, start, end);
+    }
+    measured.then_some(ranges)
+}
+
 pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
     let mut summary = review::read(root, id)?;
     let end = duration(&summary)?;
@@ -57,6 +90,7 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
         ensure!(time < end, "Time outside recording");
         summary["focusMs"] = json!(time);
     }
+    let mut step = 1000;
     if summary["microphone"] == true
         && (end <= 180_000 || summary["levels"].is_null() && end <= 1_800_000)
     {
@@ -67,9 +101,11 @@ pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
             &[interval.to_string()],
         ) {
             summary["levels"] = levels;
+            step = interval;
             summary["intervalMs"] = interval.into();
         }
     }
+    summary["soundMs"] = json!(sound_ranges(&summary["levels"], step, 0, end, end));
     let mut ticks = Vec::new();
     let mut drag = None;
     actions(&summary, 0, end, |row, ms| {
@@ -212,7 +248,7 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
     }
     println!(
         "{}",
-        json!({"sampled":true,"annotations":annotations, "outsideDefaultWindowsMs":gaps,"sequential":["review",s["id"],lo.to_string(),hi.to_string()],
+        json!({"sampled":true,"annotations":annotations, "outsideDefaultWindowsMs":gaps,"soundMs":sound_ranges(&s["levels"],1000,lo,hi,end),"sequential":["review",s["id"],lo.to_string(),hi.to_string()],
         "id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
         "moments":rows.into_iter().map(|r|r.3).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
         "coverage":review::coverage(&s),
@@ -919,10 +955,7 @@ fn guide(page: &mut Value, compact: bool, batch: bool) {
         if window["audioWithoutIndexedChange"] == true {
             let start = window["fromMs"].as_u64().unwrap();
             let end = window["toMs"].as_u64().unwrap();
-            match listen.last_mut() {
-                Some(prev) if prev[1] == start => prev[1] = end,
-                _ => listen.push([start, end]),
-            }
+            append_range(&mut listen, start, end);
         }
     }
     let host = windows
@@ -1191,5 +1224,24 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             return Ok(());
         }
         cursor = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sound_uses_only_whole_authorized_bins_and_stops_at_unknown_samples() {
+        let levels = json!([-3, -50, -49, null, -1, -51, -3]);
+        let ranges = |lo, hi| sound_ranges(&levels, 1000, lo, hi, 6200);
+        assert_eq!(
+            ranges(1, 6200),
+            Some(vec![[1000, 3000], [4000, 5000], [6000, 6200]])
+        );
+        assert_eq!(ranges(1000, 2999), Some(vec![[1000, 2000]]));
+        assert_eq!(ranges(3000, 4000), None);
+        assert_eq!(ranges(5000, 6000), Some(vec![]));
+        assert_eq!(ranges(6000, 6199), None);
     }
 }

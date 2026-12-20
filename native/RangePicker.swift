@@ -315,23 +315,35 @@ private func clockLabel(_ ms:Int) -> String {
             return stack
         }
         var controls:[NSView] = [play,time,NSView()]
-        if !notes.isEmpty {
-            let jumps = NSPopUpButton(frame:.zero,pullsDown:true)
-            jumps.addItem(withTitle:label("메모 ","Notes ")+String(notes.count))
-            for (index,note) in notes.enumerated() {
-                let text = note.text?.prefix(36) ?? ""
-                let title = clockLabel(note.ms)+(text.isEmpty ? "" : "   "+text)
-                let item = NSMenuItem(title:title,action:#selector(jump(_:)),keyEquivalent:"")
-                item.tag = index
+        func jumps(_ title:String,_ count:Int,_ action:Selector,_ entry:(Int)->(String,Int)) {
+            let menu = NSPopUpButton(frame:.zero,pullsDown:true)
+            menu.addItem(withTitle:title+String(count))
+            for index in 0..<count {
+                let (name,tag) = entry(index)
+                let item = NSMenuItem(title:name,action:action,keyEquivalent:"")
+                item.tag = tag
                 item.target = self
-                jumps.menu?.addItem(item)
+                menu.menu?.addItem(item)
             }
-            jumps.widthAnchor.constraint(equalToConstant:104).isActive = true
-            controls.append(jumps)
+            menu.widthAnchor.constraint(equalToConstant:96).isActive = true
+            controls.append(menu)
+        }
+        if !notes.isEmpty {
+            jumps(label("메모 ","Notes "),notes.count,#selector(jump(_:))) { index in
+                let note = notes[index]
+                let text = note.text?.prefix(36) ?? ""
+                return (clockLabel(note.ms)+(text.isEmpty ? "" : "   "+text),index)
+            }
             let back = button(NSButton(),"",#selector(replay))
             back.image = NSImage(systemSymbolName:"gobackward.5",accessibilityDescription:label("5초 전부터 재생","Play from 5 seconds earlier"))
             back.toolTip = label("5초 전부터 재생","Play from 5 seconds earlier")
             controls.append(back)
+        }
+        if sound, let ranges = summary.soundMs, !ranges.isEmpty, ranges.allSatisfy({ $0.count == 2 }) {
+            jumps(label("소리 ","Sound "),ranges.count,#selector(jumpSound(_:))) { index in
+                let range = ranges[index]
+                return (clockLabel(range[0])+" – "+clockLabel(range[1]),range[0])
+            }
         }
         let transport = row(controls+[reset],77)
         let actions = row([type,NSView(),copy,save],12)
@@ -429,6 +441,11 @@ private func clockLabel(_ ms:Int) -> String {
     @objc private func jump(_ sender:NSMenuItem) {
         chosenNote = notes[sender.tag]
         track.select(notes[sender.tag].ms)
+        panel.makeFirstResponder(track)
+    }
+    @objc private func jumpSound(_ sender:NSMenuItem) {
+        chosenNote = nil
+        track.select(sender.tag)
         panel.makeFirstResponder(track)
     }
     @objc private func replay() {
