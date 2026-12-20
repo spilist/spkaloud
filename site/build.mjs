@@ -846,6 +846,21 @@ function main() {
 
   writeOut("index.html", renderLanding("en", version));
   writeOut("ko/index.html", renderLanding("ko", version));
+  writeOut(
+    "404.html",
+    renderLayout({
+      lang: "en",
+      version,
+      title: "Page not found — spkaloud",
+      description: "Page not found on spkaloud.stdy.blog",
+      canonicalPath: "/404.html",
+      enPath: "/",
+      koPath: "/ko/",
+      altMdPath: "/llms.txt",
+      currentNav: "",
+      bodyHtml: `<section class="hero"><div class="container"><h1>Page not found</h1><p class="hero-sub">The requested page does not exist. Use the links below or fetch <code>/llms.txt</code> for the complete map.</p><div class="hero-cta"><a class="btn btn-primary" href="/">Home (EN)</a><a class="btn" href="/ko/">홈 (한국어)</a><a class="btn" href="/docs/">Docs</a><a class="btn" href="/llms.txt">llms.txt</a></div></div></section>`,
+    })
+  );
 
   const sitemapUrls = ["/", "/ko/"];
   for (const lang of ["en", "ko"]) {
@@ -885,14 +900,6 @@ function main() {
   Referrer-Policy: strict-origin-when-cross-origin
 
 /*.md
-  Content-Type: text/markdown; charset=utf-8
-  Cache-Control: public, max-age=300
-
-/docs/*.md
-  Content-Type: text/markdown; charset=utf-8
-  Cache-Control: public, max-age=300
-
-/ko/docs/*.md
   Content-Type: text/markdown; charset=utf-8
   Cache-Control: public, max-age=300
 

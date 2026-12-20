@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { onRequest } from "../functions/_middleware.js";
+import worker from "../worker/index.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -57,6 +57,7 @@ async function checkStaticAndFalsifiability() {
   for (const required of [
     "index.html",
     "ko/index.html",
+    "404.html",
     "docs/index.html",
     "ko/docs/index.html",
     "docs/cli.md",
@@ -162,11 +163,7 @@ async function checkCloudflareMiddleware() {
     const request = new Request(`https://spkaloud.stdy.blog${pathname}`, {
       headers: accept ? { Accept: accept } : {},
     });
-    return onRequest({
-      request,
-      env: { ASSETS: { fetch: fetchAsset } },
-      next: () => fetchAsset(request),
-    });
+    return worker.fetch(request, { ASSETS: { fetch: fetchAsset } });
   };
 
   const html = await invoke("/docs/cli/", "text/html");
@@ -179,10 +176,22 @@ async function checkCloudflareMiddleware() {
     "Middleware ignored q-value preference for text/html over text/markdown"
   );
 
+  const htmlPreferredRewritten = await invoke("/docs/cli/.md", "text/html;q=1.0, text/markdown;q=0.2, */*;q=0.1");
+  assert(
+    htmlPreferredRewritten.status === 200 && (htmlPreferredRewritten.headers.get("content-type") || "").includes("text/html"),
+    "Worker failed to restore HTML when zone rule appended /.md despite q(html) > q(markdown)"
+  );
+
   const md = await invoke("/docs/cli", "text/markdown");
   assert(md.status === 200 && (md.headers.get("content-type") || "").includes("text/markdown"), "Middleware Markdown negotiation failed");
   assert((md.headers.get("link") || "").includes("/docs/cli.md"), "Middleware missing canonical Link header");
   assert((await md.text()).includes("# CLI Reference"), "Middleware returned wrong Markdown content");
+
+  const zoneRewritten = await invoke("/docs/cli/.md", "text/markdown");
+  assert(zoneRewritten.status === 200 && (await zoneRewritten.text()).includes("# CLI Reference"), "Zone-rewritten /docs/cli/.md failed");
+
+  const rootRewritten = await invoke("/.md", "text/markdown");
+  assert(rootRewritten.status === 200 && (await rootRewritten.text()).includes("# spkaloud"), "Zone-rewritten /.md failed");
 
   const mdPreferred = await invoke("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5");
   assert(

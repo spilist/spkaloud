@@ -23,7 +23,13 @@ export function wantsMarkdown(acceptHeader = "") {
 }
 
 export function markdownTarget(pathname) {
-  const clean = pathname.replace(/\/+$/, "") || "/";
+  let clean = pathname;
+  if (clean.endsWith("/.md")) {
+    clean = clean.slice(0, -"/.md".length) || "/";
+  } else if (clean === "/ko.md") {
+    clean = "/ko";
+  }
+  clean = clean.replace(/\/+$/, "") || "/";
   if (clean === "/") return "/llms.txt";
   if (clean === "/ko") return "/ko/llms.txt";
   if (clean === "/docs") return "/docs/index.md";

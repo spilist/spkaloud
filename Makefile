@@ -125,8 +125,4 @@ site-check: site
 site-serve: site
 	node site/scripts/serve.mjs
 site-deploy: site-check
-	@set -eu; \
-	if test "$$(launchctl managername 2>/dev/null || true)" = "Background" && test -z "$${CLOUDFLARE_API_TOKEN:-}"; then \
-		echo "Run make site-deploy from a logged-in Mac GUI terminal (macOS Keychain blocks cf in Background sessions), or set CLOUDFLARE_API_TOKEN." >&2; exit 1; \
-	fi; \
-	cd site && cf pages deploy dist
+	@set -eu; cd site && npx --yes wrangler deploy

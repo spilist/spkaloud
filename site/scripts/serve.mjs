@@ -2,7 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { wantsMarkdown, markdownTarget, markdownNotFound } from "../functions/negotiate.js";
+import { wantsMarkdown, markdownTarget, markdownNotFound } from "../worker/negotiate.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, "../dist");
