@@ -31,6 +31,7 @@ struct LoadedAssets {
     let overviewSheet: CGImage
     let controlsEn: CGImage
     let controlsKo: CGImage
+    let realComparison: CGImage
 
     func controls(_ locale: LocaleCode) -> CGImage {
         locale == .ko ? controlsKo : controlsEn
@@ -477,21 +478,21 @@ func renderShare(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loaded
 func renderVerify(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: LoadedAssets) {
     let steps: [StepCaption] = locale == .ko
         ? [
-            StepCaption(title: "같은 동작 시각 맞추기", body: "수정 전후 두 녹화에서\n공통 이벤트나 두 시각으로\n정확한 순간을 정렬합니다.", badge: "spka compare --out pair"),
-            StepCaption(title: "수정 전후 나란히 확인", body: "생성된 comparison.html에서\n선택 프레임, 구간 음성, 주변\n프레임을 로컬에서 비교합니다.", badge: "pair/comparison.html"),
+            StepCaption(title: "같은 동작 시각 맞추기", body: "서로 다른 시각에 일어난\n같은 이벤트(closePreview)로\n수정 전후를 자동 정렬합니다.", badge: "1958 ms ↔ 1420 ms"),
+            StepCaption(title: "실제 comparison.html", body: "동작 순간과 직후 결과 화면을\n한눈에 나란히 대조합니다.\n버그(01/24) vs 수정(18/24).", badge: "pair/comparison.html"),
             StepCaption(title: "주장과 화면 사실 구분", body: "외부 앱의 답글·적용·확인\n상태와 실제 픽셀 변화를\n따로 검증합니다.", badge: "hostReport + frames"),
         ]
         : [
-            StepCaption(title: "Align the same action", body: "Match two recordings by a\nshared host event or explicit\ntimes — even at different offsets.", badge: "spka compare --out pair"),
-            StepCaption(title: "Inspect side by side", body: "Open the local comparison.html\nwith selected frames, excerpt\nwindows, audio and nearby shots.", badge: "pair/comparison.html"),
+            StepCaption(title: "Align the same action", body: "Match two recordings on one\nshared event (closePreview),\neven at different timestamps.", badge: "1958 ms ↔ 1420 ms"),
+            StepCaption(title: "Real comparison.html", body: "Shows both the aligned action\nand the outcome right after:\n01 / 24 (bug) vs 18 / 24 (fixed).", badge: "pair/comparison.html"),
             StepCaption(title: "Separate claim from fact", body: "Distinguish unverified replies\nfrom applied changes — then\nconfirm with actual pixels.", badge: "hostReport + frames"),
         ]
 
-    let idx = t < 2.2 ? 0 : (t < 5.8 ? 1 : 2)
+    let idx = t < 2.4 ? 0 : (t < 6.0 ? 1 : 2)
     canvas.drawShell(step: steps[idx], activeIndex: idx, stepCount: 3, barStatus: "", barRed: false, micLevel: 0.4)
 
     if idx == 0 {
-        let termRect = CGRect(x: 462, y: 120, width: 620, height: 296)
+        let termRect = CGRect(x: 462, y: 112, width: 620, height: 308)
         canvas.card(termRect, fill: Palette.terminalBg, radius: 14, shadow: false)
         let cmd = """
         $ spka compare "$BEFORE" "$AFTER" \\
@@ -500,58 +501,170 @@ func renderVerify(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loade
         {
           "alignment": "closePreview",
           "beforeMs": 1958,
-          "afterMs": 408,
+          "afterMs": 1420,
           "manifest": "pair/comparison.json",
           "page": "pair/comparison.html"
         }
         """
         canvas.drawText(cmd, in: termRect.insetBy(dx: 22, dy: 24), font: .monospacedSystemFont(ofSize: 14.5, weight: .medium), color: Palette.terminalText, lineSpacing: 7)
-    } else {
+    } else if idx == 1 {
         let browserRect = CGRect(x: 454, y: 42, width: 636, height: 410)
         canvas.card(browserRect, fill: Palette.white, radius: 12)
-        canvas.fillRect(CGRect(x: browserRect.minX, y: browserRect.maxY - 36, width: browserRect.width, height: 36), color: Palette.paper, radius: 10)
+        canvas.fillRect(CGRect(x: browserRect.minX, y: browserRect.maxY - 34, width: browserRect.width, height: 34), color: Palette.paper, radius: 10)
         canvas.drawText(
             "file:///.../pair/comparison.html",
-            in: CGRect(x: browserRect.minX + 18, y: browserRect.maxY - 28, width: 420, height: 20),
-            font: .monospacedSystemFont(ofSize: 12.5, weight: .medium),
+            in: CGRect(x: browserRect.minX + 16, y: browserRect.maxY - 26, width: 420, height: 18),
+            font: .monospacedSystemFont(ofSize: 12, weight: .medium),
             color: Palette.secondary
         )
+        let viewport = CGRect(x: browserRect.minX + 8, y: browserRect.minY + 8, width: browserRect.width - 16, height: browserRect.height - 46)
+        canvas.drawImage(assets.realComparison, in: viewport, radius: 6, border: Palette.cardBorder)
+    } else {
+        let cardRect = CGRect(x: 454, y: 158, width: 636, height: 292)
+        canvas.card(cardRect, fill: Palette.white, radius: 12)
+        canvas.drawImage(assets.realComparison, in: cardRect.insetBy(dx: 8, dy: 8), radius: 7, border: Palette.cardBorder)
 
-        let colW: CGFloat = 294
-        let leftImg = CGRect(x: browserRect.minX + 16, y: browserRect.minY + 158, width: colW, height: 176)
-        let rightImg = CGRect(x: browserRect.minX + 326, y: browserRect.minY + 158, width: colW, height: 176)
-        canvas.drawText("Before · 1958 ms", in: CGRect(x: leftImg.minX, y: leftImg.maxY + 8, width: colW, height: 22), font: .systemFont(ofSize: 14, weight: .bold), color: Palette.ink)
-        canvas.drawText("After · 2200 ms", in: CGRect(x: rightImg.minX, y: rightImg.maxY + 8, width: colW, height: 22), font: .systemFont(ofSize: 14, weight: .bold), color: Palette.ink)
-        canvas.drawImage(assets.beforeFrame, in: leftImg, radius: 7)
-        canvas.drawImage(assets.afterFrame, in: rightImg, radius: 7)
-
-        canvas.drawText("Excerpt window: 458–3458 ms", in: CGRect(x: leftImg.minX, y: leftImg.minY - 26, width: colW, height: 20), font: .monospacedDigitSystemFont(ofSize: 12, weight: .medium), color: Palette.secondary)
-        canvas.drawText("Excerpt window: 700–3700 ms", in: CGRect(x: rightImg.minX, y: rightImg.minY - 26, width: colW, height: 20), font: .monospacedDigitSystemFont(ofSize: 12, weight: .medium), color: Palette.secondary)
-
-        if idx == 1 {
-            canvas.fillRect(CGRect(x: leftImg.minX, y: browserRect.minY + 90, width: colW, height: 30), color: Palette.paper, radius: 15)
-            canvas.fillRect(CGRect(x: rightImg.minX, y: browserRect.minY + 90, width: colW, height: 30), color: Palette.paper, radius: 15)
-            canvas.drawText("▶  0:00 / 0:03  voice.wav", in: CGRect(x: leftImg.minX + 14, y: browserRect.minY + 96, width: colW - 28, height: 20), font: .monospacedDigitSystemFont(ofSize: 12.5, weight: .medium), color: Palette.ink)
-            canvas.drawText("▶  0:00 / 0:03  voice.wav", in: CGRect(x: rightImg.minX + 14, y: browserRect.minY + 96, width: colW - 28, height: 20), font: .monospacedDigitSystemFont(ofSize: 12.5, weight: .medium), color: Palette.ink)
-
-            let expandLabel = locale == .ko ? "▾ 주변 프레임 (3) · Notes, events and coverage" : "▾ Nearby frames (3) · Notes, events and coverage"
-            canvas.drawText(expandLabel, in: CGRect(x: leftImg.minX, y: browserRect.minY + 26, width: 590, height: 22), font: .systemFont(ofSize: 13.5, weight: .medium), color: Palette.blue)
-        } else {
-            let statusBar = CGRect(x: browserRect.minX + 16, y: browserRect.minY + 20, width: browserRect.width - 32, height: 96)
-            canvas.fillRect(statusBar, color: Palette.paper, radius: 10)
-            canvas.strokeRect(statusBar, color: Palette.cardBorder, lineWidth: 1, radius: 10)
-            let badges: [(String, NSColor)] = [("unverified", Palette.muted), ("applied", Palette.blue), ("confirmed", Palette.green)]
-            for (i, pair) in badges.enumerated() {
-                let pill = CGRect(x: statusBar.minX + 16 + CGFloat(i) * 116, y: statusBar.maxY - 40, width: 104, height: 26)
-                canvas.fillRect(pill, color: pair.1.withAlphaComponent(0.16), radius: 13)
-                canvas.drawText(pair.0, in: CGRect(x: pill.minX, y: pill.minY + 4, width: pill.width, height: 18), font: .monospacedSystemFont(ofSize: 12, weight: .bold), color: pair.1, align: .center)
-            }
-            let verdict = locale == .ko
-                ? "답글만으로 수정 완료를 추정하지 않습니다. 실제 프레임으로 확인하세요."
-                : "A host reply alone never proves a fix. Confirm it in the frames."
-            canvas.drawText(verdict, in: CGRect(x: statusBar.minX + 16, y: statusBar.minY + 14, width: statusBar.width - 32, height: 24), font: .systemFont(ofSize: 13.5, weight: .semibold), color: Palette.ink)
+        let statusBar = CGRect(x: 454, y: 42, width: 636, height: 100)
+        canvas.card(statusBar, fill: Palette.white, radius: 12)
+        let badges: [(String, NSColor)] = [("unverified", Palette.muted), ("applied", Palette.blue), ("confirmed", Palette.green)]
+        for (i, pair) in badges.enumerated() {
+            let pill = CGRect(x: statusBar.minX + 18 + CGFloat(i) * 116, y: statusBar.maxY - 40, width: 104, height: 26)
+            canvas.fillRect(pill, color: pair.1.withAlphaComponent(0.16), radius: 13)
+            canvas.drawText(pair.0, in: CGRect(x: pill.minX, y: pill.minY + 4, width: pill.width, height: 18), font: .monospacedSystemFont(ofSize: 12, weight: .bold), color: pair.1, align: .center)
         }
+        let verdict = locale == .ko
+            ? "답글만으로 수정 완료를 추정하지 않습니다. 실제 프레임으로 확인하세요."
+            : "A host reply alone never proves a fix. Confirm it in the frames."
+        canvas.drawText(verdict, in: CGRect(x: statusBar.minX + 18, y: statusBar.minY + 14, width: statusBar.width - 36, height: 24), font: .systemFont(ofSize: 13.5, weight: .semibold), color: Palette.ink)
     }
+}
+
+func drawCursor(_ canvas: Canvas, at point: CGPoint) {
+    let c = canvas.ctx
+    c.saveGState()
+    c.translateBy(x: point.x, y: point.y)
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: 0, y: 0))
+    path.addLine(to: CGPoint(x: 0, y: -22))
+    path.addLine(to: CGPoint(x: 6, y: -16))
+    path.addLine(to: CGPoint(x: 11, y: -25))
+    path.addLine(to: CGPoint(x: 14, y: -23))
+    path.addLine(to: CGPoint(x: 9, y: -14))
+    path.addLine(to: CGPoint(x: 16, y: -14))
+    path.closeSubpath()
+    c.setFillColor(Palette.ink.cgColor)
+    c.setStrokeColor(Palette.white.cgColor)
+    c.setLineWidth(1.5)
+    c.addPath(path)
+    c.drawPath(using: .fillStroke)
+    c.restoreGState()
+}
+
+func renderFixedSampleFrame(_ canvas: Canvas, t: Double) {
+    let w: CGFloat = 640
+    let h: CGFloat = 360
+    canvas.fillRect(CGRect(x: 0, y: 0, width: w, height: h), color: NSColor(srgbRed: 0.933, green: 0.949, blue: 0.969, alpha: 1))
+    canvas.fillRect(CGRect(x: 0, y: h - 46, width: w, height: 46), color: Palette.white)
+    canvas.fillRect(CGRect(x: 0, y: h - 47, width: w, height: 1), color: Palette.cardBorder)
+    canvas.drawText("spkaloud   /   SAMPLE", in: CGRect(x: 200, y: h - 32, width: 240, height: 20), font: .monospacedSystemFont(ofSize: 13, weight: .regular), color: Palette.secondary, align: .center)
+
+    let inEditor = t >= 1.50
+    if !inEditor {
+        canvas.drawText("Preview", in: CGRect(x: 22, y: h - 34, width: 140, height: 22), font: .systemFont(ofSize: 17, weight: .bold), color: Palette.ink)
+        let clicked = t >= 1.32
+        let closeBtn = CGRect(x: w - 64, y: h - 38, width: 42, height: 30)
+        canvas.fillRect(closeBtn, color: clicked ? Palette.red : Palette.desktop, radius: 8)
+        canvas.drawText("×", in: CGRect(x: closeBtn.minX, y: closeBtn.minY + 1, width: closeBtn.width, height: 28), font: .systemFont(ofSize: 21, weight: .semibold), color: clicked ? Palette.white : Palette.ink, align: .center)
+
+        let slide = CGRect(x: 64, y: 28, width: 472, height: 262)
+        canvas.card(slide, fill: Palette.white, radius: 12, shadow: false)
+        canvas.drawText("User feedback", in: CGRect(x: slide.minX + 34, y: slide.maxY - 90, width: 380, height: 42), font: .systemFont(ofSize: 32, weight: .bold), color: Palette.ink)
+        canvas.fillRect(CGRect(x: slide.minX + 34, y: slide.maxY - 104, width: 52, height: 4), color: Palette.blue, radius: 2)
+        canvas.drawText("18 / 24", in: CGRect(x: slide.minX + 34, y: slide.minY + 62, width: 240, height: 44), font: .monospacedDigitSystemFont(ofSize: 34, weight: .bold), color: Palette.blue)
+
+        let p = easeInOut(t / 1.30)
+        drawCursor(canvas, at: CGPoint(x: 340 + CGFloat(p * 255), y: 185 + CGFloat(p * 155)))
+    } else {
+        canvas.drawText("Editor", in: CGRect(x: 22, y: h - 34, width: 140, height: 22), font: .systemFont(ofSize: 17, weight: .bold), color: Palette.ink)
+        let slides = [("17", false), ("18", true), ("19", false)]
+        for (i, item) in slides.enumerated() {
+            let thumb = CGRect(x: 16, y: h - 134 - CGFloat(i) * 86, width: 108, height: 74)
+            canvas.card(thumb, fill: item.1 ? Palette.blue : Palette.white, radius: 9, shadow: false)
+            canvas.drawText(item.0, in: CGRect(x: thumb.minX, y: thumb.minY + 22, width: thumb.width, height: 28), font: .systemFont(ofSize: 18, weight: .bold), color: item.1 ? Palette.white : Palette.secondary, align: .center)
+        }
+        let slide = CGRect(x: 142, y: 28, width: 472, height: 262)
+        canvas.card(slide, fill: Palette.white, radius: 12, shadow: false)
+        canvas.drawText("User feedback", in: CGRect(x: slide.minX + 34, y: slide.maxY - 90, width: 380, height: 42), font: .systemFont(ofSize: 32, weight: .bold), color: Palette.ink)
+        canvas.fillRect(CGRect(x: slide.minX + 34, y: slide.maxY - 104, width: 52, height: 4), color: Palette.blue, radius: 2)
+        canvas.drawText("18 / 24", in: CGRect(x: slide.minX + 34, y: slide.minY + 62, width: 240, height: 44), font: .monospacedDigitSystemFont(ofSize: 34, weight: .bold), color: Palette.blue)
+
+        drawCursor(canvas, at: CGPoint(x: 560, y: 332))
+    }
+}
+
+func generateFixedSample(outDir: URL) throws {
+    try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+    let mp4URL = outDir.appendingPathComponent("recording.mp4")
+    let width = 640
+    let height = 360
+    let fps = 10
+    let totalFrames = 40
+
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = [
+        "ffmpeg", "-y", "-v", "error",
+        "-f", "rawvideo", "-pixel_format", "rgba",
+        "-video_size", "\(width)x\(height)",
+        "-framerate", "\(fps)",
+        "-i", "pipe:0",
+        "-f", "lavfi", "-i", "sine=frequency=523:sample_rate=48000:duration=4",
+        "-af", "volume=enable='between(t,0,1.35)':volume=0,volume=enable='between(t,1.35,1.65)':volume=0.08,volume=enable='between(t,1.65,4)':volume=0",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "48k", "-shortest", "-movflags", "+faststart",
+        mp4URL.path,
+    ]
+    let pipe = Pipe()
+    process.standardInput = pipe
+    try process.run()
+
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    let bytesPerRow = width * 4
+    var buffer = Data(count: bytesPerRow * height)
+    for frame in 0..<totalFrames {
+        let t = Double(frame) / Double(fps)
+        buffer.withUnsafeMutableBytes { raw in
+            let ctx = CGContext(
+                data: raw.baseAddress,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: bytesPerRow,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            renderFixedSampleFrame(Canvas(ctx: ctx, width: width, height: height), t: t)
+        }
+        pipe.fileHandleForWriting.write(buffer)
+    }
+    pipe.fileHandleForWriting.closeFile()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+        throw NSError(domain: "RenderVideos", code: Int(process.terminationStatus), userInfo: [NSLocalizedDescriptionKey: "ffmpeg failed for fixed sample"])
+    }
+
+    let events = """
+    {"ms":20,"kind":"preview","data":{"slide":18}}
+    {"ms":1420,"kind":"closePreview","data":{}}
+    {"ms":1540,"kind":"editor","data":{"slide":18}}
+    """ + "\n"
+    try events.write(to: outDir.appendingPathComponent("events.jsonl"), atomically: true, encoding: .utf8)
+
+    let bytes = try FileManager.default.attributesOfItem(atPath: mp4URL.path)[.size] as? Int ?? 0
+    let manifest = """
+    {"id":"2026-12-20-00-00-00-000","bytes":\(bytes),"durationMs":4000,"microphone":true,"scope":"window","input":"off","droppedVideo":0,"version":"0.5.0"}
+    """
+    try manifest.write(to: outDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 }
 
 func encodeVideo(
@@ -622,8 +735,12 @@ func encodeVideo(
 @main struct RenderVideos {
     static func main() throws {
         let args = CommandLine.arguments
-        guard args.count == 7 else {
-            fputs("Usage: RenderVideos OUT_DIR BEFORE_PNG AFTER_PNG OVERVIEW_PNG CONTROLS_EN_PNG CONTROLS_KO_PNG\n", stderr)
+        if args.count == 3 && args[1] == "--fixed-sample" {
+            try generateFixedSample(outDir: URL(fileURLWithPath: args[2]))
+            return
+        }
+        guard args.count == 8 else {
+            fputs("Usage: RenderVideos OUT_DIR BEFORE_PNG AFTER_PNG OVERVIEW_PNG CONTROLS_EN_PNG CONTROLS_KO_PNG REAL_COMPARISON_PNG\n", stderr)
             exit(2)
         }
         let outDir = URL(fileURLWithPath: args[1])
@@ -633,7 +750,8 @@ func encodeVideo(
             afterFrame: try loadImage(args[3]),
             overviewSheet: try loadImage(args[4]),
             controlsEn: try loadImage(args[5]),
-            controlsKo: try loadImage(args[6])
+            controlsKo: try loadImage(args[6]),
+            realComparison: try loadImage(args[7])
         )
         for locale in [LocaleCode.en, LocaleCode.ko] {
             let suffix = locale.rawValue

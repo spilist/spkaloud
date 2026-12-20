@@ -38,6 +38,7 @@ async function checkStatic() {
     "docs/index.html",
     "ko/docs/index.html",
     "docs/cli.md",
+    "docs/cli.json",
     "ko/docs/cli.md",
     "llms.txt",
     "ko/llms.txt",
@@ -45,6 +46,8 @@ async function checkStatic() {
     "ko/llms-full.txt",
     "SKILL.md",
     "demo/compare/comparison.html",
+    "media/guide-en.mp4",
+    "media/guide-ko.mp4",
     "media/sample-h264.mp4",
     "media/annotate-en.mp4",
     "media/annotate-ko.mp4",
@@ -58,6 +61,14 @@ async function checkStatic() {
     const full = path.join(DIST, required);
     assert(fs.existsSync(full) && fs.statSync(full).size > 0, `Missing or empty ${required}`);
   }
+
+  const llmsFull = fs.readFileSync(path.join(DIST, "llms-full.txt"), "utf8");
+  const skillMatches = llmsFull.match(/# Connect a host/g) || [];
+  assert(skillMatches.length === 1, `Expected SKILL.md once in llms-full.txt, got ${skillMatches.length}`);
+
+  const cliJson = JSON.parse(fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8"));
+  assert(cliJson.capabilities.includes("annotation-outcomes"), "Missing capabilities in cli.json");
+  assert(cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420, "Unexpected real Before/After compare timestamps");
 
   const files = walk(DIST);
   const htmlFiles = files.filter((f) => f.endsWith(".html") && !f.includes(`${path.sep}demo${path.sep}`));
@@ -123,6 +134,11 @@ async function checkServer() {
     });
     assert(missingMdRes.status === 404, "Expected 404 for nonexistent markdown doc");
     assert((await missingMdRes.text()).includes("/llms.txt"), "Expected llms.txt guidance in 404 markdown");
+
+    const cliJsonRes = await fetch(`http://127.0.0.1:${port}/docs/cli.json`, {
+      headers: { Accept: "text/markdown" },
+    });
+    assert(cliJsonRes.status === 200 && (cliJsonRes.headers.get("content-type") || "").includes("application/json"), "Expected JSON for /docs/cli.json");
 
     const rootMdRes = await fetch(`http://127.0.0.1:${port}/`, {
       headers: { Accept: "text/markdown" },

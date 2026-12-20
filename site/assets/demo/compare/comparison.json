@@ -1,7 +1,7 @@
 {
   "after": "after/evidence.json",
-  "afterMs": 2200,
-  "alignment": "explicit times",
+  "afterMs": 1420,
+  "alignment": "closePreview",
   "before": "before/evidence.json",
   "beforeMs": 1958
 }

@@ -20,8 +20,17 @@ trap 'rm -rf "$TMP"' EXIT
 rm -rf "$MEDIA" "$DEMO"
 mkdir -p "$MEDIA" "$DEMO"
 
+xcrun swiftc -O -parse-as-library -target "$(uname -m)-apple-macosx15.0" \
+    "$ROOT/native/Mark.swift" "$ROOT/site/scripts/RenderVideos.swift" \
+    -o "$TMP/render-videos"
+
+"$TMP/render-videos" --fixed-sample "$TMP/after-session"
+
 export SPKA_HOME="$ROOT/docs/sample"
 
+"$CLI" --version --json > "$TMP/version.json"
+"$CLI" --help > "$TMP/help.txt"
+"$CLI" review --help > "$TMP/review-help.txt"
 "$CLI" inspect latest > "$TMP/inspect.json"
 "$CLI" moments latest > "$TMP/moments.json"
 "$CLI" around latest 1958 > "$TMP/around.json"
@@ -30,19 +39,23 @@ export SPKA_HOME="$ROOT/docs/sample"
 "$CLI" frame latest 1800 "$DEMO/before-1800.png"
 "$CLI" frame latest 2200 "$DEMO/after-2200.png"
 "$CLI" clip latest 1550 2000 "$TMP/cut" > "$TMP/clip.json"
-"$CLI" compare latest latest 1958 2200 --out "$DEMO/compare" > "$TMP/compare.json"
+"$CLI" compare "$ROOT/docs/sample/2026-12-17-06-04-46-633" "$TMP/after-session" --event closePreview --out "$DEMO/compare" > "$TMP/compare.json"
 
 grep -q '"id":"2026-12-17-06-04-46-633"' "$TMP/inspect.json"
 grep -q '"closePreview"' "$TMP/events.jsonl"
+grep -q '"alignment":"closePreview"' "$TMP/compare.json"
+grep -q '"beforeMs":1958' "$TMP/compare.json"
+grep -q '"afterMs":1420' "$TMP/compare.json"
 grep -q 'src="before/1958.png"' "$DEMO/compare/comparison.html"
-grep -q 'src="after/2200.png"' "$DEMO/compare/comparison.html"
-grep -q 'Excerpt window: 458–3458 ms' "$DEMO/compare/comparison.html"
+grep -q 'src="after/1420.png"' "$DEMO/compare/comparison.html"
+grep -q 'After action: 2300 ms' "$DEMO/compare/comparison.html"
+grep -q 'After action: 1800 ms' "$DEMO/compare/comparison.html"
 if grep -Fq "$ROOT" "$DEMO/compare/comparison.html"; then
     echo "Unexpected absolute path leaked into comparison.html" >&2
     exit 1
 fi
 
-python3 - "$TMP" "$DEMO/summary.json" "$ROOT" <<'PYTHON'
+python3 - "$TMP" "$DEMO/cli.json" "$ROOT" <<'PYTHON'
 import json, pathlib, sys
 tmp = pathlib.Path(sys.argv[1])
 out = pathlib.Path(sys.argv[2])
@@ -55,15 +68,29 @@ def scrub(value):
     if isinstance(value, dict):
         return {k: scrub(v) for k, v in value.items()}
     return value
-summary = {
-    "inspect": scrub(json.loads((tmp / "inspect.json").read_text())),
-    "moments": scrub(json.loads((tmp / "moments.json").read_text())),
-    "around": scrub(json.loads((tmp / "around.json").read_text())),
-    "events": [json.loads(line) for line in (tmp / "events.jsonl").read_text().splitlines() if line.strip()],
-    "compare": scrub(json.loads((tmp / "compare.json").read_text())),
+version_info = json.loads((tmp / "version.json").read_text())
+cli_doc = {
+    "version": version_info["version"],
+    "capabilities": version_info["capabilities"],
+    "help": (tmp / "help.txt").read_text(),
+    "reviewHelp": (tmp / "review-help.txt").read_text(),
+    "sample": {
+        "inspect": scrub(json.loads((tmp / "inspect.json").read_text())),
+        "moments": scrub(json.loads((tmp / "moments.json").read_text())),
+        "around": scrub(json.loads((tmp / "around.json").read_text())),
+        "events": [json.loads(line) for line in (tmp / "events.jsonl").read_text().splitlines() if line.strip()],
+        "compareBeforeAfter": scrub(json.loads((tmp / "compare.json").read_text())),
+    },
 }
-out.write_text(json.dumps(summary, indent=2) + "\n")
+out.write_text(json.dumps(cli_doc, indent=2) + "\n")
 PYTHON
+
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+if [[ -x "$CHROME" ]]; then
+    "$CHROME" --headless --disable-gpu --screenshot="$TMP/real-comparison.png" --window-size=1180,820 "file://$DEMO/compare/comparison.html" 2>/dev/null
+else
+    cp "$ROOT/docs/media/review.png" "$TMP/real-comparison.png"
+fi
 
 ffmpeg -nostdin -y -v error \
     -i "$ROOT/docs/sample/2026-12-17-06-04-46-633/recording.mp4" \
@@ -71,21 +98,15 @@ ffmpeg -nostdin -y -v error \
     -c:a aac -b:a 96k -movflags +faststart \
     "$MEDIA/sample-h264.mp4"
 
-for name in guide-en.mp4 guide-ko.mp4 guide-en.png guide-ko.png permissions-en.png permissions-ko.png controls-en.png controls-ko.png review.png; do
-    cp "$ROOT/docs/media/$name" "$MEDIA/$name"
-done
-
-xcrun swiftc -O -parse-as-library -target "$(uname -m)-apple-macosx15.0" \
-    "$ROOT/native/Mark.swift" "$ROOT/site/scripts/RenderVideos.swift" \
-    -o "$TMP/render-videos"
-
 "$TMP/render-videos" \
     "$MEDIA" \
     "$DEMO/before-1800.png" \
     "$DEMO/after-2200.png" \
     "$DEMO/overview.png" \
     "$ROOT/docs/media/controls-en.png" \
-    "$ROOT/docs/media/controls-ko.png"
+    "$ROOT/docs/media/controls-ko.png" \
+    "$TMP/real-comparison.png"
 
-ls -lh "$MEDIA"
+chmod -R a+rX "$ASSETS"
+du -sh "$ASSETS" "$MEDIA" "$DEMO"
 echo "Site demo assets generated and verified."

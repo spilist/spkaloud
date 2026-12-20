@@ -1,13 +1,16 @@
 export const SITE_URL = "https://spkaloud.stdy.blog";
 export const REPO_URL = "https://github.com/spilist/spkaloud";
 
+export const INSTALL_CMD = `brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
+brew trust --formula spilist/spkaloud/spkaloud
+brew install spilist/spkaloud/spkaloud`;
+
 export const UI = {
   en: {
     langName: "English",
     skip: "Skip to main content",
     nav: {
       journey: "Journey",
-      sample: "Sample",
       developers: "CLI & Agents",
       measurements: "Measurements",
       docs: "Docs",
@@ -21,69 +24,59 @@ export const UI = {
     agentReady: "Agent-friendly",
     onThisPage: "On this page",
     forAgents: "For coding agents",
-    forAgentsDesc: "Every docs page is available as raw Markdown or via Accept: text/markdown.",
+    forAgentsDesc: "Every docs page is served as raw Markdown via .md or Accept: text/markdown.",
     searchDocs: "Filter docs…",
     previous: "Previous",
     next: "Next",
     hero: {
-      eyebrow: "macOS 15+ · Local-first · MIT · 1.66 MB bundle",
       title: "Record your Mac screen and voice. Show your agent what happened before and after a problem.",
-      sub: "Explain a bug once while you keep working. spkaloud keeps video, voice, explicit marks and optional host events on one local timeline — no account, no cloud upload, no background daemon.",
+      sub: "Explain a problem once while you keep working. spkaloud puts video, microphone narration, explicit frame marks and optional host events on one local timeline — MIT licensed, 1.66 MB, macOS 15+, no account or background daemon.",
       primaryCta: "Read the docs",
       secondaryCta: "Copy SKILL.md",
-      installLabel: "Homebrew (builds stable release on your Mac)",
+      installLabel: "Homebrew install (builds stable release on your Mac)",
       meta: [
+        "macOS 15+ · Apple Command Line Tools",
         "No Apple Developer account required",
-        "Works offline without transcription or servers",
-        "Menu bar app + Rust CLI + macOS media helper",
+        "Skip brew trust on older Homebrew versions that lack it",
       ],
       stageTitle: "Real 5-second synthetic sample · 69 kB",
       stageQuote: "“I closed the preview on slide eighteen. Why am I back on slide one?”",
       eventsHeading: "Synced timeline events",
       unmute: "Unmute voice",
       mute: "Mute voice",
-      playPause: "Play / Pause",
       events: [
         { ms: 29, label: "0.029 s", kind: "preview", note: "Slide 18 preview opens" },
-        { ms: 1800, label: "1.800 s", kind: "frame", note: "Cursor moves onto the close button (18 / 24)" },
-        { ms: 1958, label: "1.958 s", kind: "closePreview", note: "Host logs preview close; screen still shows slide 18" },
-        { ms: 2121, label: "2.121 s", kind: "editor", note: "Editor returns to slide 1 (01 / 24) instead of 18" },
+        { ms: 1800, label: "1.800 s", kind: "frame", note: "Pointer reaches close button (18 / 24)" },
+        { ms: 1958, label: "1.958 s", kind: "closePreview", note: "Host records close; screen still shows slide 18" },
+        { ms: 2121, label: "2.121 s", kind: "editor", note: "Editor lands on slide 1 (01 / 24) instead of 18" },
       ],
-      sampleFooter: "Generated with the production encoder from synthetic frames and eSpeak audio.",
-      openCompare: "Open real comparison.html ↗",
+      sampleFooter: "Recorded with the production encoder from synthetic frames and eSpeak audio.",
+      openCompare: "Open live Before/After comparison.html ↗",
     },
     journey: {
-      kicker: "User Journey & Jobs to Be Done",
-      title: "Say it once. Every step removes work instead of adding a workflow.",
-      lead: "Each stage matches a concrete moment from noticing a defect to verifying a fix — backed by short videos generated from real spka outputs.",
+      kicker: "Say it once",
+      title: "Five stages from noticing a defect to verifying the fix.",
+      lead: "Every stage removes handoff steps instead of adding a new workflow. Each video and comparison below is regenerated from real spka outputs.",
       steps: [
         {
           num: "01 · Start",
           title: "Choose what may be recorded. Never silently widen scope.",
-          jtbd: "When something breaks on my Mac, I want to capture just that window or region with my voice — without filming notifications or other apps.",
-          points: [
-            "<strong>Exact target scopes:</strong> Window, Application (same display), Entire Screen, or Selected Portion (<kbd>Esc</kbd> cancels).",
-            "<strong>Permissions stay honest:</strong> Screen access is required; microphone and Input Monitoring (clicks, scroll, edit commands) are optional. System audio is excluded.",
-            "<strong>Clear start signal:</strong> Wait for the red timer in the menu bar. Stop anytime with <kbd>⌃⌥S</kbd> or the menu.",
-          ],
+          jtbd: "Capture one window, an app on the current display, a full display, or a dragged region — with optional microphone and optional Input Monitoring.",
+          detail: "System audio is excluded. Wait for the red timer before speaking, and stop anytime with <kbd>⌃⌥S</kbd>. A cancelled picker never falls back to a broader target.",
           video: "/media/guide-en.mp4",
           poster: "/media/guide-en.png",
           cmd: "spka start --pick window",
           docHref: "/docs/recording/",
           docLabel: "Recording & scopes →",
-          extraDetailsTitle: "See first-run macOS permission prompts",
+          extraDetailsTitle: "First-run macOS permission prompts",
           extraImage: "/media/permissions-en.png",
-          extraImageAlt: "Simplified macOS prompts: screen required, microphone for voice, Input Monitoring optional.",
+          extraImageAlt: "Simplified macOS prompts: screen required, microphone for narration, Input Monitoring optional.",
         },
         {
           num: "02 · Point & Narrate",
-          title: "Freeze the moment, step back up to 5 seconds, and point directly at it.",
-          jtbd: "When a glitch flashes by while I am talking, I want to mark the exact area without stopping my flow or explaining where to look later.",
-          points: [
-            "<strong>Freeze without losing audio:</strong> Press <kbd>⌃⌥A</kbd> or choose Annotate Frame. The recorded picture holds still while your voice keeps recording.",
-            "<strong>Step back up to 5 seconds:</strong> Use <kbd>←</kbd> / <kbd>→</kbd> before drawing to pick a recent preview from the volatile buffer.",
-            "<strong>Synced confirmation:</strong> Drag a rectangle, optionally type a note, press <kbd>Return</kbd>. A brief checkmark confirms the note reached disk. A click-through floating indicator helps when the menu bar is hidden.",
-          ],
+          title: "Freeze the frame, step back up to 5 seconds, and mark the defect.",
+          jtbd: "Press <kbd>⌃⌥A</kbd> while talking to hold the picture without cutting the microphone. Step back with <kbd>←</kbd>/<kbd>→</kbd>, drag a rectangle, press <kbd>Return</kbd>.",
+          detail: "A brief checkmark confirms the note synced to disk separately from the movie — even with automatic Interactions off. Window and verified separate-app captures can show a click-through badge when the menu bar is hidden.",
           video: "/media/annotate-en.mp4",
           poster: "/media/annotate-en.png",
           cmd: "spka annotate \"$ID\"",
@@ -92,13 +85,9 @@ export const UI = {
         },
         {
           num: "03 · Review & Triage",
-          title: "Find candidate moments cheaply, then listen to the original audio.",
-          jtbd: "When a recording lasts several minutes, I want my reviewer or agent to locate every note, click and spoken cue without guessing or missing quiet-screen speech.",
-          points: [
-            "<strong>Native review window:</strong> Hover over the timeline to scrub, pinch to zoom, click orange squares or open Notes to jump to any mark, and use the 5-second rewind button.",
-            "<strong>One-pass CLI review:</strong> <code>spka review \"$ID\" --all --out pages</code> splits long sessions into 1-minute contact sheets with ±2 s audio overlap (WAV default, optional lossless <code>--flac</code>).",
-            "<strong>Distinguish gaps from silence:</strong> Flags <code>audioWithoutIndexedChangeMs</code> (sound over a still screen), <code>captureGapsMs</code> and <code>paddedMs</code>. Zoom into any area after recording with <code>--crop pick</code>.",
-          ],
+          title: "Locate candidate moments cheaply, then listen to the original audio.",
+          jtbd: "Scrub waveforms, orange note squares and blue action dots in the native review window — or stream 1-minute contact sheets with ±2 s overlapping audio from the CLI.",
+          detail: "Flags sound over a still screen (<code>audioWithoutIndexedChangeMs</code>), separates capture gaps from silence, supports lossless <code>--flac</code>, and zooms into one area after recording via <code>--crop pick</code>.",
           video: "/media/review-en.mp4",
           poster: "/media/review-en.png",
           cmd: "spka review \"$ID\" --all --out pages",
@@ -108,12 +97,8 @@ export const UI = {
         {
           num: "04 · Share Narrowly",
           title: "Keep the original private. Hand off only the interval and tracks needed.",
-          jtbd: "When I share feedback with a local agent or teammate, I want to trim out everything else and decide explicitly whether audio or event logs are included.",
-          points: [
-            "<strong>One-click local handoff:</strong> Choose Copy Original Review Request, or trim in the review window and Save &amp; Copy Request. Nothing is uploaded automatically.",
-            "<strong>Distinct disclosure tracks:</strong> Export Video + Sound, Silent Video (<code>spka silent</code>), Audio Only (<code>spka audio</code>), or Movie + Events (<code>spka clip</code>).",
-            "<strong>Clean excerpt boundary:</strong> <code>spka clip</code> rebases events to 0 ms and strips the transport session ID. Opening a bare MP4/MOV never discovers adjacent event logs. <code>spka recover</code> rescues readable fragments from interrupted sessions.",
-          ],
+          jtbd: "Copy a local review request for the original, or trim a range and choose Video + Sound, Silent Video, Audio Only, or Movie + Events.",
+          detail: "<code>spka clip</code> rebases events to 0 ms and removes the transport session ID. A standalone MP4/MOV never discovers adjacent logs. <code>spka recover</code> exports readable fragments from interrupted sessions.",
           video: "/media/share-en.mp4",
           poster: "/media/share-en.png",
           cmd: "spka clip \"$ID\" 1550 2000 excerpt",
@@ -123,32 +108,28 @@ export const UI = {
         {
           num: "05 · Verify a Fix",
           title: "Repeat the same action and inspect before and after side by side.",
-          jtbd: "After an agent or developer claims a bug is fixed, I want to align the same action across both recordings and verify the actual pixels and audio.",
-          points: [
-            "<strong>Align by event or time:</strong> <code>spka compare</code> matches one unique shared host event (e.g. <code>--event closePreview</code>) or two explicit timestamps — even at different offsets.",
-            "<strong>Local side-by-side HTML:</strong> With <code>--out pair</code>, opens <code>pair/comparison.html</code> with selected frames, excerpt windows, audio controls, marked regions, nearby frames and links to <code>evidence.json</code> — with no raw note text or absolute paths embedded.",
-            "<strong>Separate claims from outcomes:</strong> <code>hostReport</code> and <code>spka events --requests</code> distinguish <code>unverified</code> replies from <code>applied</code> and <code>confirmed</code> revisions.",
-          ],
+          jtbd: "Align two recordings by one shared host event or explicit timestamps — even at different offsets (1958 ms vs 1420 ms) — and open the local <code>comparison.html</code>.",
+          detail: "Shows both the aligned action and the frame right after it (Bug: <code>01 / 24</code> vs Fixed: <code>18 / 24</code>) alongside excerpt windows, audio controls and marked regions, without embedding raw note text or absolute paths.",
           video: "/media/verify-en.mp4",
           poster: "/media/verify-en.png",
           cmd: "spka compare \"$BEFORE\" \"$AFTER\" --event closePreview --out pair",
           docHref: "/docs/reviewing/#compare",
-          docLabel: "Comparing recordings →",
+          docLabel: "Comparing fixes →",
           liveDemoHref: "/demo/compare/comparison.html",
-          liveDemoLabel: "Inspect live generated comparison.html ↗",
+          liveDemoLabel: "Open live Before/After comparison.html ↗",
         },
       ],
     },
     developers: {
-      kicker: "CLI, Host Apps & Coding Agents",
-      title: "One local command interface for menu, terminal, host apps and agents.",
-      lead: "No background daemon runs between sessions. Every host integration is optional, and every documentation page is machine-readable Markdown.",
+      kicker: "One local interface",
+      title: "Menu, terminal, host apps and coding agents share spka.",
+      lead: "No background daemon runs between sessions. Host adapters are optional, and every documentation page is machine-readable Markdown.",
       tabs: [
         {
           id: "sample",
           label: "Try the sample",
-          heading: "Run the entire review loop without capture permissions",
-          desc: "Clone the repo and point SPKA_HOME at docs/sample. These exact commands also run in CI and when building this site to catch regressions.",
+          heading: "Exercise the review loop with zero permissions",
+          desc: "Run from a checkout against docs/sample. These commands also run in tests/check.sh and when regenerating this site.",
           code: `export SPKA_HOME="$PWD/docs/sample"
 spka inspect latest
 spka moments latest
@@ -161,71 +142,51 @@ open pair/comparison.html`,
         {
           id: "host",
           label: "Connect a host app",
-          heading: "Pin the build, bind recording lifetime to stdin EOF, emit opaque facts",
-          desc: "Check capabilities and SHA-256 build fingerprint once, then keep a private stdin pipe open until your app exits.",
-          code: `# 1. Pin executable, home, build fingerprint and capabilities
-spka --version --json
-
-# 2. Tie capture lifetime to a private stdin pipe (stops cleanly on host exit)
+          heading: "Pin the build, tie recording to stdin EOF, sync opaque facts",
+          desc: "Check capabilities and SHA-256 build fingerprint once. Keep a private stdin pipe open until your app exits.",
+          code: `spka --version --json
 spka start --window "$WIN_ID" --stop-on-stdin-eof
-
-# 3. Record opaque, allowlisted facts (synced to disk before reply)
 spka event "$ID" change.applied '{"request":"r7","item":"i3","revision":"v2"}'
-
-# 4. Correlate annotation outcomes (saved / cancelled / failed / interrupted)
 spka annotate "$ID"
 spka stop "$ID"`,
         },
         {
           id: "agent",
           label: "Use with an agent",
-          heading: "Give any coding agent direct Markdown docs and the portable SKILL.md",
-          desc: "Every /docs URL supports Accept: text/markdown content negotiation on Cloudflare edge, plus direct .md and /llms.txt endpoints.",
-          code: `# Fetch the curated agent map
-curl -s https://spkaloud.stdy.blog/llms.txt
-
-# Or request any doc page directly as Markdown
+          heading: "Markdown endpoints, structured CLI manifest, and portable SKILL.md",
+          desc: "Every /docs URL supports Accept: text/markdown on Cloudflare edge, plus direct .md, /docs/cli.json, and /llms.txt.",
+          code: `curl -s https://spkaloud.stdy.blog/llms.txt
 curl -sH "Accept: text/markdown" https://spkaloud.stdy.blog/docs/cli
+curl -s https://spkaloud.stdy.blog/docs/cli.json
 
-# Install the portable spkaloud skill directly
 mkdir -p ~/.agents/skills/spkaloud
 curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKILL.md`,
         },
       ],
     },
     measurements: {
-      kicker: "Measured Evidence & Guarantees",
-      title: "Numbers measured on Apple Silicon, with explicit proof boundaries.",
-      lead: "Rust owns sessions, commands and archives. Swift owns AppKit, ScreenCaptureKit and AVFoundation. Lean 4 emits pure rules for both; TLA+ checks concurrent ordering.",
-      stats: [
-        { value: "1.66 MB", label: "Complete signed app, CLI, capture helper and icon" },
-        { value: "5.70 MB/m", label: "2560×1440 scrolling text @ 10 fps + 48 kHz voice, 0 drops" },
-        { value: "2.45 ms", label: "CLI status median (7.03 ms synced host event write)" },
-        { value: "20 / 20", label: "200 ms synthetic popups sampled in 1 min (1.49 s scan)" },
+      kicker: "Evidence & Proof Boundaries",
+      title: "Measured on Apple M1 Max. Formal models where pure rules apply.",
+      lead: "Rust owns sessions, commands and archives; Swift owns macOS capture and UI; Lean 4 emits pure rules for both; TLA+ explores concurrent publication orderings.",
+      tableHead: ["Measurement (Apple M1 Max, macOS 15)", "Result", "Scope / condition"],
+      rows: [
+        ["Signed app, CLI, capture helper and icon", "1.66 MB", "Release bundle (make bundle)"],
+        ["1-min scrolling 2560×1440 @ 10 fps + 48 kHz voice", "5.70 MB", "0 reported video drops; real size varies with motion"],
+        ["200 ms synthetic popups in 1-min 1280×720 clip", "20 / 20", "1.49 s scan with blinking distractor"],
+        ["CLI status / synced host event median", "2.45 ms / 7.03 ms", "50 calls each during one synthetic capture"],
+        ["Verified review page retry (reused: true)", "42 ms vs 1,384 ms", "Median of 7 paired runs on 60 s synthetic page"],
       ],
-      guarantees: [
-        {
-          title: "Selection & crop proofs (Lean 4)",
-          body: "Region capture starts with a drag and must fit the display. Intervals are half-open and nested cuts agree with one direct cut. Explicit notes always survive automatic candidate capping.",
-        },
-        {
-          title: "Ordering & publication checks (TLA+)",
-          body: "Events sync to disk before acknowledgement, media finalizes before manifest publication, and a stale or cancelled recording can never impersonate a completed copy.",
-        },
-        {
-          title: "Privacy by architecture",
-          body: "Automatic events never record typed characters, raw keys, clipboard contents or app names. Screen recordings can still show visible documents or notifications — inspect before sharing.",
-        },
-        {
-          title: "Honest boundaries",
-          body: "Formal models do not prove OS permissions, hardware codecs, compiler backends or power-loss durability. Synthetic fixtures and physical Mac checks are reported separately.",
-        },
+      boundariesHeading: "What is proved vs. what remains a runtime check",
+      boundaries: [
+        "<strong>Lean 4 generated rules:</strong> monotone elapsed time, drag-first display-bounded region crops, half-open nested cut equality, preservation of all explicit notes under candidate caps, and host request state transitions.",
+        "<strong>TLA+ finite model (48,826 states):</strong> disk sync before acknowledgement, media completion before manifest publication, note save/cancel/stop races, and blocking stale or cancelled copies.",
+        "<strong>Outside formal proofs:</strong> OS permission prompts, hardware encoders, compiler backends, Korean IME composition, and power-loss durability are verified separately with synthetic and physical Mac checks.",
       ],
-      agentStripTitle: "Building with an AI coding agent?",
-      agentStripDesc: "Point your agent directly at the Markdown map, full single-shot context, or portable SKILL.md.",
+      agentStripTitle: "Handing spkaloud to a coding agent?",
+      agentStripDesc: "Use the curated Markdown map, single-shot context, JSON CLI manifest, or portable SKILL.md.",
     },
     footer: {
-      note: "MIT License · macOS 15+ · Local-first screen & voice feedback recorder.",
+      note: "MIT License · macOS 15+ · Local-first screen & voice feedback.",
     },
   },
   ko: {
@@ -233,7 +194,6 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
     skip: "본문으로 건너뛰기",
     nav: {
       journey: "사용자 여정",
-      sample: "샘플",
       developers: "CLI · 에이전트",
       measurements: "성능 · 검증",
       docs: "문서",
@@ -247,84 +207,70 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
     agentReady: "에이전트 친화 문서",
     onThisPage: "이 페이지 목차",
     forAgents: "코딩 에이전트용",
-    forAgentsDesc: "모든 문서 페이지는 원문 .md 링크 또는 Accept: text/markdown 헤더로 바로 읽을 수 있습니다.",
+    forAgentsDesc: "모든 문서 페이지는 .md 경로 또는 Accept: text/markdown 헤더로 원문 마크다운을 반환합니다.",
     searchDocs: "문서 필터…",
     previous: "이전 문서",
     next: "다음 문서",
     hero: {
-      eyebrow: "macOS 15+ · 로컬 우선 · MIT · 1.66 MB 단일 번들",
       title: "Mac에서 화면과 목소리를 녹화하고, 내 에이전트에게 문제 전후를 보여 주세요.",
-      sub: "작업하던 흐름 그대로 한 번만 말하세요. spkaloud는 화면·목소리·직접 찍은 메모·선택적 외부 앱 이벤트를 하나의 로컬 타임라인에 남깁니다. 계정, 클라우드 업로드, 상주 데몬이 없습니다.",
+      sub: "작업 흐름을 끊지 않고 한 번만 설명하세요. spkaloud는 화면·목소리·직접 찍은 메모·선택적 외부 앱 이벤트를 하나의 로컬 타임라인에 남깁니다. MIT, 1.66 MB, macOS 15+, 계정·상주 데몬 없음.",
       primaryCta: "문서 보기",
       secondaryCta: "SKILL.md 복사",
-      installLabel: "Homebrew (이 Mac에서 안정판 직접 빌드)",
+      installLabel: "Homebrew 설치 (이 Mac에서 안정판 직접 빌드)",
       meta: [
+        "macOS 15+ · Apple 명령줄 도구 필요",
         "Apple Developer 가입 불필요",
-        "서버·음성인식 없이 완전 오프라인 동작",
-        "메뉴 막대 앱 + Rust CLI + macOS 미디어 도우미",
+        "brew trust가 없는 구버전 Homebrew에서는 둘째 줄 생략",
       ],
       stageTitle: "실제 인코더로 만든 5초 합성 샘플 · 69 kB",
       stageQuote: "“18장에서 미리보기를 닫았는데, 왜 첫 장으로 돌아가죠?”",
       eventsHeading: "타임라인 동기화 이벤트",
       unmute: "음성 켜기",
       mute: "음소거",
-      playPause: "재생 / 일시정지",
       events: [
-        { ms: 29, label: "0.029 s", kind: "preview", note: "18장 미리보기 화면 표시" },
-        { ms: 1800, label: "1.800 s", kind: "frame", note: "닫기(X) 버튼 위에 포인터 이동 (18 / 24)" },
-        { ms: 1958, label: "1.958 s", kind: "closePreview", note: "호스트가 미리보기 닫힘 기록 (화면은 아직 18장)" },
+        { ms: 29, label: "0.029 s", kind: "preview", note: "18장 미리보기 열림" },
+        { ms: 1800, label: "1.800 s", kind: "frame", note: "닫기(×) 버튼 위에 포인터 이동 (18 / 24)" },
+        { ms: 1958, label: "1.958 s", kind: "closePreview", note: "호스트가 닫힘 기록 (화면은 아직 18장)" },
         { ms: 2121, label: "2.121 s", kind: "editor", note: "편집기가 18장이 아닌 1장(01 / 24)으로 돌아감" },
       ],
       sampleFooter: "실제 녹화 엔진에 합성 화면과 eSpeak 음성을 넣어 생성한 공개 예제입니다.",
-      openCompare: "실제 생성된 comparison.html 열기 ↗",
+      openCompare: "실제 수정 전/후 comparison.html 열기 ↗",
     },
     journey: {
-      kicker: "사용자 여정 & JTBD",
-      title: "한 번만 말하세요. 새 절차를 덧붙이는 대신 불필요한 단계를 지웠습니다.",
-      lead: "문제를 발견한 순간부터 수정 검증까지 다섯 단계의 여정과 각 단계를 실제 spka 출력물로 만든 짧은 영상으로 확인하세요.",
+      kicker: "한 번만 말하세요",
+      title: "문제 발견부터 수정 검증까지 다섯 단계.",
+      lead: "새 절차를 덧붙이는 대신 반복 설명을 지웠습니다. 아래 영상과 비교 결과는 실제 spka 출력물에서 재생성됩니다.",
       steps: [
         {
           num: "01 · 녹화 시작",
           title: "녹화할 대상만 고릅니다. 범위를 몰래 넓히지 않습니다.",
-          jtbd: "Mac에서 문제를 발견했을 때, 다른 앱이나 알림까지 찍히지 않고 내가 고른 창이나 영역만 목소리와 함께 남기고 싶습니다.",
-          points: [
-            "<strong>명확한 4가지 범위:</strong> 윈도우 하나, 같은 화면의 앱, 전체 화면, 또는 드래그로 고른 선택 영역(<kbd>Esc</kbd>로 취소).",
-            "<strong>정직한 권한 경계:</strong> 화면 권한만 필수입니다. 마이크와 조작 기록(입력 모니터링)은 선택이며, 시스템 오디오는 담지 않습니다.",
-            "<strong>분명한 시작 신호:</strong> 메뉴 막대의 빨간 타이머가 켜지면 말하세요. <kbd>⌃⌥S</kbd>나 메뉴로 언제든 중지합니다.",
-          ],
+          jtbd: "윈도우 하나, 같은 화면의 앱, 전체 화면, 또는 드래그한 영역만 선택해 녹화합니다. 마이크와 입력 모니터링은 선택 사항입니다.",
+          detail: "시스템 오디오는 담지 않습니다. 빨간 타이머가 켜지면 말하고 <kbd>⌃⌥S</kbd>로 중지합니다. 취소된 선택 창이 더 넓은 녹화로 넘어가지 않습니다.",
           video: "/media/guide-ko.mp4",
           poster: "/media/guide-ko.png",
           cmd: "spka start --pick window",
           docHref: "/ko/docs/recording/",
-          docLabel: "녹화와 범위 자세히 보기 →",
-          extraDetailsTitle: "처음 뜨는 macOS 권한 안내 보기",
+          docLabel: "녹화와 범위 →",
+          extraDetailsTitle: "처음 뜨는 macOS 권한 창 보기",
           extraImage: "/media/permissions-ko.png",
           extraImageAlt: "화면만 필수, 목소리용 마이크, 선택 사항인 입력 모니터링 권한 안내 그림.",
         },
         {
           num: "02 · 바로 가리키기",
-          title: "장면을 멈추고 최대 5초 전으로 되돌려 문제 위치를 직접 표시합니다.",
-          jtbd: "말하는 사이 이상 동작이 지나갔을 때, 흐름을 끊지 않고 방금 그 화면에 네모를 쳐서 나중에 다시 설명하지 않고 싶습니다.",
-          points: [
-            "<strong>음성은 끊지 않고 화면만 정지:</strong> 녹화 중 <kbd>⌃⌥A</kbd>를 누르면 화면이 멈추고 마이크 녹음은 계속됩니다.",
-            "<strong>최대 5초 되돌리기:</strong> 그리기 전에 <kbd>←</kbd> / <kbd>→</kbd>로 직전 미리보기 장면을 고를 수 있습니다.",
-            "<strong>저장 확인과 표시창:</strong> 네모를 그리고 짧은 메모 후 <kbd>Return</kbd>을 누르면 디스크 동기화 뒤 체크 표시가 뜹니다. 메뉴 막대가 숨겨진 창 녹화에서는 클릭을 통과시키는 작은 표시창을 띄웁니다.",
-          ],
+          title: "장면을 멈추고 최대 5초 전으로 되돌려 문제 위치를 표시합니다.",
+          jtbd: "말하는 중 <kbd>⌃⌥A</kbd>를 누르면 마이크는 계속 녹음된 채 화면만 멈춥니다. <kbd>←</kbd>/<kbd>→</kbd>로 직전 장면을 골라 네모를 그리고 <kbd>Return</kbd>을 누릅니다.",
+          detail: "디스크 동기화가 끝나면 메뉴 막대에 잠깐 체크 표시가 뜹니다. 자동 조작 기록을 꺼도 메모는 남으며, 메뉴 막대가 숨겨진 창 녹화에서는 클릭 통과 표시창을 띄웁니다.",
           video: "/media/annotate-ko.mp4",
           poster: "/media/annotate-ko.png",
           cmd: "spka annotate \"$ID\"",
           docHref: "/ko/docs/recording/#annotations",
-          docLabel: "메모와 영역 표시 →",
+          docLabel: "장면 메모와 표시 →",
         },
         {
           num: "03 · 검토와 탐색",
           title: "긴 녹화도 전부 다시 보지 않고 핵심 구간과 원음을 찾습니다.",
-          jtbd: "녹화가 길어졌을 때 검토자나 에이전트가 메모·조작·음성 신호를 빠르게 찾고, 화면 변화가 없는 구간의 말도 놓치지 않았으면 합니다.",
-          points: [
-            "<strong>네이티브 검토 창:</strong> 타임라인에 포인터를 올려 미리 보고, 두 손가락 확대·주황색 메모 네모·파란 조작 점·5초 되감기 버튼으로 바로 이동합니다.",
-            "<strong>한 번에 페이지 검토:</strong> <code>spka review \"$ID\" --all --out pages</code>로 1분 단위 화면판과 앞뒤 2초 문맥 음성을 추출합니다(기본 WAV, 무손실 <code>--flac</code> 지원).",
-            "<strong>누락과 침묵 구분:</strong> 정적 화면의 음성(<code>audioWithoutIndexedChangeMs</code>), 입력 공백(<code>captureGapsMs</code>), 패딩(<code>paddedMs</code>)을 따로 보고합니다. 녹화 후 <code>--crop pick</code>으로 특정 영역만 확대할 수 있습니다.",
-          ],
+          jtbd: "네이티브 검토 창에서 파형·주황색 메모 네모·파란 조작 점을 훑거나, CLI로 1분 단위 화면판과 앞뒤 2초 문맥 음성을 한 번에 추출합니다.",
+          detail: "정적 화면의 음성(<code>audioWithoutIndexedChangeMs</code>)과 입력 공백을 구분하고, 무손실 <code>--flac</code>과 녹화 후 영역 확대(<code>--crop pick</code>)를 지원합니다.",
           video: "/media/review-ko.mp4",
           poster: "/media/review-ko.png",
           cmd: "spka review \"$ID\" --all --out pages",
@@ -334,12 +280,8 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
         {
           num: "04 · 필요한 만큼만 공유",
           title: "원본은 Mac에 두고, 받는 대상에 맞는 구간과 트랙만 건넵니다.",
-          jtbd: "로컬 에이전트나 동료에게 피드백을 넘길 때 민감한 앞뒤를 잘라내고, 소리나 조작 기록 포함 여부를 직접 정하고 싶습니다.",
-          points: [
-            "<strong>로컬 클립보드 전달:</strong> 원본 검토 요청 복사 또는 구간을 잘라 저장 및 검토 요청 복사를 누르면 로컬 경로와 요청문만 복사됩니다.",
-            "<strong>트랙별 분리 내보내기:</strong> 영상+소리, 무음 영상(<code>spka silent</code>), 음성만(<code>spka audio</code>), 영상+조작 기록(<code>spka clip</code>)을 선택합니다.",
-            "<strong>깔끔한 발췌 경계:</strong> <code>spka clip</code>은 이벤트 시각을 0ms 기준으로 재정렬하고 세션 ID를 제거합니다. MP4 파일만 열면 인접 로그를 읽지 않으며, <code>spka recover</code>로 중단된 녹화의 재생 가능 조각을 복구합니다.",
-          ],
+          jtbd: "원본 검토 요청을 바로 복사하거나, 구간을 잘라 영상+소리·무음 영상·음성만·영상+조작 기록 중 필요한 트랙만 저장합니다.",
+          detail: "<code>spka clip</code>은 이벤트 시각을 0 ms로 맞추고 세션 ID를 제거합니다. MP4 파일만 열면 인접 로그를 읽지 않으며, <code>spka recover</code>로 중단된 녹화의 조각을 복구합니다.",
           video: "/media/share-ko.mp4",
           poster: "/media/share-ko.png",
           cmd: "spka clip \"$ID\" 1550 2000 excerpt",
@@ -349,32 +291,28 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKIL
         {
           num: "05 · 수정 검증",
           title: "같은 동작을 다시 실행하고 수정 전후를 나란히 대조합니다.",
-          jtbd: "에이전트나 개발자가 고쳤다고 답했을 때, 말만 믿지 않고 수정 전후 두 녹화의 같은 순간을 나란히 열어 화면과 소리로 확인하고 싶습니다.",
-          points: [
-            "<strong>이벤트·시각 정렬:</strong> <code>spka compare</code>는 공통 외부 앱 이벤트(예: <code>--event closePreview</code>)나 두 명시적 시각으로 서로 다른 타이밍의 동작을 맞춥니다.",
-            "<strong>로컬 비교 페이지:</strong> <code>--out pair</code>는 선택 프레임, 발췌 구간, 오디오 컨트롤, 메모 영역, 주변 프레임, <code>evidence.json</code> 링크를 담은 <code>comparison.html</code>을 만듭니다(메모 원문·절대 경로 미포함).",
-            "<strong>주장과 화면 구분:</strong> <code>hostReport</code>와 <code>spka events --requests</code>로 미검증 답글(<code>unverified</code>), 적용(<code>applied</code>), 확인(<code>confirmed</code>)을 구분합니다.",
-          ],
+          jtbd: "공통 외부 앱 이벤트나 두 시각으로 서로 다른 타이밍(1958 ms vs 1420 ms)의 두 녹화를 맞추고 로컬 <code>comparison.html</code>을 엽니다.",
+          detail: "동작 순간과 직후 결과 프레임(버그 <code>01 / 24</code> vs 수정 <code>18 / 24</code>), 발췌 구간, 오디오 컨트롤, 메모 영역을 메모 원문·절대 경로 노출 없이 한 화면에 보여줍니다.",
           video: "/media/verify-ko.mp4",
           poster: "/media/verify-ko.png",
           cmd: "spka compare \"$BEFORE\" \"$AFTER\" --event closePreview --out pair",
           docHref: "/ko/docs/reviewing/#compare",
           docLabel: "수정 전후 비교 →",
           liveDemoHref: "/demo/compare/comparison.html",
-          liveDemoLabel: "실제 생성된 comparison.html 열기 ↗",
+          liveDemoLabel: "실제 수정 전/후 comparison.html 열기 ↗",
         },
       ],
     },
     developers: {
-      kicker: "CLI · 외부 앱 연동 · 코딩 에이전트",
-      title: "메뉴, 터미널, 호스트 앱, 에이전트가 같은 로컬 명령을 씁니다.",
-      lead: "녹화하지 않을 때는 어떤 데몬도 돌지 않습니다. 외부 앱 연동은 선택 사항이며, 모든 문서는 에이전트가 바로 읽는 마크다운으로 제공됩니다.",
+      kicker: "하나의 로컬 인터페이스",
+      title: "메뉴, 터미널, 호스트 앱, 코딩 에이전트가 모두 spka를 씁니다.",
+      lead: "녹화하지 않을 때는 데몬이 돌지 않습니다. 호스트 연동은 선택 사항이며, 모든 문서는 기계가 바로 읽는 마크다운입니다.",
       tabs: [
         {
           id: "sample",
           label: "권한 없이 예제 실행",
           heading: "화면 권한 없이 전체 검토 루프 체험하기",
-          desc: "저장소를 내려받아 SPKA_HOME을 docs/sample로 지정하면 됩니다. 이 사이트의 데모와 회귀 검증도 바로 이 명령들로 생성됩니다.",
+          desc: "저장소 루트에서 docs/sample을 대상으로 실행합니다. tests/check.sh와 이 사이트 데모 생성도 같은 명령을 검증합니다.",
           code: `export SPKA_HOME="$PWD/docs/sample"
 spka inspect latest
 spka moments latest
@@ -388,70 +326,50 @@ open pair/comparison.html`,
           id: "host",
           label: "호스트 앱 연결",
           heading: "빌드 고정, stdin EOF 수명 연동, 불투명 이벤트 기록",
-          desc: "연결 시점에 실행 파일·홈·SHA-256 빌드 지문과 기능을 고정하고, 전용 stdin 파이프로 호스트 종료 시 녹화를 안전하게 마무리합니다.",
-          code: `# 1. 실행 파일, 녹화 폴더, 빌드 지문, 지원 기능 고정
-spka --version --json
-
-# 2. 전용 stdin 파이프로 호스트 앱 수명과 녹화 종료 연결
+          desc: "지원 기능과 SHA-256 빌드 지문을 한 번 고정하고, 전용 stdin 파이프로 호스트 종료 시 녹화를 안전하게 마무리합니다.",
+          code: `spka --version --json
 spka start --window "$WIN_ID" --stop-on-stdin-eof
-
-# 3. 허용 목록에 있는 불투명 ID만 이벤트로 기록 (디스크 동기화 후 응답)
 spka event "$ID" change.applied '{"request":"r7","item":"i3","revision":"v2"}'
-
-# 4. 메모 요청 결과 추적 (saved / cancelled / failed / interrupted)
 spka annotate "$ID"
 spka stop "$ID"`,
         },
         {
           id: "agent",
           label: "에이전트에 연결",
-          heading: "코딩 에이전트에게 마크다운 문서와 SKILL.md 바로 전달하기",
-          desc: "Cloudflare 엣지에서 모든 /docs 경로가 Accept: text/markdown 협상을 지원하며, .md 및 /llms.txt를 직접 제공합니다.",
-          code: `# 에이전트용 전체 문서 지도 가져오기
-curl -s https://spkaloud.stdy.blog/ko/llms.txt
-
-# 또는 문서 URL에 마크다운 헤더로 바로 요청
+          heading: "마크다운 엔드포인트, CLI JSON 매니페스트, SKILL.md",
+          desc: "Cloudflare 엣지에서 모든 /docs 경로가 Accept: text/markdown을 지원하며, .md, /docs/cli.json, /ko/llms.txt를 제공합니다.",
+          code: `curl -s https://spkaloud.stdy.blog/ko/llms.txt
 curl -sH "Accept: text/markdown" https://spkaloud.stdy.blog/ko/docs/cli
+curl -s https://spkaloud.stdy.blog/docs/cli.json
 
-# 휴대용 spkaloud 에이전트 스킬 설치
 mkdir -p ~/.agents/skills/spkaloud
 curl -fsSL https://spkaloud.stdy.blog/SKILL.md -o ~/.agents/skills/spkaloud/SKILL.md`,
         },
       ],
     },
     measurements: {
-      kicker: "실측 수치와 검증 경계",
-      title: "추측 대신 Apple Silicon 실측치와 증명 범위를 함께 공개합니다.",
-      lead: "Rust가 회차·명령·보관을, Swift가 AppKit·ScreenCaptureKit·AVFoundation을 담당합니다. Lean 4로 두 언어의 순수 규칙을 생성하고 TLA+로 동시 순서를 검사합니다.",
-      stats: [
-        { value: "1.66 MB", label: "서명된 앱, CLI, 캡처 도우미, 아이콘 전체 합계" },
-        { value: "5.70 MB/분", label: "2560×1440 스크롤 10fps + 48kHz 음성, 누락 0건" },
-        { value: "2.45 ms", label: "CLI 상태 조회 중앙값 (호스트 이벤트 동기화 7.03 ms)" },
-        { value: "20 / 20", label: "1분 합성 영상 속 200ms 팝업 전량 포착 (분석 1.49초)" },
+      kicker: "실측 근거와 증명 경계",
+      title: "Apple M1 Max 실측치와 형식 검증 범위를 투명하게 공개합니다.",
+      lead: "Rust가 회차·명령·보관을, Swift가 macOS 캡처와 UI를 맡고, Lean 4로 순수 규칙을 생성하며 TLA+로 동시 발행 순서를 검사합니다.",
+      tableHead: ["실측 항목 (Apple M1 Max, macOS 15)", "결과", "조건 및 범위"],
+      rows: [
+        ["서명된 앱, CLI, 캡처 도우미, 아이콘 합계", "1.66 MB", "릴리스 번들 (make bundle)"],
+        ["2560×1440 스크롤 1분 10 fps + 48 kHz 음성", "5.70 MB", "영상 드롭 0건, 실제 크기는 화면 변화에 따라 다름"],
+        ["1280×720 1분 합성 영상의 200 ms 팝업", "20 / 20", "깜빡이는 방해 요소 포함 분석 1.49초"],
+        ["CLI 상태 조회 / 호스트 이벤트 동기화 중앙값", "2.45 ms / 7.03 ms", "합성 녹화 중 각 50회 호출"],
+        ["검증된 검토 페이지 재사용 (reused: true)", "42 ms vs 1,384 ms", "133초 합성 영상 중간 60초 구간 7쌍 중앙값"],
       ],
-      guarantees: [
-        {
-          title: "선택·구간 규칙 증명 (Lean 4)",
-          body: "영역 선택은 드래그로 시작해 화면 안에 들어가야 합니다. 구간은 반열린 구간이며 중첩 발췌는 한 번의 직접 발췌와 일치합니다. 자동 후보 상한과 무관하게 직접 남긴 메모는 모두 보존됩니다.",
-        },
-        {
-          title: "동기화·공개 순서 검사 (TLA+)",
-          body: "이벤트는 디스크 동기화 뒤 응답하고, 미디어가 완료된 뒤에만 매니페스트를 공개합니다. 취소되거나 실패한 시도가 이전 완료본을 대신 전달할 수 없습니다.",
-        },
-        {
-          title: "구조적인 프라이버시 경계",
-          body: "자동 조작 기록에는 입력한 글자, 원시 키, 클립보드 내용, 앱 이름이 남지 않습니다. 다만 녹화 화면에는 문서나 알림이 찍힐 수 있으므로 외부 공유 전 반드시 확인하세요.",
-        },
-        {
-          title: "정직한 한계 명시",
-          body: "형식 모델은 OS 권한, 하드웨어 인코더, 컴파일러, 전원 차단 시 내구성을 증명하지 않습니다. 합성 시험과 실제 Mac 물리 확인 결과를 항상 분리해 기록합니다.",
-        },
+      boundariesHeading: "증명된 범위와 런타임 확인이 필요한 경계",
+      boundaries: [
+        "<strong>Lean 4 생성 규칙:</strong> 단조 경과 시간, 드래그 시작·화면 내 영역 크롭, 중첩 발췌 동치, 자동 후보 상한과 무관한 메모 전량 보존, 호스트 요청 상태 전이.",
+        "<strong>TLA+ 유한 모델 (48,826개 상태):</strong> 디스크 동기화 후 응답, 미디어 완료 후 매니페스트 공개, 메모 저장·취소·중지 경합, 실패·취소 녹화의 오복사 차단.",
+        "<strong>형식 증명 밖의 경계:</strong> OS 권한 창, 하드웨어 인코더, 컴파일러, 메모 중 한글 IME 조합, 전원 차단 시 내구성은 합성 시험과 실제 Mac 확인으로 분리 검증합니다.",
       ],
-      agentStripTitle: "AI 코딩 에이전트와 함께 쓰고 계신가요?",
-      agentStripDesc: "에이전트에게 마크다운 색인, 통합 문서, 또는 SKILL.md 주소를 바로 넘겨주세요.",
+      agentStripTitle: "코딩 에이전트에 spkaloud를 붙이시나요?",
+      agentStripDesc: "마크다운 색인, 통합 문서, 기계 판독용 CLI JSON, 휴대용 SKILL.md를 바로 넘겨주세요.",
     },
     footer: {
-      note: "MIT 라이선스 · macOS 15+ · 로컬 우선 화면·음성 피드백 녹화 도구.",
+      note: "MIT 라이선스 · macOS 15+ · 로컬 우선 화면·음성 피드백.",
     },
   },
 };

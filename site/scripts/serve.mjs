@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { wantsMarkdown, markdownTarget, markdownNotFound } from "../functions/negotiate.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, "../dist");
@@ -21,31 +22,18 @@ const MIME = {
   ".wav": "audio/wav",
 };
 
-function wantsMarkdown(accept = "") {
-  const lower = accept.toLowerCase();
-  return lower.includes("text/markdown") || (lower.includes("text/plain") && !lower.includes("text/html"));
-}
-
-function markdownTarget(pathname) {
-  const clean = pathname.replace(/\/+$/, "") || "/";
-  if (clean === "/") return "/llms.txt";
-  if (clean === "/ko") return "/ko/llms.txt";
-  if (clean === "/docs") return "/docs/index.md";
-  if (clean === "/ko/docs") return "/ko/docs/index.md";
-  if ((clean.startsWith("/docs/") || clean.startsWith("/ko/docs/")) && !clean.endsWith(".md")) {
-    return `${clean}.md`;
-  }
-  return null;
-}
-
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
   let rel = decodeURIComponent(url.pathname);
   const mdMode = wantsMarkdown(req.headers.accept);
+  let canonicalLink = null;
 
   if (mdMode) {
     const target = markdownTarget(rel);
-    if (target) rel = target;
+    if (target) {
+      rel = target;
+      canonicalLink = target;
+    }
   }
 
   let filePath = path.join(DIST, rel);
@@ -57,7 +45,7 @@ const server = http.createServer((req, res) => {
   if (!resolved.startsWith(DIST) || !fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
     if (mdMode) {
       res.writeHead(404, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" });
-      res.end(`# Document not found\n\nNo Markdown document exists at \`${url.pathname}\`.\n\n- Map: /llms.txt\n- Korean map: /ko/llms.txt\n`);
+      res.end(markdownNotFound(url.pathname));
       return;
     }
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
@@ -68,27 +56,27 @@ const server = http.createServer((req, res) => {
   const ext = path.extname(resolved);
   const stat = fs.statSync(resolved);
   const contentType = MIME[ext] || "application/octet-stream";
+  const headers = {
+    "Content-Type": contentType,
+    "Accept-Ranges": "bytes",
+    Vary: "Accept",
+  };
+  if (canonicalLink) headers.Link = `<${canonicalLink}>; rel="canonical"`;
 
   if (req.headers.range && (ext === ".mp4" || ext === ".wav")) {
     const match = /bytes=(\d*)-(\d*)/.exec(req.headers.range);
     const start = match && match[1] ? Number(match[1]) : 0;
     const end = match && match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
     res.writeHead(206, {
-      "Content-Type": contentType,
+      ...headers,
       "Content-Range": `bytes ${start}-${end}/${stat.size}`,
-      "Accept-Ranges": "bytes",
       "Content-Length": end - start + 1,
     });
     fs.createReadStream(resolved, { start, end }).pipe(res);
     return;
   }
 
-  res.writeHead(200, {
-    "Content-Type": contentType,
-    "Content-Length": stat.size,
-    "Accept-Ranges": "bytes",
-    Vary: "Accept",
-  });
+  res.writeHead(200, { ...headers, "Content-Length": stat.size });
   fs.createReadStream(resolved).pipe(res);
 });
 

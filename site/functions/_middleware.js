@@ -1,25 +1,4 @@
-function wantsMarkdown(acceptHeader) {
-  if (!acceptHeader) return false;
-  const lower = acceptHeader.toLowerCase();
-  if (lower.includes("text/markdown")) return true;
-  if (lower.includes("text/plain") && !lower.includes("text/html")) return true;
-  return false;
-}
-
-function markdownTarget(pathname) {
-  const clean = pathname.replace(/\/+$/, "") || "/";
-  if (clean === "/") return "/llms.txt";
-  if (clean === "/ko") return "/ko/llms.txt";
-  if (clean === "/docs") return "/docs/index.md";
-  if (clean === "/ko/docs") return "/ko/docs/index.md";
-  if (clean.startsWith("/docs/") && !clean.endsWith(".md")) {
-    return `${clean}.md`;
-  }
-  if (clean.startsWith("/ko/docs/") && !clean.endsWith(".md")) {
-    return `${clean}.md`;
-  }
-  return null;
-}
+import { wantsMarkdown, markdownTarget, markdownNotFound } from "./negotiate.js";
 
 export async function onRequest(context) {
   const { request, next, env } = context;
@@ -35,14 +14,10 @@ export async function onRequest(context) {
         const headers = new Headers(assetRes.headers);
         headers.set("Content-Type", "text/markdown; charset=utf-8");
         headers.set("Vary", "Accept");
-        headers.set("X-Spkaloud-Format", "markdown");
+        headers.set("Link", `<${mdPath}>; rel="canonical"`);
         return new Response(assetRes.body, { status: 200, headers });
       }
-      const isKo = url.pathname.startsWith("/ko/");
-      const notFoundBody = isKo
-        ? `# 문서를 찾을 수 없습니다\n\n요청한 경로 \`${url.pathname}\`의 마크다운 문서가 없습니다.\n\n- 전체 색인: https://spkaloud.stdy.blog/ko/llms.txt\n- 영문 색인: https://spkaloud.stdy.blog/llms.txt\n- 에이전트 스킬: https://spkaloud.stdy.blog/SKILL.md\n`
-        : `# Document not found\n\nNo Markdown document exists at \`${url.pathname}\`.\n\n- Full map: https://spkaloud.stdy.blog/llms.txt\n- Korean map: https://spkaloud.stdy.blog/ko/llms.txt\n- Portable skill: https://spkaloud.stdy.blog/SKILL.md\n`;
-      return new Response(notFoundBody, {
+      return new Response(markdownNotFound(url.pathname), {
         status: 404,
         headers: {
           "Content-Type": "text/markdown; charset=utf-8",
