@@ -34,11 +34,13 @@ export SPKA_HOME="$ROOT/docs/sample"
 "$CLI" inspect latest > "$TMP/inspect.json"
 "$CLI" moments latest > "$TMP/moments.json"
 "$CLI" around latest 1958 > "$TMP/around.json"
+"$CLI" around latest 1958 --out "$TMP/incident" > "$TMP/incident.json"
 "$CLI" events latest 1800 2200 > "$TMP/events.jsonl"
 "$CLI" overview latest "$DEMO/overview.png" > "$TMP/overview.json"
 "$CLI" frame latest 1800 "$DEMO/before-1800.png"
 "$CLI" frame latest 2200 "$DEMO/after-2200.png"
-"$CLI" clip latest 1550 2000 "$TMP/cut" > "$TMP/clip.json"
+"$CLI" review latest --all --out "$TMP/pages" > "$TMP/pages.jsonl"
+"$CLI" clip latest 900 3600 "$TMP/excerpt" > "$TMP/clip.json"
 mkdir -p "$TMP/before-session"
 cp "$ROOT/docs/sample/2026-12-17-06-04-46-633/events.jsonl" "$TMP/before-session/events.jsonl"
 ffmpeg -nostdin -y -v error \
@@ -83,6 +85,14 @@ def scrub(value):
         return {k: "LOCAL_INPUT_REVISION" if k == "inputRevision" else scrub(v) for k, v in value.items()}
     return value
 version_info = json.loads((tmp / "version.json").read_text())
+incident = json.loads((tmp / "incident.json").read_text())
+assert (incident["fromMs"], incident["toMs"]) == (458, 3458)
+page = json.loads((tmp / "pages.jsonl").read_text())
+assert page["pageMs"] == [0, 5000]
+assert pathlib.Path(page["audio"]).name == "voice.wav"
+assert pathlib.Path(page["sheet"]).read_bytes() == (out.parent / "overview.png").read_bytes()
+events = (tmp / "excerpt" / "events.jsonl").read_text().splitlines()
+assert [json.loads(line)["ms"] for line in events] == [1058, 1221]
 cli_doc = {
     "version": version_info["version"],
     "capabilities": version_info["capabilities"],
@@ -113,7 +123,8 @@ fi
     "$DEMO/overview.png" \
     "$ROOT/docs/media/controls-en.png" \
     "$ROOT/docs/media/controls-ko.png" \
-    "$TMP/real-comparison.png"
+    "$TMP/real-comparison.png" \
+    "$TMP/incident"
 
 node "$ROOT/site/scripts/generate-og.ts"
 

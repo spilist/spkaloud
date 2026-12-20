@@ -271,7 +271,9 @@ Wait for the **red timer** before speaking. Stop with <kbd>⌃⌥S</kbd> or the 
 
 Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kbd> to copy the original request), or run \`spka open "$ID" 0:01.958\`.
 
-- Hover to preview, pinch to zoom, scroll sideways to pan, **Select All** to reset.
+- Hover to preview, pinch to zoom and scroll sideways to pan. **Select All** restores the full timeline and keeps the playhead in place.
+- **Sound** jumps to a measured interval. **Unplayed sound** starts at the first remaining sound inside your selection. Blue marks show player progress with sound enabled. **Recording gaps** locates missing input in red.
+- Reopen the last unchanged input from the running menu to restore the playhead, zoom, selection, export choice and progress. Playback starts paused.
 - <kbd>Space</kbd> loops, <kbd>←</kbd>/<kbd>→</kbd> step 0.1 s, <kbd>I</kbd>/<kbd>O</kbd> set handles. Click orange squares or **Notes** + 5 s rewind for any mark.
 - Export **Video + Sound**, **Silent Video**, **Audio Only**, or **Movie + Events**, then **Save & Copy Request…**.`,
       },
@@ -306,7 +308,9 @@ Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kb
 
 **녹화 검토…**, **최근 녹화**(<kbd>⌥</kbd> 클릭 시 원본 요청 복사), 또는 \`spka open "$ID" 0:01.958\`로 엽니다.
 
-- 호버 미리보기, 두 손가락 확대, 좌우 스크롤, **전체 선택**으로 초기화.
+- 포인터를 올려 미리 보고 두 손가락으로 확대하거나 좌우로 스크롤하세요. **전체 선택**은 지금 보는 시각을 유지한 채 전체 범위로 돌아갑니다.
+- **소리**로 음량이 감지된 시각을 찾고 **미재생 소리**로 선택 안에서 재생하지 않은 첫 소리부터 들으세요. 파란 밑줄은 소리를 켜고 재생한 구간입니다. **녹음 누락**은 빨갛게 표시된 누락 지점으로 이동합니다.
+- 앱을 종료하기 전에 마지막 녹화를 다시 열면 재생 위치와 확대 상태, 선택 구간, 저장 형식, 재생 표시가 복원됩니다. 재생은 멈춘 상태로 시작합니다.
 - <kbd>Space</kbd> 반복, <kbd>←</kbd>/<kbd>→</kbd> 0.1초 이동, <kbd>I</kbd>·<kbd>O</kbd> 구간 지정. 주황색 네모·**메모** 목록·5초 되감기 지원.
 - **영상과 소리**, **무음 영상**, **소리만**, **영상과 조작 기록** 중 골라 **저장 및 검토 요청 복사…**를 누릅니다.`,
       },
@@ -333,6 +337,7 @@ Open **Review Recording…**, pick from **Recent Recordings** (hold <kbd>⌥</kb
 ## Narrow export & disclosure {#export}
 
 - \`spka clip "$ID" START END OUT\` trims video, audio and events, rebasing every timestamp to \`0 ms\` and stripping the original session ID.
+- The menu rechecks the input before saving. On the CLI, keep \`inputRevision\` from \`spka inspect "$ID"\` at the start of review. Append \`--if-revision "$REV"\` with that value after the destination of \`clip\`, \`video\`, \`silent\` or \`audio\`. Reopen a changed input before sharing.
 - \`spka silent\`, \`spka audio\`, and \`spka frame\` isolate a single track or frame without modifying the original recording under \`~/Movies/spkaloud\`.
 
 ## \`spka --help\`
@@ -365,6 +370,7 @@ ${reviewHelp}
 ## 좁은 범위 발췌와 공개 최소화 {#export}
 
 - \`spka clip "$ID" START END OUT\`은 영상·음성·이벤트를 잘라 모든 시각을 \`0 ms\`로 재정렬하고 원본 세션 ID를 제거합니다.
+- 메뉴에서는 저장 전에 원본을 다시 확인합니다. CLI에서는 검토를 시작할 때 \`spka inspect "$ID"\`의 \`inputRevision\`을 \`REV\`에 보관하고 \`clip\`, \`video\`, \`silent\`, \`audio\`의 저장 경로 뒤에 \`--if-revision "$REV"\`를 붙이세요. 원본이 바뀌면 다시 열어 구간을 확인하세요.
 - \`spka silent\`, \`spka audio\`, \`spka frame\`은 \`~/Movies/spkaloud\` 원본을 건드리지 않고 필요한 트랙이나 프레임만 추출합니다.
 
 ## \`spka --help\` (바이너리 원문)

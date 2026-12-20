@@ -69,8 +69,8 @@ export function renderVisual(name: string, lang: Locale, renderIsland: IslandRen
 
     case "controls-visual":
       return `<figure class="visual-block">
-  <img class="doc-img" src="/media/${ko ? "controls-ko.png" : "controls-en.png"}" alt="${ko ? "네이티브 검토 창 타임라인: 음량 파형, 파란 조작 점, 구간 손잡이" : "Native review window timeline: audio peaks, action dots, range handles"}" loading="lazy">
-  <figcaption>${ko ? "검토 창 타임라인: 회색 음량 파형, 파란 조작 점, 구간 손잡이(0.9–3.6초) 및 트랙 선택기." : "Review timeline: gray audio peaks, blue action dots, range handles (0.9–3.6 s) and track picker."}</figcaption>
+  <img class="doc-img" src="/media/${ko ? "controls-ko.png" : "controls-en.png"}" alt="${ko ? "음량 파형, 재생 표시와 구간 손잡이가 있는 검토 창" : "Review window with audio peaks, a playback mark and selection handles"}" loading="lazy">
+  <figcaption>${ko ? "0.9초부터 3.6초까지 선택한 합성 예제입니다. 파란 밑줄은 2초까지 재생한 구간입니다." : "The synthetic example selects 0.9–3.6 s. The blue line shows playback through 2 s."}</figcaption>
 </figure>`;
 
     case "explorable-timeline":
