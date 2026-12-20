@@ -160,4 +160,178 @@
       });
     });
   }
+
+  const timeline = document.querySelector("[data-explorable-timeline]");
+  if (timeline) {
+    const isKo = root.lang === "ko";
+    const img = timeline.querySelector("[data-et-img]");
+    const label = timeline.querySelector("[data-et-label]");
+    const frameTag = timeline.querySelector("[data-et-frame-tag]");
+    const timeVal = timeline.querySelector("[data-et-time-val]");
+    const slider = timeline.querySelector("[data-et-slider]");
+    const jumpBtns = [...timeline.querySelectorAll("[data-et-jump]")];
+    const aroundBar = timeline.querySelector("[data-et-around-bar]");
+    const clipBar = timeline.querySelector("[data-et-clip-bar]");
+    const cursor = timeline.querySelector("[data-et-cursor]");
+    const aroundText = timeline.querySelector("[data-et-around-text]");
+    const clipText = timeline.querySelector("[data-et-clip-text]");
+    const clipVal = timeline.querySelector("[data-et-clip-val]");
+    const clipSlider = timeline.querySelector("[data-et-clip-slider]");
+    const rebaseOut = timeline.querySelector("[data-et-rebase]");
+
+    const frames = [
+      { ms: 1708, file: "1708.png", note: isKo ? "미리보기 18 / 24 (닫기 전)" : "preview 18 / 24 (before close)" },
+      { ms: 1958, file: "1958.png", note: "closePreview" },
+      { ms: 2000, file: "2000.png", note: isKo ? "전환 경계 (18 / 24)" : "transition edge (18 / 24)" },
+      { ms: 2300, file: "2300.png", note: isKo ? "버그 결과 (01 / 24로 튕김)" : "bug outcome (jumped to 01 / 24)" },
+    ];
+
+    const nearestFrame = (ms) => {
+      let best = frames[0];
+      for (const f of frames) {
+        if (Math.abs(f.ms - ms) < Math.abs(best.ms - ms)) best = f;
+      }
+      return best;
+    };
+
+    const renderTimeline = () => {
+      const t = Number(slider.value);
+      const clipStart = Number(clipSlider.value);
+      const clipEnd = 2000;
+      const aroundLo = Math.max(0, t - 1500);
+      const aroundHi = Math.min(5000, t + 1500);
+      const nearest = nearestFrame(t);
+
+      img.src = `/demo/compare/before/${nearest.file}`;
+      label.textContent = `${t} ms · ${nearest.note}`;
+      frameTag.textContent = nearest.file;
+      timeVal.textContent = `${t} ms`;
+
+      aroundBar.setAttribute("x", String((aroundLo / 10).toFixed(1)));
+      aroundBar.setAttribute("width", String(((aroundHi - aroundLo) / 10).toFixed(1)));
+      cursor.setAttribute("cx", String((t / 10).toFixed(1)));
+      aroundText.textContent = `around [${aroundLo}, ${aroundHi})`;
+
+      clipVal.textContent = `${clipStart} ms`;
+      clipBar.setAttribute("x", String((clipStart / 10).toFixed(1)));
+      clipBar.setAttribute("width", String(((clipEnd - clipStart) / 10).toFixed(1)));
+      const rebased = 1958 - clipStart;
+      clipText.textContent = `clip [${clipStart}, ${clipEnd})`;
+      rebaseOut.textContent = isKo
+        ? `closePreview: 1958 − ${clipStart} = ${rebased} ms · editor(2121 ms): 제외 (≥ 2000)`
+        : `closePreview: 1958 − ${clipStart} = ${rebased} ms · editor(2121 ms): excluded (≥ 2000)`;
+
+      jumpBtns.forEach((b) => {
+        b.classList.toggle("is-active", Number(b.getAttribute("data-et-jump")) === t);
+      });
+    };
+
+    slider.addEventListener("input", renderTimeline);
+    clipSlider.addEventListener("input", renderTimeline);
+    jumpBtns.forEach((b) => {
+      b.addEventListener("click", () => {
+        slider.value = b.getAttribute("data-et-jump");
+        renderTimeline();
+      });
+    });
+    renderTimeline();
+  }
+
+  const hostSim = document.querySelector("[data-explorable-host]");
+  if (hostSim) {
+    const isKo = root.lang === "ko";
+    const statusEl = hostSim.querySelector("[data-eh-status]");
+    const noteEl = hostSim.querySelector("[data-eh-note]");
+    const logEl = hostSim.querySelector("[data-eh-log]");
+    const resetBtn = hostSim.querySelector("[data-eh-reset]");
+    const eventBtns = [...hostSim.querySelectorAll("[data-eh-event]")];
+
+    const stateLabel = {
+      Missing: "missing",
+      Pending: "unverified",
+      Applied: "applied",
+      Confirmed: "confirmed",
+      Duplicate: "ambiguous",
+    };
+
+    let state = "Missing";
+    let appliedRev = null;
+    let history = [];
+
+    const renderHost = (note) => {
+      const label = stateLabel[state];
+      statusEl.textContent = appliedRev && state === "Applied" ? `${label} (${appliedRev})` : label;
+      statusEl.setAttribute("data-state", label);
+      noteEl.textContent = note;
+      logEl.textContent = history.length
+        ? history.join("\n")
+        : isKo
+          ? "(아직 이벤트 없음)"
+          : "(no events yet)";
+    };
+
+    const dispatch = (kind) => {
+      const prev = state;
+      let note = "";
+      if (kind === "sent") {
+        if (state === "Missing") {
+          state = "Pending";
+          note = isKo ? "요청이 기록되었습니다. 실제 변경이 확인되기 전까지 unverified입니다." : "Request logged. Status stays unverified until a change is applied and confirmed.";
+        } else if (state === "Pending" || state === "Applied" || state === "Confirmed") {
+          state = "Duplicate";
+          appliedRev = null;
+          note = isKo ? "같은 request ID가 중복 전송되어 ambiguous로 잠겼습니다." : "Duplicate request ID detected — locked to ambiguous.";
+        } else {
+          note = isKo ? "이미 ambiguous 상태입니다." : "Already ambiguous.";
+        }
+      } else if (kind === "reply") {
+        note = isKo
+          ? "답글(reply.received)만으로는 수정이 확인되지 않습니다. 상태 유지."
+          : "reply.received never proves a change happened. State unchanged.";
+      } else if (kind === "apply-v2") {
+        if (state === "Pending" || state === "Confirmed") {
+          state = "Applied";
+          appliedRev = "v2";
+          note = isKo ? "revision v2 적용됨. 같은 v2의 change.confirmed를 기다립니다." : "Applied revision v2. Waiting for matching change.confirmed (v2).";
+        } else {
+          note = isKo ? "현재 상태에서는 change.applied가 전이되지 않습니다." : "No transition from current state on change.applied.";
+        }
+      } else if (kind === "confirm-v1") {
+        note = isKo
+          ? "리비전 불일치 (v1 ≠ v2) — Lean 4 규칙상 확인(Match)으로 인정하지 않습니다."
+          : "Revision mismatch (v1 ≠ v2) — rejected by Lean 4 policy::advance.";
+      } else if (kind === "confirm-v2") {
+        if (state === "Applied" && appliedRev === "v2") {
+          state = "Confirmed";
+          note = isKo ? "리비전 v2 일치 → confirmed! (여전히 픽셀 확인이 최종 근거입니다.)" : "Revision v2 matched → confirmed! (Pixels remain the final proof.)";
+        } else {
+          note = isKo ? "먼저 change.applied (v2) 상태여야 confirmed로 전이됩니다." : "Must be in applied (v2) state before change.confirmed (v2) confirms.";
+        }
+      } else if (kind === "fail") {
+        if (state === "Applied" || state === "Confirmed") {
+          state = "Pending";
+          appliedRev = null;
+          note = isKo ? "change.failed 수신 → 미확인(unverified)으로 되돌립니다." : "change.failed received → cleared back to unverified.";
+        } else {
+          note = isKo ? "되돌릴 적용/확인 상태가 없습니다." : "No applied/confirmed state to clear.";
+        }
+      }
+      history.push(`${history.length + 1}. ${kind} : ${stateLabel[prev]} → ${stateLabel[state]}`);
+      renderHost(note);
+    };
+
+    eventBtns.forEach((btn) => {
+      btn.addEventListener("click", () => dispatch(btn.getAttribute("data-eh-event")));
+    });
+    resetBtn.addEventListener("click", () => {
+      state = "Missing";
+      appliedRev = null;
+      history = [];
+      renderHost(
+        isKo
+          ? "이벤트를 순서대로 눌러 보세요. 답글만 받으면 unverified에 머물고, 리비전이 다른 확인은 무시됩니다."
+          : "Click events in order. A reply alone stays unverified, and a mismatched revision never confirms."
+      );
+    });
+  }
 })();

@@ -35,6 +35,7 @@ function resolveLocal(href) {
 function validateHtmlDocument(html, file, idsByFile) {
   const rel = path.relative(DIST, file);
   assert(!html.includes(ROOT), `Leaked local workspace path in ${rel}`);
+  assert(!html.includes("::visual["), `Unrendered ::visual directive in ${rel}`);
   assert(!/\{#[a-zA-Z0-9_-]+\}/.test(html), `Unrendered heading anchor syntax in ${rel}`);
   for (const match of html.matchAll(/(?:href|src|poster)="([^"]+)"/g)) {
     const target = match[1];
@@ -127,6 +128,13 @@ async function checkStaticAndFalsifiability() {
 
   for (const file of htmlFiles) {
     validateHtmlDocument(fs.readFileSync(file, "utf8"), file, idsByFile);
+  }
+
+  for (const file of files.filter((f) => f.endsWith(".md") || f.endsWith(".txt"))) {
+    const text = fs.readFileSync(file, "utf8");
+    const rel = path.relative(DIST, file);
+    assert(!text.includes("::visual["), `Leaked ::visual directive in ${rel}`);
+    assert(!text.includes(ROOT), `Leaked local workspace path in ${rel}`);
   }
 
   let rejectedBrokenAnchor = false;
@@ -232,7 +240,7 @@ async function checkServerAndRenderedGeometry() {
       headers: { Accept: "text/markdown" },
     });
     assert(mdRes.status === 200 && (mdRes.headers.get("content-type") || "").includes("text/markdown"), "Expected Korean markdown");
-    assert((await mdRes.text()).includes("검토 워크플로"), "Unexpected Korean markdown body");
+    assert((await mdRes.text()).includes("# 검토와 수정 비교"), "Unexpected Korean markdown body");
 
     const rootMdRes = await fetch(`http://127.0.0.1:${port}/`, {
       headers: { Accept: "text/markdown" },
@@ -295,6 +303,13 @@ app.run()
         ["/", 1440],
         ["/", 390],
         ["/ko/", 390],
+        ["/docs/", 1440],
+        ["/docs/reviewing/", 1440],
+        ["/docs/reviewing/", 390],
+        ["/ko/docs/reviewing/", 1440],
+        ["/docs/host-events/", 1440],
+        ["/docs/architecture/", 1440],
+        ["/docs/measurements/", 1440],
         ["/ko/docs/cli/", 1440],
         ["/demo/compare/comparison.html", 1280],
       ]) {

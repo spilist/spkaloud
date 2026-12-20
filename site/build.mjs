@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { UI, SITE_URL, REPO_URL, INSTALL_CMD } from "./content/i18n.mjs";
 import { DOC_GROUPS, getDocs } from "./content/docs.mjs";
+import { renderVisual } from "./content/visuals.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -169,6 +170,14 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
       continue;
     }
 
+    const visualMatch = line.trim().match(/^::visual\[([a-z0-9-]+)\]$/);
+    if (visualMatch) {
+      const rendered = renderVisual(visualMatch[1], lang);
+      if (rendered) html.push(rendered);
+      i++;
+      continue;
+    }
+
     if (line.startsWith("```")) {
       const langName = line.slice(3).trim();
       const buf = [];
@@ -269,6 +278,7 @@ function renderMarkdown(md, lang, copyLabel, copiedLabel) {
       !lines[i].startsWith("```") &&
       !lines[i].startsWith("#") &&
       !lines[i].startsWith(">") &&
+      !/^::visual\[[a-z0-9-]+\]$/.test(lines[i].trim()) &&
       !/^---+\s*$/.test(lines[i]) &&
       !/^[-*]\s+/.test(lines[i]) &&
       !/^\d+\.\s+/.test(lines[i]) &&
@@ -431,8 +441,7 @@ function renderLanding(lang, version) {
             <h3>${escapeHtml(step.title)}</h3>
           </div>
           <div class="step-copy">
-            <p class="jtbd-line">${step.jtbd}</p>
-            <p class="step-detail">${step.detail}</p>
+            <p class="jtbd-line">${step.summary}</p>
           </div>
         </div>
         <div class="step-media">
@@ -471,8 +480,6 @@ function renderLanding(lang, version) {
   const tabPanels = t.developers.tabs
     .map(
       (tab, idx) => `<div class="tab-panel" role="tabpanel" id="panel-${tab.id}" aria-labelledby="tab-${tab.id}"${idx === 0 ? "" : " hidden"}>
-        <h3>${escapeHtml(tab.heading)}</h3>
-        <p>${escapeHtml(tab.desc)}</p>
         <div class="code-block-wrap">
           <pre><code>${escapeHtml(tab.code)}</code></pre>
           <button type="button" class="copy-btn" data-copy-text="${escapeHtml(tab.code)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
@@ -501,9 +508,6 @@ function renderLanding(lang, version) {
 
       <div class="hero-cta">
         <a class="btn btn-primary" href="${docsHome}">${escapeHtml(t.hero.primaryCta)}</a>
-        <button type="button" class="btn" data-copy-url="/SKILL.md" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.hero.secondaryCta)}</button>
-        <a class="btn" href="${llmsPath}">llms.txt</a>
-        <a class="btn" href="/docs/cli.json">cli.json</a>
       </div>
 
       <div class="hero-meta">
@@ -533,7 +537,6 @@ function renderLanding(lang, version) {
               </ul>
             </div>
             <div class="sample-footer">
-              <span>${escapeHtml(t.hero.sampleFooter)}</span>
               <a href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(t.hero.openCompare)}</a>
             </div>
           </div>
@@ -547,7 +550,6 @@ function renderLanding(lang, version) {
       <div class="section-header">
         <div class="section-kicker">${escapeHtml(t.journey.kicker)}</div>
         <h2>${escapeHtml(t.journey.title)}</h2>
-        <p class="section-lead">${escapeHtml(t.journey.lead)}</p>
       </div>
       <div class="journey-list">
         ${journeyHtml}
@@ -560,11 +562,16 @@ function renderLanding(lang, version) {
       <div class="section-header">
         <div class="section-kicker">${escapeHtml(t.developers.kicker)}</div>
         <h2>${escapeHtml(t.developers.title)}</h2>
-        <p class="section-lead">${escapeHtml(t.developers.lead)}</p>
       </div>
       <div data-tabs>
         <div class="tab-bar" role="tablist">${tabButtons}</div>
         ${tabPanels}
+      </div>
+      <div class="agent-links agent-links-inline">
+        <a class="chip-link" href="${llmsPath}">${llmsPath}</a>
+        <a class="chip-link" href="${llmsFullPath}">${llmsFullPath}</a>
+        <a class="chip-link" href="/docs/cli.json">/docs/cli.json</a>
+        <a class="chip-link" href="/SKILL.md">/SKILL.md</a>
       </div>
     </div>
   </section>
@@ -574,8 +581,9 @@ function renderLanding(lang, version) {
       <div class="section-header">
         <div class="section-kicker">${escapeHtml(t.measurements.kicker)}</div>
         <h2>${escapeHtml(t.measurements.title)}</h2>
-        <p class="section-lead">${escapeHtml(t.measurements.lead)}</p>
       </div>
+
+      ${renderVisual("measurements-bars", lang)}
 
       <div class="bench-card">
         <div class="table-wrap">
@@ -590,25 +598,9 @@ function renderLanding(lang, version) {
         </div>
       </div>
 
-      <div class="boundaries-block">
-        <h3>${escapeHtml(t.measurements.boundariesHeading)}</h3>
-        <ul class="boundaries-list">
-          ${t.measurements.boundaries.map((b) => `<li>${b}</li>`).join("\n")}
-        </ul>
-      </div>
-
-      <div class="agent-strip">
-        <div>
-          <strong>${escapeHtml(t.measurements.agentStripTitle)}</strong>
-          <span>${escapeHtml(t.measurements.agentStripDesc)}</span>
-        </div>
-        <div class="agent-links">
-          <a class="chip-link" href="${llmsPath}">${llmsPath}</a>
-          <a class="chip-link" href="${llmsFullPath}">${llmsFullPath}</a>
-          <a class="chip-link" href="/docs/cli.json">/docs/cli.json</a>
-          <a class="chip-link" href="/SKILL.md">/SKILL.md</a>
-        </div>
-      </div>
+      <ul class="boundaries-list boundaries-compact">
+        ${t.measurements.boundaries.map((b) => `<li>${b}</li>`).join("\n")}
+      </ul>
     </div>
   </section>`;
 
@@ -682,19 +674,13 @@ function renderDocPage(lang, doc, allDocs, version) {
     </aside>
 
     <article class="docs-article prose">
-      <div class="agent-toolbar">
-        <div class="agent-toolbar-meta">
-          <span>${escapeHtml(t.agentReady)}</span>
-          <span>·</span>
-          <span>${escapeHtml(mdPath)}</span>
-        </div>
-        <div class="agent-toolbar-actions">
+      <div class="doc-title-row">
+        <h1>${escapeHtml(entry.title)}</h1>
+        <div class="doc-title-actions">
           <button type="button" class="copy-btn-light" data-copy-url="${mdPath}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copyMd)}</button>
           <a class="chip-link" href="${mdPath}">${escapeHtml(t.viewMd)}</a>
         </div>
       </div>
-
-      <h1>${escapeHtml(entry.title)}</h1>
       <p class="doc-summary">${escapeHtml(entry.summary)}</p>
       ${articleHtml}
 
@@ -708,7 +694,6 @@ function renderDocPage(lang, doc, allDocs, version) {
       ${tocHtml}
       <div class="rail-card">
         <h2>${escapeHtml(t.forAgents)}</h2>
-        <p>${escapeHtml(t.forAgentsDesc)}</p>
         <div class="rail-links">
           <a href="${mdPath}">${escapeHtml(mdPath)}</a>
           <a href="${llmsPath}">${escapeHtml(llmsPath)}</a>
@@ -734,11 +719,18 @@ function renderDocPage(lang, doc, allDocs, version) {
   });
 }
 
+function stripVisualDirectives(md) {
+  return md
+    .replace(/^::visual\[[a-z0-9-]+\]\s*$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function buildDocMarkdown(lang, doc, version) {
   const entry = doc[lang];
   const canonical = `${SITE_URL}${docUrl(lang, doc.slug)}`;
   const llms = lang === "ko" ? `${SITE_URL}/ko/llms.txt` : `${SITE_URL}/llms.txt`;
-  const normalizedBody = rewriteMarkdownLinks(entry.markdown.trim(), lang, true);
+  const normalizedBody = rewriteMarkdownLinks(stripVisualDirectives(entry.markdown), lang, true);
   return `---
 title: ${entry.title}
 version: ${version}
