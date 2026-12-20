@@ -11,9 +11,19 @@ def verify(root):
     folder = root / "input"
     shutil.copytree("docs/sample/2026-12-17-06-04-46-633", folder)
     movie = folder / "recording.mp4"
+    env = dict(os.environ, SPKA_HOME=str(root), SPKA_MEDIA=str(cli.with_name("spka-capture")))
+
+    muted = root / "muted.mp4"
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", movie, "-an", "-c:v", "copy", muted], check=True)
+    verify_changes(root, cli, env, folder, muted)
+    verify_recovery(root, cli, env, movie)
+    verify_tracks(root, cli, env, folder, muted)
+
+
+def verify_changes(root, cli, env, folder, muted):
+    movie = folder / "recording.mp4"
     events = folder / "events.jsonl"
     destination = root / "excerpt"
-    env = dict(os.environ, SPKA_HOME=str(root), SPKA_MEDIA=str(cli.with_name("spka-capture")))
 
     def revision(path):
         return json.loads(subprocess.check_output([cli, "inspect", path], env=env))["inputRevision"]
@@ -56,8 +66,6 @@ def verify(root):
     helper.chmod(0o700)
     save(staged, revision(folder), b"Recording changed while saving")
     save(cli, revision(folder))
-    muted = root / "muted.mp4"
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", movie, "-an", "-c:v", "copy", muted], check=True)
     for operation in ["inspect", "timeline"]:
         selected = root / "selected.mp4"
         shutil.copyfile(muted, selected)
@@ -66,6 +74,22 @@ def verify(root):
         assert result.returncode and b"Recording changed while opening" in result.stderr, result.stderr
         assert not result.stdout and selected.read_bytes() == movie.read_bytes()
 
+
+def verify_recovery(root, cli, env, movie):
+    session = "2026-12-17-06-04-46-633"
+    folder = root / session
+    folder.mkdir()
+    partial = folder / "recording.partial.mp4"
+    shutil.copyfile(movie, partial)
+    recovered = root / "recovered.mp4"
+    result = json.loads(subprocess.check_output([cli, "recover", session, recovered], env=env))
+    assert result["includesAudio"] and result["durationMs"] == 5000 and recovered.is_file()
+    assert partial.read_bytes() == movie.read_bytes() and not (folder / "manifest.json").exists()
+    assert json.loads(subprocess.check_output([cli, "latest"], env=env))["latest"] is None
+
+
+def verify_tracks(root, cli, env, folder, muted):
+    movie = folder / "recording.mp4"
     manifest = folder / "manifest.json"
     info = json.loads(manifest.read_text())
     for kind, name in [("video", "video.mp4"), ("clip", "clip")]:

@@ -26,6 +26,8 @@ Export.tla visited 61 distinct states with three revisions at one path. `Probe` 
 
 An archive with audio in the movie and a missing or false microphone declaration previously produced a soundtrack in both video and folder exports. Both now contain only a video stream in these cases. A declared but absent track fails an export requesting sound without leaving an output. An explicit silent export succeeds. Removing either the declaration or the silent choice from the Lean rule failed `audioScope`.
 
+Recovery probes a playable partial file once and passes that observation to the excerpt writer. In three runs each with a synthetic movie with and without audio, a wrapper counted one probe instead of two. Total elapsed times overlapped. The recovery check also verifies the original bytes, absence of a manifest and unchanged latest selection.
+
 A probe wrapper replaced a silent standalone movie with the public example after reading the track list. The old inspection and timeline reported no sound with the replacement’s revision. A conditional video export then contained audio. Both commands now reject the change without returning a receipt.
 
 A control replaced a 2,140-byte black movie with a same-sized white one at the same path. The earlier CLI exported white pixels with a matching ID. A conditional export rejected the stale choice. The fixture also changes an event without changing its byte count and checks that an explicit movie path remains independent. A temporary media helper runs the real encoder and changes the synthetic manifest timestamp before returning. The CLI rejects this result without a destination or leftover staging directory. A fresh selection succeeds.

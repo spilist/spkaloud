@@ -531,10 +531,11 @@ pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {
         .context("Finish recording before recovery")?;
     let file = archive::interrupted(root, id)?.canonicalize()?;
     let input = file.to_str().context("Unreadable path")?;
-    let duration = inspect(root, input)?["durationMs"]
+    let summary = read(root, input)?;
+    let duration = summary["durationMs"]
         .as_u64()
         .context("No playable fragment")?;
-    export(root, input, "video", 0, duration, output, None)
+    write_excerpt(&summary, "video", 0, duration, output)
 }
 
 pub fn export(
@@ -547,11 +548,20 @@ pub fn export(
     expected: Option<&str>,
 ) -> Result<()> {
     let summary = read(root, id)?;
-    let revision = &summary["inputRevision"];
     ensure!(
-        expected.is_none_or(|key| revision == key),
+        expected.is_none_or(|key| summary["inputRevision"] == key),
         "Recording changed. Reopen it before saving."
     );
+    write_excerpt(&summary, kind, from, to, destination)
+}
+
+fn write_excerpt(
+    summary: &Value,
+    kind: &str,
+    from: u64,
+    to: u64,
+    destination: &Path,
+) -> Result<()> {
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
     ensure!(
         policy::valid_window(from, to, duration),
@@ -572,7 +582,7 @@ pub fn export(
         });
         if kind == "clip" && (summary["eventLog"].is_string() || summary["external"] != true) {
             let mut log = BufWriter::new(File::create_new(staging.join("events.jsonl"))?);
-            visit(&summary, from, to, |mut row, ms| {
+            visit(summary, from, to, |mut row, ms| {
                 project_note(&mut row, from, to);
                 row["ms"] = policy::offset(ms, from).into();
                 row.as_object_mut()
@@ -582,8 +592,8 @@ pub fn export(
             })?;
             log.into_inner()?.sync_all()?;
         }
-        write_media(&summary, tracks, from, to, &media)?;
-        check_revision(&summary, "saving")?;
+        write_media(summary, tracks, from, to, &media)?;
+        check_revision(summary, "saving")?;
         Ok(if kind == "clip" {
             staging.to_owned()
         } else {
@@ -592,7 +602,7 @@ pub fn export(
     })?;
     println!(
         "{}",
-        json!({"id":summary["id"],"inputRevision":revision,"output":destination,"durationMs":to-from,"includesAudio":includes_audio})
+        json!({"id":summary["id"],"inputRevision":summary["inputRevision"],"output":destination,"durationMs":to-from,"includesAudio":includes_audio})
     );
     Ok(())
 }
