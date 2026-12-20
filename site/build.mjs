@@ -59,6 +59,8 @@ function resolveDocHref(rawHref, lang) {
   const hash = hashPart ? `#${hashPart}` : "";
   const prefix = lang === "ko" ? "/ko/docs" : "/docs";
 
+  if (filePart === "../README.md" && hashPart === "install") return `${prefix}/install/`;
+  if (filePart === "../README.ko.md" && (hashPart === "설치" || hashPart === "%EC%84%A4%EC%B9%98")) return `/ko/docs/install/`;
   const docMap = {
     "HostEvents.md": `${prefix}/host-events/`,
     "Reviewing.md": `${prefix}/reviewing/`,
@@ -673,7 +675,7 @@ function renderDocPage(lang, doc, allDocs, version) {
         .join("")}</ul>`
     : "";
 
-  const bodyHtml = `<div class="container docs-shell">
+  const bodyHtml = `<div class="container docs-container docs-shell">
     <aside class="docs-sidebar" aria-label="Documentation navigation">
       <input type="search" class="docs-search" data-docs-filter placeholder="${escapeHtml(t.searchDocs)}" aria-label="${escapeHtml(t.searchDocs)}">
       ${sidebarHtml}

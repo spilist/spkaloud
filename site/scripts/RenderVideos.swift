@@ -580,7 +580,7 @@ func renderFixedSampleFrame(_ canvas: Canvas, t: Double) {
         canvas.card(slide, fill: Palette.white, radius: 12, shadow: false)
         canvas.drawText("User feedback", in: CGRect(x: slide.minX + 34, y: slide.maxY - 90, width: 380, height: 42), font: .systemFont(ofSize: 32, weight: .bold), color: Palette.ink)
         canvas.fillRect(CGRect(x: slide.minX + 34, y: slide.maxY - 104, width: 52, height: 4), color: Palette.blue, radius: 2)
-        canvas.drawText("18 / 24", in: CGRect(x: slide.minX + 34, y: slide.minY + 62, width: 240, height: 44), font: .monospacedDigitSystemFont(ofSize: 34, weight: .bold), color: Palette.blue)
+        canvas.drawText("18 / 24", in: CGRect(x: slide.minX + 34, y: slide.minY + 48, width: 240, height: 44), font: .monospacedDigitSystemFont(ofSize: 34, weight: .bold), color: Palette.blue)
 
         let p = easeInOut(t / 1.30)
         drawCursor(canvas, at: CGPoint(x: 340 + CGFloat(p * 255), y: 185 + CGFloat(p * 155)))
@@ -596,7 +596,7 @@ func renderFixedSampleFrame(_ canvas: Canvas, t: Double) {
         canvas.card(slide, fill: Palette.white, radius: 12, shadow: false)
         canvas.drawText("User feedback", in: CGRect(x: slide.minX + 34, y: slide.maxY - 90, width: 380, height: 42), font: .systemFont(ofSize: 32, weight: .bold), color: Palette.ink)
         canvas.fillRect(CGRect(x: slide.minX + 34, y: slide.maxY - 104, width: 52, height: 4), color: Palette.blue, radius: 2)
-        canvas.drawText("18 / 24", in: CGRect(x: slide.minX + 34, y: slide.minY + 62, width: 240, height: 44), font: .monospacedDigitSystemFont(ofSize: 34, weight: .bold), color: Palette.blue)
+        canvas.drawText("18 / 24", in: CGRect(x: slide.minX + 34, y: slide.minY + 48, width: 240, height: 44), font: .monospacedDigitSystemFont(ofSize: 34, weight: .bold), color: Palette.blue)
 
         drawCursor(canvas, at: CGPoint(x: 560, y: 332))
     }

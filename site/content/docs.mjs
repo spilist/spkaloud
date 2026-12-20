@@ -350,7 +350,17 @@ ${reviewHelp}
         summary: "Canonical review and comparison workflow synced directly from docs/Reviewing.md.",
         markdown: `> **Canonical source:** Synced verbatim from \`docs/Reviewing.md\`. [Open live Before/After comparison.html ↗](/demo/compare/comparison.html)
 
-${stripH1(repoDocs.reviewing)} {#compare}`,
+${stripH1(repoDocs.reviewing)}
+
+## Comparing before and after a fix {#compare}
+
+\`\`\`sh
+spka compare "$BEFORE" "$AFTER" --event closePreview --out pair
+# Or with explicit timestamps:
+spka compare "$BEFORE" "$AFTER" 0:01.958 0:01.420 --out pair
+\`\`\`
+
+\`pair/comparison.html\` places the aligned action frame (\`Selected time\`) and the settled post-action frame (\`After action\`) side by side, together with excerpt windows, audio controls, marked regions, and links to \`evidence.json\`. [Inspect the live generated comparison.html ↗](/demo/compare/comparison.html)`,
       },
       ko: {
         title: "검토 워크플로와 수정 전후 비교",

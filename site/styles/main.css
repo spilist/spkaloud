@@ -826,10 +826,13 @@ pre {
 .chip-link:hover { border-color: var(--blue); color: var(--blue); text-decoration: none; }
 
 /* Docs Layout */
+.docs-container {
+  width: min(1320px, calc(100% - 2.5rem));
+}
 .docs-shell {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 220px;
-  gap: 2.25rem;
+  grid-template-columns: 220px minmax(0, 1fr) 200px;
+  gap: 1.75rem;
   padding: 2rem 0 4.5rem;
   align-items: start;
 }
@@ -891,8 +894,11 @@ pre {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 2.15rem 2.35rem;
+  padding: 1.85rem 2rem;
   min-width: 0;
+}
+.docs-article pre {
+  font-size: 0.79rem;
 }
 
 .agent-toolbar {
