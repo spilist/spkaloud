@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 @main @MainActor struct MenuFlow {
     static func checkReplies() {
@@ -148,6 +149,12 @@ import AppKit
                 }
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
                 precondition(image.subviews.compactMap { $0 as? NSTextField }.first?.stringValue == "00:02.200")
+                let reference = AVAssetImageGenerator(asset:localMovie(summary.video!))
+                reference.maximumSize = CGSize(width:352,height:198)
+                reference.requestedTimeToleranceBefore = .zero
+                reference.requestedTimeToleranceAfter = .zero
+                let (expected,_) = try! await reference.image(at:CMTime(value:2200,timescale:1000))
+                precondition(image.image!.tiffRepresentation == NSImage(cgImage:expected,size:.zero).tiffRepresentation)
                 track.hover?(nil,0)
                 precondition(track.notes.first?.text == "여기")
                 let menu = picker.jumps(label("메모 ","Notes "))

@@ -25,16 +25,8 @@ struct Media {
         asset = localMovie(path)
     }
 
-    func generator() -> AVAssetImageGenerator {
-        let source = AVAssetImageGenerator(asset:asset)
-        source.appliesPreferredTrackTransform = true
-        source.requestedTimeToleranceBefore = .zero
-        source.requestedTimeToleranceAfter = .zero
-        return source
-    }
-
     @MainActor func select(_ ms:Int) async throws {
-        let (image,_) = try await generator().image(at:CMTime(value:Int64(ms),timescale:1000))
+        let (image,_) = try await frameGenerator(asset).image(at:CMTime(value:Int64(ms),timescale:1000))
         guard let screen = AnnotationView.display else { throw Failure("No display") }
         let chosen:Annotation? = await withCheckedContinuation { continuation in
             let view = AnnotationView(image,on:screen,ms:ms,status:"",selecting:true)
@@ -249,7 +241,7 @@ struct Media {
 
     @MainActor private func overview(_ width:Int64, _ from:Int64, _ end:Int64, _ samples:[SheetSample], _ sheet:String?,_ crop:[Int]?) async throws -> [[String:Any]] {
         try check(width > 0 && from >= 0 && end > from && (end-from-1)/width < 12 && samples.count == Int((end-from-1)/width)+1,"Invalid overview")
-        let source = generator()
+        let source = frameGenerator(asset)
         if crop == nil { source.maximumSize = CGSize(width:320,height:180) }
         var frames = [(Int64,CGImage,Int)]()
         var previous = [UInt8]()

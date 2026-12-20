@@ -169,7 +169,7 @@ struct Capture {
     }
 
     static func frames(_ args:[String]) async throws {
-        let source = Media(args[1]).generator()
+        let source = frameGenerator(localMovie(args[1]))
         let crop = args.count >= 7 && args[2] == "--crop"
         let focus = args[2] == "--focus" ? try JSONDecoder().decode([Int].self,from:Data(args[3].utf8)) : nil
         let begin = crop ? 5 : focus == nil ? 2 : 4

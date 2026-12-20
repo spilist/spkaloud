@@ -23,6 +23,7 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [Track.swift](../native/Track.swift) | Visible timeline, playhead, zoom and the selected disclosure scope |
 | [Menu.swift](../native/Menu.swift) | Localized UI, shortcut, accessibility preferences and clipboard |
 | [Selection.swift](../native/Selection.swift) and [Start.swift](../native/Start.swift) | System picker, region geometry, permission prompts and confirmation |
+| [Movie.swift](../native/Movie.swift) | Local asset restrictions and exact frame selection for thumbnails, hover previews and CLI extraction |
 | [Capture.swift](../native/Capture.swift) and [Media.swift](../native/Media.swift) | Apple capture, encoding, frame sampling and media export |
 
 ## From selection to a saved recording

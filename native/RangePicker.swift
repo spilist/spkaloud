@@ -41,9 +41,7 @@ struct Recent: Decodable {
     @MainActor func thumbnail(in root:URL) async -> NSImage? {
         guard let previewMs else { return nil }
         let url = root.appendingPathComponent(id).appendingPathComponent("recording.mp4")
-        let source = AVAssetImageGenerator(asset:localMovie(url.path))
-        source.maximumSize = CGSize(width:144,height:80)
-        source.appliesPreferredTrackTransform = true
+        let source = frameGenerator(localMovie(url.path),maximumSize:CGSize(width:144,height:80))
         guard let (frame,_) = try? await source.image(at:CMTime(value:CMTimeValue(previewMs),timescale:1000)), !Task.isCancelled else { return nil }
         let samples = levels ?? []
         return NSImage(size:NSSize(width:72,height:40),flipped:false) { rect in
@@ -222,9 +220,7 @@ struct Recent: Decodable {
             }
         }
         playback.updated = { [weak self] in self?.refresh() }
-        let generator = AVAssetImageGenerator(asset:localMovie(path))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width:352,height:198)
+        let generator = frameGenerator(localMovie(path),maximumSize:CGSize(width:352,height:198))
         previewTime.font = time.font
         previewTime.textColor = .white
         previewTime.backgroundColor = .black.withAlphaComponent(0.8)

@@ -121,8 +121,9 @@ No recording or connection to a running app is required.
 SPKA_HOME="$PWD/docs/sample" spka compare latest latest --event closePreview
 ```
 
-Both sides should identify 1958 ms. For a real comparison, pass the two
-specific recording IDs. Use a shared synthetic scenario key for repeatable
+The action occurs at `00:01.958` in each recording. The JSON fields
+`beforeMs` and `afterMs` both contain `1958`. For a real comparison,
+pass the two recording IDs. Use a shared synthetic scenario key for repeatable
 fixtures. Real session-local IDs may differ. If the key differs or repeats,
 inspect the candidate times and pass two observed times instead. Add
 `--out pair` to extract both sides together. Open `pair/comparison.html`
