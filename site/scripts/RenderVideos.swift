@@ -618,10 +618,9 @@ func generateFixedSample(outDir: URL) throws {
         "-video_size", "\(width)x\(height)",
         "-framerate", "\(fps)",
         "-i", "pipe:0",
-        "-f", "lavfi", "-i", "sine=frequency=523:sample_rate=48000:duration=4",
-        "-af", "volume=enable='between(t,0,1.35)':volume=0,volume=enable='between(t,1.35,1.65)':volume=0.08,volume=enable='between(t,1.65,4)':volume=0",
+        "-an",
         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "48k", "-shortest", "-movflags", "+faststart",
+        "-movflags", "+faststart",
         mp4URL.path,
     ]
     let pipe = Pipe()
@@ -662,7 +661,7 @@ func generateFixedSample(outDir: URL) throws {
 
     let bytes = try FileManager.default.attributesOfItem(atPath: mp4URL.path)[.size] as? Int ?? 0
     let manifest = """
-    {"id":"2026-12-20-00-00-00-000","bytes":\(bytes),"durationMs":4000,"microphone":true,"scope":"window","input":"off","droppedVideo":0,"version":"0.5.0"}
+    {"id":"2026-12-20-00-00-00-000","bytes":\(bytes),"durationMs":4000,"microphone":false,"scope":"window","input":"off","droppedVideo":0,"version":"0.5.0"}
     """
     try manifest.write(to: outDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 }

@@ -39,7 +39,21 @@ export SPKA_HOME="$ROOT/docs/sample"
 "$CLI" frame latest 1800 "$DEMO/before-1800.png"
 "$CLI" frame latest 2200 "$DEMO/after-2200.png"
 "$CLI" clip latest 1550 2000 "$TMP/cut" > "$TMP/clip.json"
-"$CLI" compare "$ROOT/docs/sample/2026-12-17-06-04-46-633" "$TMP/after-session" --event closePreview --out "$DEMO/compare" > "$TMP/compare.json"
+mkdir -p "$TMP/before-session"
+cp "$ROOT/docs/sample/2026-12-17-06-04-46-633/events.jsonl" "$TMP/before-session/events.jsonl"
+ffmpeg -nostdin -y -v error \
+    -i "$ROOT/docs/sample/2026-12-17-06-04-46-633/recording.mp4" \
+    -c:v copy -an -movflags +faststart \
+    "$TMP/before-session/recording.mp4"
+python3 - "$ROOT/docs/sample/2026-12-17-06-04-46-633/manifest.json" "$TMP/before-session/recording.mp4" "$TMP/before-session/manifest.json" <<'PYTHON'
+import json, pathlib, sys
+src = json.loads(pathlib.Path(sys.argv[1]).read_text())
+src["microphone"] = False
+src["bytes"] = pathlib.Path(sys.argv[2]).stat().st_size
+pathlib.Path(sys.argv[3]).write_text(json.dumps(src) + "\n")
+PYTHON
+
+"$CLI" compare "$TMP/before-session" "$TMP/after-session" --event closePreview --out "$DEMO/compare" > "$TMP/compare.json"
 
 grep -q '"id":"2026-12-17-06-04-46-633"' "$TMP/inspect.json"
 grep -q '"closePreview"' "$TMP/events.jsonl"
@@ -95,7 +109,7 @@ fi
 ffmpeg -nostdin -y -v error \
     -i "$ROOT/docs/sample/2026-12-17-06-04-46-633/recording.mp4" \
     -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
-    -c:a aac -b:a 96k -movflags +faststart \
+    -an -movflags +faststart \
     "$MEDIA/sample-h264.mp4"
 
 "$TMP/render-videos" \
@@ -106,6 +120,8 @@ ffmpeg -nostdin -y -v error \
     "$ROOT/docs/media/controls-en.png" \
     "$ROOT/docs/media/controls-ko.png" \
     "$TMP/real-comparison.png"
+
+node "$ROOT/site/scripts/generate-og.mjs"
 
 chmod -R a+rX "$ASSETS"
 du -sh "$ASSETS" "$MEDIA" "$DEMO"

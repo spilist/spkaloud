@@ -132,6 +132,35 @@
     journeyVideos.forEach((v) => observer.observe(v));
   }
 
+  document.querySelectorAll("[data-chapter]").forEach((chapter) => {
+    const modeBtns = [...chapter.querySelectorAll("[data-mode-video]")];
+    const video = chapter.querySelector("[data-chapter-video]");
+    const cmdEl = chapter.querySelector("[data-chapter-cmd]");
+    const copyBtn = chapter.querySelector("[data-chapter-copy]");
+    if (!modeBtns.length || !video) return;
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const src = btn.getAttribute("data-mode-video");
+        const poster = btn.getAttribute("data-mode-poster");
+        const cmd = btn.getAttribute("data-mode-cmd") || "";
+        modeBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        const sourceEl = video.querySelector("source");
+        if (sourceEl && src && sourceEl.getAttribute("src") !== src) {
+          sourceEl.setAttribute("src", src);
+          if (poster) video.setAttribute("poster", poster);
+          video.load();
+          if (!reduceMotion) video.play().catch(() => {});
+        }
+        if (cmdEl) cmdEl.textContent = `$ ${cmd}`;
+        if (copyBtn) copyBtn.setAttribute("data-copy-text", cmd);
+      });
+    });
+  });
+
   document.querySelectorAll("[data-tabs]").forEach((container) => {
     const buttons = [...container.querySelectorAll('[role="tab"]')];
     const panels = [...container.querySelectorAll('[role="tabpanel"]')];

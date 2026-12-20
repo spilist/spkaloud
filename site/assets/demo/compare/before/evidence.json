@@ -12,7 +12,6 @@
       "ms": 2121
     }
   ],
-  "audio": "voice.wav",
   "changes": [
     [
       500,
@@ -100,7 +99,7 @@
     ]
   ],
   "coverage": {
-    "audio": true,
+    "audio": false,
     "interactions": "off",
     "log": "present"
   },

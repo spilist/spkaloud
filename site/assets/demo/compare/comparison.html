@@ -1,16 +1,55 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'">
-<title>Compare recordings</title>
+<title>Before vs After — Compare recordings</title>
 <style>
-body { color-scheme: light dark; font: 1rem system-ui; max-width: 80rem; margin: auto; padding: 1rem; }
-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
-figure { margin: 0 0 1rem; }
-img { width: 100%; height: auto; border: 1px solid #8884; box-sizing: border-box; }
-audio { max-width: 100%; }
-details { margin-top: 0.75rem; }
+:root { --bg: #f6f6f3; --surface: #ffffff; --subtle: #eceef2; --border: #d8dce4; --ink: #121418; --muted: #525a68; --before: #c9362c; --before-soft: rgba(201, 54, 44, 0.10); --after: #198245; --after-soft: rgba(25, 130, 69, 0.11); --link: #1668e3; }
+@media (prefers-color-scheme: dark) { :root { --bg: #101216; --surface: #171a20; --subtle: #1f232c; --border: #2c3240; --ink: #f1f3f7; --muted: #9aa3b4; --before: #e5534b; --before-soft: rgba(229, 83, 75, 0.16); --after: #38b86d; --after-soft: rgba(56, 184, 109, 0.16); --link: #5b9dff; } }
+* { box-sizing: border-box; }
+body { color-scheme: light dark; margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+.wrap { max-width: 78rem; margin: auto; padding: 1.75rem 1.25rem 3rem; }
+header { margin-bottom: 1.5rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--border); }
+h1 { margin: 0 0 0.35rem; font-size: 1.55rem; letter-spacing: -0.025em; }
+.lead { margin: 0; color: var(--muted); max-width: 68ch; }
+code { font: 0.88em ui-monospace, "SF Mono", Menlo, monospace; background: var(--subtle); padding: 0.12em 0.38em; border-radius: 5px; color: var(--ink); }
+main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; align-items: start; }
+@media (max-width: 780px) { main { grid-template-columns: minmax(0, 1fr); } }
+.col { display: flex; flex-direction: column; gap: 0.9rem; }
+.col-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0.55rem 0.85rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); }
+.col-before .col-head { border-color: var(--before); background: var(--before-soft); }
+.col-after .col-head { border-color: var(--after); background: var(--after-soft); }
+.col-head h2 { margin: 0; font-size: 1.05rem; }
+.col-before .col-head h2 { color: var(--before); }
+.col-after .col-head h2 { color: var(--after); }
+.col-time { font: 600 0.82rem ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+.card { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.card.is-outcome.is-before { border: 2px solid var(--before); }
+.card.is-outcome.is-after { border: 2px solid var(--after); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.5rem 0.8rem; background: var(--subtle); border-bottom: 1px solid var(--border); font-size: 0.8rem; }
+.card.is-outcome.is-before .card-head { background: var(--before-soft); }
+.card.is-outcome.is-after .card-head { background: var(--after-soft); }
+.step-tag { font-weight: 700; color: var(--ink); }
+.card.is-outcome.is-before .step-tag { color: var(--before); }
+.card.is-outcome.is-after .step-tag { color: var(--after); }
+.time-tag { font: 600 0.78rem ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+img { display: block; width: 100%; height: auto; }
+.meta-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 0.85rem; display: flex; flex-direction: column; gap: 0.45rem; }
+.meta-line { margin: 0; font: 0.82rem ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
+.meta-link { margin: 0; font-size: 0.85rem; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+audio { width: 100%; max-width: 100%; }
+details { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem 0.85rem; }
+summary { cursor: pointer; font-size: 0.86rem; font-weight: 600; color: var(--ink); }
+.mini-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; margin-top: 0.7rem; }
+.mini-card { margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--subtle); }
+.mini-card figcaption { padding: 0.3rem 0.5rem; font: 0.76rem ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); }
 </style>
-<h1>Compare recordings</h1>
-<p>Check the same action and the frame after it in both recordings. These are sampled frames, not a verdict.</p>
-<main><section><h2>Before</h2><figure><a href="before/1958.png"><img src="before/1958.png" alt="Before at 1958 ms"></a><figcaption>Selected time: 1958 ms</figcaption></figure><figure><a href="before/2300.png"><img src="before/2300.png" alt="Before at 2300 ms"></a><figcaption>After action: 2300 ms</figcaption></figure><p>Excerpt window: 458–3458 ms</p><audio controls preload="metadata" src="before/voice.wav"></audio><p><a href="before/evidence.json">Notes, events and coverage</a></p><details><summary>Other sampled frames (2)</summary><figure><a href="before/1708.png"><img src="before/1708.png" alt="Before at 1708 ms"></a><figcaption>1708 ms</figcaption></figure><figure><a href="before/2000.png"><img src="before/2000.png" alt="Before at 2000 ms"></a><figcaption>2000 ms</figcaption></figure></details></section><section><h2>After</h2><figure><a href="after/1420.png"><img src="after/1420.png" alt="After at 1420 ms"></a><figcaption>Selected time: 1420 ms</figcaption></figure><figure><a href="after/1800.png"><img src="after/1800.png" alt="After at 1800 ms"></a><figcaption>After action: 1800 ms</figcaption></figure><p>Excerpt window: 0–2920 ms</p><audio controls preload="metadata" src="after/voice.wav"></audio><p><a href="after/evidence.json">Notes, events and coverage</a></p><details><summary>Other sampled frames (2)</summary><figure><a href="after/1170.png"><img src="after/1170.png" alt="After at 1170 ms"></a><figcaption>1170 ms</figcaption></figure><figure><a href="after/1500.png"><img src="after/1500.png" alt="After at 1500 ms"></a><figcaption>1500 ms</figcaption></figure></details></section></main>
+<div class="wrap">
+<header>
+<h1>Before vs After</h1>
+<p class="lead">Aligned on shared event <code>closePreview</code> (1958 ms vs 1420 ms). Compare <strong>1 · Same action</strong> and <strong>2 · Result right after</strong> side by side. These are sampled frames, not an automatic verdict.</p>
+</header>
+<main><section class="col col-before"><div class="col-head"><h2>Before</h2><span class="col-time">1958 ms</span></div><figure class="card"><div class="card-head"><span class="step-tag">1 · Same action</span><span class="time-tag">Selected time: 1958 ms</span></div><a href="before/1958.png"><img src="before/1958.png" alt="Before at 1958 ms"></a></figure><figure class="card is-outcome is-before"><div class="card-head"><span class="step-tag">2 · Result right after</span><span class="time-tag">After action: 2300 ms</span></div><a href="before/2300.png"><img src="before/2300.png" alt="Before at 2300 ms"></a></figure><div class="meta-box"><p class="meta-line">Excerpt window: 458–3458 ms. No audio excerpt available.</p><p class="meta-link"><a href="before/evidence.json">Notes, events and coverage</a></p></div><details><summary>Other sampled frames (2)</summary><div class="mini-grid"><figure class="mini-card"><a href="before/1708.png"><img src="before/1708.png" alt="Before at 1708 ms"></a><figcaption>1708 ms</figcaption></figure><figure class="mini-card"><a href="before/2000.png"><img src="before/2000.png" alt="Before at 2000 ms"></a><figcaption>2000 ms</figcaption></figure></div></details></section><section class="col col-after"><div class="col-head"><h2>After</h2><span class="col-time">1420 ms</span></div><figure class="card"><div class="card-head"><span class="step-tag">1 · Same action</span><span class="time-tag">Selected time: 1420 ms</span></div><a href="after/1420.png"><img src="after/1420.png" alt="After at 1420 ms"></a></figure><figure class="card is-outcome is-after"><div class="card-head"><span class="step-tag">2 · Result right after</span><span class="time-tag">After action: 1800 ms</span></div><a href="after/1800.png"><img src="after/1800.png" alt="After at 1800 ms"></a></figure><div class="meta-box"><p class="meta-line">Excerpt window: 0–2920 ms. No audio excerpt available.</p><p class="meta-link"><a href="after/evidence.json">Notes, events and coverage</a></p></div><details><summary>Other sampled frames (2)</summary><div class="mini-grid"><figure class="mini-card"><a href="after/1170.png"><img src="after/1170.png" alt="After at 1170 ms"></a><figcaption>1170 ms</figcaption></figure><figure class="mini-card"><a href="after/1500.png"><img src="after/1500.png" alt="After at 1500 ms"></a><figcaption>1500 ms</figcaption></figure></div></details></section></main>
+</div>
 </html>

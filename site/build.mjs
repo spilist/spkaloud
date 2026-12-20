@@ -418,62 +418,65 @@ function renderLayout({
 
 function renderLanding(lang, version) {
   const t = UI[lang];
+  const s = t.hero.story;
   const docsHome = lang === "ko" ? "/ko/docs/" : "/docs/";
   const llmsPath = lang === "ko" ? "/ko/llms.txt" : "/llms.txt";
   const llmsFullPath = lang === "ko" ? "/ko/llms-full.txt" : "/llms-full.txt";
 
-  const eventsHtml = t.hero.events
+  const seekButtons = s.events
     .map(
-      (ev, idx) => `<li class="event-item${idx === 0 ? " is-active" : ""}" data-seek-ms="${ev.ms}" role="button" tabindex="0">
-        <span class="event-ms">${escapeHtml(ev.label)}</span>
-        <span class="event-kind">${escapeHtml(ev.kind)}</span>
-        <span class="event-note">${escapeHtml(ev.note)}</span>
-      </li>`
-    )
-    .join("\n");
-
-  const seekButtons = t.hero.events
-    .map(
-      (ev, idx) => `<button type="button" class="seek-btn${idx === 0 ? " is-active" : ""}" data-seek-ms="${ev.ms}">${escapeHtml(ev.label)}</button>`
+      (ev, idx) =>
+        `<button type="button" class="seek-btn${idx === 0 ? " is-active" : ""}" data-seek-ms="${ev.ms}">${escapeHtml(ev.label)} · ${escapeHtml(ev.caption)}</button>`
     )
     .join("");
 
-  const journeyHtml = t.journey.steps
-    .map(
-      (step) => `<article class="journey-step">
+  const journeyHtml = t.journey.chapters
+    .map((ch) => {
+      const first = ch.modes[0];
+      const switcher =
+        ch.modes.length > 1
+          ? `<div class="chapter-modes" role="tablist" aria-label="${escapeHtml(ch.num)}">${ch.modes
+              .map(
+                (m, idx) =>
+                  `<button type="button" class="mode-btn${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" data-mode-video="${m.video}" data-mode-poster="${m.poster}" data-mode-cmd="${escapeHtml(m.cmd)}">${escapeHtml(m.label)}</button>`
+              )
+              .join("")}</div>`
+          : "";
+      return `<article class="journey-step" data-chapter>
         <div class="journey-head">
           <div>
-            <div class="step-num">${escapeHtml(step.num)}</div>
-            <h3>${escapeHtml(step.title)}</h3>
+            <div class="step-num">${escapeHtml(ch.num)}</div>
+            <h3>${escapeHtml(ch.title)}</h3>
           </div>
           <div class="step-copy">
-            <p class="jtbd-line">${step.summary}</p>
+            <p class="jtbd-line">${ch.summary}</p>
+            ${switcher}
           </div>
         </div>
         <div class="step-media">
           <div class="video-frame">
-            <video data-journey-video muted loop playsinline controls preload="metadata" poster="${step.poster}">
-              <source src="${step.video}" type="video/mp4">
+            <video data-journey-video data-chapter-video muted loop playsinline controls preload="metadata" poster="${first.poster}">
+              <source src="${first.video}" type="video/mp4">
             </video>
           </div>
           <div class="video-controls-bar">
             <div class="step-cmd">
-              <code>$ ${escapeHtml(step.cmd)}</code>
-              <button type="button" class="copy-btn" data-copy-text="${escapeHtml(step.cmd)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
+              <code data-chapter-cmd>$ ${escapeHtml(first.cmd)}</code>
+              <button type="button" class="copy-btn" data-chapter-copy data-copy-text="${escapeHtml(first.cmd)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
             </div>
             <div class="step-actions">
-              ${step.liveDemoHref ? `<a class="btn" href="${step.liveDemoHref}" target="_blank" rel="noopener">${escapeHtml(step.liveDemoLabel)}</a>` : ""}
-              <a class="btn" href="${step.docHref}">${escapeHtml(step.docLabel)}</a>
+              ${ch.liveDemoHref ? `<a class="btn btn-primary" href="${ch.liveDemoHref}" target="_blank" rel="noopener">${escapeHtml(ch.liveDemoLabel)}</a>` : ""}
+              <a class="btn" href="${ch.docHref}">${escapeHtml(ch.docLabel)}</a>
             </div>
           </div>
           ${
-            step.extraImage
-              ? `<details class="inline-figure"><summary>${escapeHtml(step.extraDetailsTitle)}</summary><img src="${step.extraImage}" alt="${escapeHtml(step.extraImageAlt)}" loading="lazy"></details>`
+            ch.extraImage
+              ? `<details class="inline-figure"><summary>${escapeHtml(ch.extraDetailsTitle)}</summary><img src="${ch.extraImage}" alt="${escapeHtml(ch.extraImageAlt)}" loading="lazy"></details>`
               : ""
           }
         </div>
-      </article>`
-    )
+      </article>`;
+    })
     .join("\n");
 
   const tabButtons = t.developers.tabs
@@ -507,45 +510,87 @@ function renderLanding(lang, version) {
       <h1>${escapeHtml(t.hero.title)}</h1>
       <p class="hero-sub">${escapeHtml(t.hero.sub)}</p>
 
-      <div class="code-block-wrap install-block" aria-label="${escapeHtml(t.hero.installLabel)}">
-        <pre><code>${escapeHtml(INSTALL_CMD)}</code></pre>
-        <button type="button" class="copy-btn" data-copy-text="${escapeHtml(INSTALL_CMD)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
-      </div>
-
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="${docsHome}">${escapeHtml(t.hero.primaryCta)}</a>
-      </div>
-
-      <div class="hero-meta">
-        ${t.hero.meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}
-      </div>
-
-      <div class="sample-stage" id="sample">
-        <div class="stage-bar">
-          <span class="stage-title"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(t.hero.stageTitle)}</span>
-          <span class="stage-quote">${escapeHtml(t.hero.stageQuote)}</span>
+      <div class="hero-cta-row">
+        <a class="btn btn-primary" href="#install">${escapeHtml(t.hero.installCta)}</a>
+        <a class="btn" href="${docsHome}">${escapeHtml(t.hero.docsCta)}</a>
+        <div class="hero-meta-inline">
+          ${t.hero.meta.map((m) => `<span>${escapeHtml(m)}</span>`).join("")}
         </div>
-        <div class="sample-grid">
-          <div class="sample-video-wrap">
-            <video data-sample-video controls muted loop playsinline preload="metadata" poster="/demo/before-1800.png">
+      </div>
+
+      <div class="story-board" id="story">
+        <div class="story-step story-record">
+          <div class="story-head">
+            <span class="story-kicker"><span class="live-dot" aria-hidden="true"></span>${escapeHtml(s.step1Tag)}</span>
+            <h2>${escapeHtml(s.step1Title)}</h2>
+          </div>
+          <div class="story-video-box">
+            <video data-sample-video muted loop playsinline preload="metadata" poster="/demo/before-1800.png">
               <source src="/media/sample-h264.mp4" type="video/mp4">
             </video>
-            <div class="sample-timeline">
-              <div class="seek-group">${seekButtons}</div>
-              <button type="button" class="copy-btn-light" data-mute-toggle data-label-unmute="${escapeHtml(t.hero.unmute)}" data-label-mute="${escapeHtml(t.hero.mute)}">${escapeHtml(t.hero.unmute)}</button>
+            <div class="speech-caption">${escapeHtml(s.step1Quote)}</div>
+            <div class="seek-group story-seeks">${seekButtons}</div>
+          </div>
+        </div>
+
+        <div class="story-step story-agent">
+          <div class="story-head">
+            <span class="story-kicker is-blue">${escapeHtml(s.step2Tag)}</span>
+            <h2>${escapeHtml(s.step2Title)}</h2>
+          </div>
+          <div class="agent-dialog">
+            <div class="dialog-bubble is-user">
+              <span class="dialog-role">${escapeHtml(s.agentUserLabel)}</span>
+              <p>${escapeHtml(s.agentUserPrompt)}</p>
+            </div>
+            <div class="dialog-bubble is-agent">
+              <span class="dialog-role">${escapeHtml(s.agentReplyLabel)}</span>
+              <code class="dialog-cmd">$ ${escapeHtml(s.agentCmd)}</code>
+              <p>${escapeHtml(s.agentReply)}</p>
             </div>
           </div>
-          <div class="sample-events">
-            <div>
-              <h2>${escapeHtml(t.hero.eventsHeading)}</h2>
-              <ul class="event-list">
-                ${eventsHtml}
-              </ul>
-            </div>
-            <div class="sample-footer">
-              <a href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(t.hero.openCompare)}</a>
-            </div>
+        </div>
+
+        <div class="story-step story-verify">
+          <div class="story-head">
+            <span class="story-kicker is-green">${escapeHtml(s.step3Tag)}</span>
+            <h2>${escapeHtml(s.step3Title)}</h2>
           </div>
+          <div class="story-compare">
+            <figure class="mini-compare is-bug">
+              <div class="mini-compare-head">
+                <span>${escapeHtml(s.beforeLabel)}</span>
+                <strong class="mono">${escapeHtml(s.beforeBadge)}</strong>
+              </div>
+              <img src="/demo/compare/before/2300.png" alt="${escapeHtml(s.beforeLabel)}">
+            </figure>
+            <figure class="mini-compare is-fixed">
+              <div class="mini-compare-head">
+                <span>${escapeHtml(s.afterLabel)}</span>
+                <strong class="mono">${escapeHtml(s.afterBadge)}</strong>
+              </div>
+              <img src="/demo/compare/after/1800.png" alt="${escapeHtml(s.afterLabel)}">
+            </figure>
+          </div>
+          <div class="story-compare-footer">
+            <a class="story-compare-link" href="/demo/compare/comparison.html" target="_blank" rel="noopener">${escapeHtml(s.openCompare)}</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-install" id="install">
+    <div class="container">
+      <div class="install-band">
+        <div class="install-band-copy">
+          <div class="section-kicker">${escapeHtml(t.install.kicker)}</div>
+          <h2>${escapeHtml(t.install.title)}</h2>
+          <p class="install-note">${escapeHtml(t.install.note)}</p>
+        </div>
+        <div class="code-block-wrap install-block" aria-label="${escapeHtml(t.install.label)}">
+          <pre><code>${escapeHtml(INSTALL_CMD)}</code></pre>
+          <button type="button" class="copy-btn" data-copy-text="${escapeHtml(INSTALL_CMD)}" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
         </div>
       </div>
     </div>
@@ -618,8 +663,8 @@ function renderLanding(lang, version) {
     version,
     title:
       lang === "ko"
-        ? "spkaloud — Mac 화면과 목소리를 로컬에서 녹화하고 에이전트와 검증"
-        : "spkaloud — Local Mac screen & voice feedback for humans and agents",
+        ? "spkaloud — 버그를 말하면서 찍고 에이전트와 수정 전후를 확인"
+        : "spkaloud — Record a bug once, verify the fix visually with your agent",
     description: t.hero.title,
     canonicalPath,
     enPath: "/",
