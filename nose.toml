@@ -4,5 +4,6 @@ exclude = [
   "native/Crop.swift",
   "native/Route.swift",
   "native/Session.swift",
-  "src/policy.rs"
+  "src/policy.rs",
+  "docs/Concepts.md"
 ]
