@@ -1,6 +1,8 @@
 # Verification
 
 See [build prerequisites and commands](Measurements.md#reproduce). Run `make check` and, for protocol changes, `make model TLA_JAR=/absolute/path/to/tla2tools.jar`.
+Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. It cannot prove the wording of the descriptions or the behavior of a system picker.
+
 
 | Claim | Evidence | Boundary |
 |---|---|---|

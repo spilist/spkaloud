@@ -67,10 +67,20 @@ target/release/spka-capture: $(CAPTURE) native/Info.plist
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
 check: SIGN_IDENTITY = -
-check: comments bundle
+check: comments check-generated bundle
 	cargo fmt --check
 	cargo test --locked
 	cargo clippy --locked -- -D warnings
+	mkdir -p target/test
+	cp target/release/spka target/spkaloud.icns target/test/
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
+	bash tests/check.sh
+	python3 tests/Export.py
+
+.PHONY: check-generated
+check-generated:
+	mkdir -p target
 	$(LEAN) --run proofs/Timeline.lean > target/timeline.rs
 	diff -u src/timeline.rs target/timeline.rs
 	$(LEAN) --run proofs/Crop.lean > target/Crop.swift
@@ -81,12 +91,8 @@ check: comments bundle
 	diff -u native/Session.swift target/Session.swift
 	$(LEAN) --run proofs/Session.lean rust > target/policy.rs
 	diff -u src/policy.rs target/policy.rs
-	mkdir -p target/test
-	cp target/release/spka target/spkaloud.icns target/test/
-	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
-	bash tests/check.sh
-	python3 tests/Export.py
+	$(LEAN) --run proofs/Route.lean map > target/Concepts.md
+	diff -u docs/Concepts.md target/Concepts.md
 
 comments:
 	python3 tools/Comments.py --self-test
