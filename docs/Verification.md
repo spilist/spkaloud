@@ -1,7 +1,7 @@
 # Verification
 
 See [build prerequisites and commands](Measurements.md#reproduce). Run `make check` and, for protocol changes, `make model TLA_JAR=/absolute/path/to/tla2tools.jar`.
-Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. It cannot prove the wording of the descriptions or the behavior of a system picker.
+Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The reasons for each need and the choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
 
 | Claim | Evidence | Boundary |
