@@ -164,7 +164,7 @@ def arrow (source target : Concept) :=
 def printDependencies : IO Unit := do
   IO.println "\n## What each concept needs\n"
   IO.println "An arrow points from a concept to one it cannot do without in this product. The rounded box needs nothing else. Thick outlines mark the smallest useful set. Daniel Jackson describes this kind of concept dependence diagram in *The Essence of Software*.\n"
-  IO.println "```mermaid\n%%{init: {\"flowchart\": {\"nodeSpacing\": 20, \"rankSpacing\": 32, \"padding\": 8}}}%%\nflowchart LR"
+  IO.println "```mermaid\n%%{init: {\"flowchart\": {\"nodeSpacing\": 20, \"rankSpacing\": 32, \"padding\": 8}, \"themeVariables\": {\"fontSize\": \"24px\"}}}%%\nflowchart LR"
   for c in concepts do IO.println s!"  {node c}"
   for (source, _, target) in dependencies do
     IO.println s!"  {source.name} {arrow source target} {target.name}"

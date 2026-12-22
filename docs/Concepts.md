@@ -31,7 +31,7 @@ flowchart TD
 An arrow points from a concept to one it cannot do without in this product. The rounded box needs nothing else. Thick outlines mark the smallest useful set. Daniel Jackson describes this kind of concept dependence diagram in *The Essence of Software*.
 
 ```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 32, "padding": 8}}}%%
+%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 32, "padding": 8}, "themeVariables": {"fontSize": "24px"}}}%%
 flowchart LR
   Selection[Selection]
   Session([Session<br>needs nothing]):::smallest
