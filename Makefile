@@ -3,7 +3,7 @@ TLA_JAR ?= $(wildcard target/tla2tools.jar)
 .PHONY: all check comments
 all: app
 
-COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Target.swift
+COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Focus.swift native/Target.swift
 MENU := native/Playback.swift native/Track.swift native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
@@ -68,14 +68,14 @@ target/release/spka-capture: $(CAPTURE) native/Info.plist
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
 check: SIGN_IDENTITY = -
-check: comments check-generated bundle
+check: comments check-generated check-focus bundle
 	cargo fmt --check
 	cargo test --locked
 	cargo clippy --locked -- -D warnings
 	mkdir -p target/test
 	cp target/release/spka target/spkaloud.icns target/test/
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
+	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
 	bash tests/check.sh
 	python3 tests/Export.py
 	@$(MAKE) check-model
@@ -95,6 +95,10 @@ check-generated:
 	diff -u src/policy.rs target/policy.rs
 	$(LEAN) --run proofs/Route.lean map > target/Concepts.md
 	diff -u docs/Concepts.md target/Concepts.md
+
+.PHONY: check-focus
+check-focus:
+	@! grep -rnE '(NSApp|NSApplication[.]shared)[.]activate' native tests tools site/scripts --include='*.swift' --exclude=Focus.swift || { echo "Activate the app only through native/Focus.swift, so tests never take the keyboard." >&2; exit 1; }
 
 comments:
 	python3 tools/Comments.py --self-test

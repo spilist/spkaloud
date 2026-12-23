@@ -24,12 +24,12 @@ extension RangePicker {
 }
 
 extension MenuFlow {
-    static func waitForPlayback(_ condition:()->Bool) async {
+    static func waitForPlayback(line:UInt = #line,_ condition:()->Bool) async {
         for _ in 0..<200 {
             if condition() { return }
             try? await Task.sleep(for:.milliseconds(20))
         }
-        preconditionFailure("Playback timed out")
+        preconditionFailure("Playback timed out",line:line)
     }
 
     static func checkPlayback(_ menu:Menu) async throws {
@@ -43,6 +43,7 @@ extension MenuFlow {
                 picker.type.sendAction(picker.type.action,to:picker.type.target)
             }
             await waitForPlayback { picker.panel.isVisible }
+            precondition(!NSApp.isActive && !picker.panel.isKeyWindow && picker.panel.alphaValue == 0)
             let remaining = picker.button("playRemaining")
             let title = label("소리 ","Sound ")
             precondition(track.sound.ranges == [0..<1020,1400..<2000,3000..<5000])

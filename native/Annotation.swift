@@ -100,10 +100,7 @@ struct Annotation: Encodable {
 
     required init?(coder:NSCoder) { nil }
 
-    func show(present:@MainActor (NSPanel) -> Void = {
-        NSApp.activate(ignoringOtherApps:true)
-        $0.makeKeyAndOrderFront(nil)
-    },_ completion:@escaping (Annotation?) -> Void) {
+    func show(present:@MainActor (NSPanel) -> Void = { bringForward($0) },_ completion:@escaping (Annotation?) -> Void) {
         self.completion = completion
         previous = NSWorkspace.shared.frontmostApplication
         NotificationCenter.default.addObserver(self,selector:#selector(cancelOperation(_:)),name:NSApplication.didChangeScreenParametersNotification,object:nil)

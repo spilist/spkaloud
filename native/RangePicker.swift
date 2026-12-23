@@ -433,14 +433,13 @@ struct Recent: Decodable {
         [kind,input.id,String(track.start),String(track.end),output]
     }
     func choose() async -> (args:[String],path:String,copy:Bool)? {
-        NSApp.activate(ignoringOtherApps:true)
         playback.observe()
         defer {
             pending?.cancel()
             playback.close()
             panel.orderOut(nil)
         }
-        while let copy = await withCheckedContinuation({ response = $0; panel.makeKeyAndOrderFront(nil) }) {
+        while let copy = await withCheckedContinuation({ response = $0; bringForward(panel) }) {
             playback.pause()
             refresh()
             let save = NSSavePanel()

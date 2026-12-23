@@ -181,7 +181,7 @@ final class Region: NSView {
     }
 
     static func choose(present: @MainActor ([RegionPanel]) -> Void = { panels in
-        NSApp.activate(ignoringOtherApps:true)
+        bringForward()
         for panel in panels { panel.orderFront(nil) }
         (panels.first { $0.frame.contains(NSEvent.mouseLocation) } ?? panels.first)?.makeKeyAndOrderFront(nil)
     }) async throws -> Area {

@@ -53,6 +53,22 @@ Together these cover the note's principle in the [concept map](Concepts.md): sav
 | The excerpt contains the intended picture and sound in a boundary example | [check.sh](../tests/check.sh) decodes a black, silent interval surrounded by bright frames and a tone, and checks the event boundary separately | A synthetic example cannot establish privacy for arbitrary media. |
 | Owned source has no explanatory or documentation comments | [Comments.py](../tools/Comments.py) self-tests each lexer and refuses comment lines in Rust, Swift, Python, shell, Lean, TLA+, Makefile, Ruby and property-list sources from `make comments`, which `make check` runs first | The lexers cover these comment forms and leave directives, attributes, strings, legal files and generated outputs untouched; future syntax remains a runtime assumption |
 
+## A test window that took the keyboard
+
+On 2026-12-23 `make check` stopped once in `menu-flow` with `Trace/BPT trap: 5`. It passed when rerun.
+
+**What happened.** The crash address was the timeout of a playback wait for 3,650 ms. The system log showed the seek to 3,400 ms succeeding and no request to play after it. The test had become the front app 0.2 s earlier. `performKeyEquivalent:` then ran `performClick:`, which the test never calls through a key. Another app was front again 1.1 s later. No save panel opened, which rules out Return. Space, the shortcut for pause, is the remaining key with this effect. The key itself was not logged.
+
+**What it was not.** The first explanation was a two-second wait under heavy load. Reading the crash report disproved it. The traced playback test also passed 5 of 5 runs under CPU load and 18 of 18 runs in parallel. An injected Space reproduced the timeout in 3 of 3 runs.
+
+**Why it was possible.** Each run had its own recording folder, clipboard and preferences. It still shared one keyboard focus with the person using the Mac, and nothing said so. The product code that brings a window forward ran unchanged in the test.
+
+**Invariant.** A fixture build never shows a window, activates the app or accepts the keyboard. [Focus.swift](../native/Focus.swift) is the only file that activates the app. In fixture builds it leaves windows transparent and behind others. `make check-focus` refuses activation anywhere else, and the playback test stops if its window gains focus. With the change, 3 of 3 runs passed with the same injected Space. A deliberate pause still timed out.
+
+**Why it was hard to see.** The optimized test dropped its failure message. `menu-flow` is now built without optimization and reports the file and line of the failed check. An unexpected alert ends the test with its text instead of waiting on screen.
+
+**Related places.** The note panel, region picker, interaction prompt, alert and site image renderer now use the same function. The site probe never activates its window. The status item still appears in the menu bar during a run, and tests still share the audio output. The real activation path has no automated check, so open a review window by hand before a release.
+
 ## Where generated rules meet input
 
 A generated rule is only as good as the values passed to it. This lists every caller by input source, read on 2026-12-23.
@@ -74,7 +90,7 @@ The comment gate adapts the AC document rule [commentsAccept](https://github.com
 
 A separate comparison used 260 generated timelines with variable boundaries, missing and quiet readings and overlapping microphone gaps. The union of `moments` sound ranges matched an independent set of qualifying milliseconds. Every eighth example also checked the gaps in each `review --all` context. These synthetic metadata checks exercise clipping and ranking inputs. They cannot locate a peak within a second.
 
-Lean proves that keeping all explicit notes separately and limiting the other events preserves the note subsequence. The generated predicate excludes host events even when their kind is annotation. The theorem covers list selection. JSON parsing, event persistence and the later chronological merge remain implementation boundaries. Both Swift and Rust use the generated rewind rule. A synthetic run with 32 notes inside 310 ms and one same-named host event returned 32 notes and 24 automatic candidates. The menu fixture jumps to a note through its AppKit menu item. [Review.swift](../tools/Review.swift) checks the final note and sound through bounded submenus in `make measure-review`. Directly invoking the menu delegate does not test physical input. A separate synthetic AppKit popup exercised the root menu. Before adding playback progress, a 5,745,187-byte synthetic timeline response matched the previous CLI byte for byte. A temporary sibling capturing stdin also received identical JSON from `open`.
+Lean proves that keeping all explicit notes separately and limiting the other events preserves the note subsequence. The generated predicate excludes host events even when their kind is annotation. The theorem covers list selection. JSON parsing, event persistence and the later chronological merge remain implementation boundaries. Both Swift and Rust use the generated rewind rule. A synthetic run with 32 notes inside 310 ms and one same-named host event returned 32 notes and 24 automatic candidates. The menu fixture jumps to a note through its AppKit menu item. [Review.swift](../tools/Review.swift) checks the final note and sound through bounded submenus in `make measure-review`. Directly invoking the menu delegate does not test physical input. See [the focus investigation](#a-test-window-that-took-the-keyboard). A separate synthetic AppKit popup exercised the root menu. Before adding playback progress, a 5,745,187-byte synthetic timeline response matched the previous CLI byte for byte. A temporary sibling capturing stdin also received identical JSON from `open`.
 
 The menu reads a stream only for `start`. [MenuFlow.swift](../tests/MenuFlow.swift) feeds four messages through a pipe and rejects the same bytes as a single reply. A temporary reader accepting only the last line failed that check. Another run wrote 50,000 synthetic level messages with Korean IDs in 173-byte chunks and recovered all of them and the final receipt.
 
