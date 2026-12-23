@@ -1,5 +1,3 @@
-# From a spoken report to a checked fix
-
 How does a spoken remark become a checked fix? Read each arrow as a sentence, such as “Selection limits the view of Session”. The rules behind the arrows are [listed below](#what-happens-automatically). Steps follow [the goal](Goal.md). [What each concept needs](#what-each-concept-needs) is a separate map. Comparison uses two recordings and does not require sharing.
 
 ```mermaid

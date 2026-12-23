@@ -1,8 +1,6 @@
-# spkaloud
-
-[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Storage](#app-and-recording-sizes) · [MIT](LICENSE)
-
 **Record your Mac screen and voice. Show your agent what happened before and after a problem.**
+
+[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Storage](#app-and-recording-sizes) · [MIT](https://github.com/spilist/spkaloud/blob/main/LICENSE)
 
 “I closed the preview on slide eighteen. Why am I back on slide one?”
 
@@ -177,7 +175,7 @@ Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal
 
 Media commands accept local MOV/MP4 paths in place of IDs. `around` normally uses up to 1.5 seconds on either side. At an annotation, it includes up to five seconds before the mark and continues through the note and 1.5 seconds beyond it. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Open the reported `comparison.html` locally to inspect both sides before deciding whether the fix worked.
 
-To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud) into a skill directory your agent reads. The app does not install it.
+To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud/SKILL.md) into a skill directory your agent reads. The app does not install it.
 
 [Optional agent skill](skills/spkaloud/SKILL.md) · [Review example](docs/Reviewing.md) · [Sandbox experiment](docs/Isolation.md)
 

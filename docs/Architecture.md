@@ -1,5 +1,3 @@
-# Architecture
-
 See the [concept map](Concepts.md) for the user journey and the rules connecting these owners.
 
 A menu, a terminal and an optional host use the same local command interface. The app bundle contains the menu, the Rust CLI and a macOS media helper. No daemon runs between sessions.

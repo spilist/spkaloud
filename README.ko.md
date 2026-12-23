@@ -1,8 +1,6 @@
-# spkaloud
-
-[웹사이트 · 문서](https://spkaloud.stdy.blog/ko/) · [English](README.md) · [설치](#설치) · [CLI](#cli) · [저장 공간](#앱과-녹화-파일-용량) · [MIT](LICENSE)
-
 **Mac에서 화면과 목소리를 녹화하고, 내 에이전트에게 문제 전후를 보여 주세요.**
+
+[웹사이트 · 문서](https://spkaloud.stdy.blog/ko/) · [English](README.md) · [설치](#설치) · [CLI](#cli) · [저장 공간](#앱과-녹화-파일-용량) · [MIT](https://github.com/spilist/spkaloud/blob/main/LICENSE)
 
 “18장에서 미리보기를 닫았는데, 왜 첫 장으로 돌아가죠?”
 
@@ -179,7 +177,7 @@ macOS와 앱의 안내를 간략히 그렸습니다. 요청이 뜨지 않으면 
 
 영상 명령에는 ID 대신 로컬 MP4·MOV 경로를 쓸 수 있습니다. `around`는 보통 앞뒤 최대 1.5초를 봅니다. 메모 시각을 지정하면 표시 직전 최대 5초부터 작성 완료 후 1.5초까지 포함합니다. `--out` 없이 실행하면 필요한 명령을 먼저 알려 줍니다. `compare`의 두 시각은 종류와 JSON 데이터가 모두 일치하는 외부 앱 이벤트가 하나로 확정될 때 생략할 수 있습니다. 결과로 나온 `comparison.html`을 로컬에서 열고 수정 전후 화면을 나란히 확인하세요.
 
-에이전트에서 이 절차를 쓰려면 [spkaloud 폴더](skills/spkaloud)를 해당 에이전트의 스킬 디렉터리에 복사하세요. 앱은 스킬을 자동으로 설치하지 않습니다.
+에이전트에서 이 절차를 쓰려면 [spkaloud 폴더](skills/spkaloud/SKILL.md)를 해당 에이전트의 스킬 디렉터리에 복사하세요. 앱은 스킬을 자동으로 설치하지 않습니다.
 
 [에이전트용 선택 설치 스킬](skills/spkaloud/SKILL.md) · [검토 예시](docs/Reviewing.md) · [샌드박스 실험](docs/Isolation.md)
 

@@ -1,6 +1,4 @@
-# Design a command around the work someone can finish
-
-Decision record · The design below defines the target contract. [Usage](../README.md) and [verification](Verification.md) cover the shipped surface and measured evidence.
+How to design a command around the work someone can finish. This page defines the target contract. [Usage](../README.md) and [verification](Verification.md) cover the shipped surface and measured evidence.
 
 A developer says “I expected the editor to open on this slide.” They need to keep working. A reviewer needs to see the action, hear the expectation, identify the outcome and try it again after a change. The recording is already a durable answer to “what happened?” Saving a second copy, transcribing, annotating and uploading it can each lose evidence or add a decision before anyone has looked.
 
@@ -33,7 +31,7 @@ A command earns its place by changing a decision, an authority boundary or a mat
 
 ## One example from start to verification
 
-Use the [synthetic recording](sample) from the repository root. Run the first block in a shell with spka on PATH. The second block creates a new local directory.
+Use the [synthetic recording](sample/2026-12-17-06-04-46-633/manifest.json) from the repository root. Run the first block in a shell with spka on PATH. The second block creates a new local directory.
 
 ```sh
 export SPKA_HOME="$PWD/docs/sample"
@@ -75,9 +73,3 @@ For a presentation tool, start with one audience question. The presenter has alr
 A host can attach opaque slide IDs to a ready recording. A host clock and a recording clock can differ. Preserve uncertainty when pairing them. If the phone recorded separately, keep the original and allow a manual anchor. Never pretend that server receipt time is sample time. The presentation tool owns questions, permissions and publication. The recorder remains useful without knowing what a slide is.
 
 Before adding a command, write down the smallest replayable example, the authority it needs, the existing output it consumes, the next operation that consumes its result and the step it deletes. Then try a failed run after a successful one. Measure time to a correct answer, mandatory choices, additional copies, missed context and accidental scope expansion. A shorter help screen alone is weak evidence.
-
-## Evidence from the local 0.1.0 build
-
-The synthetic menu test stops a session, copies the original path to a private pasteboard, clears it, saves an excerpt and verifies that only the excerpt path was copied. The fixture exercises a separate restart and a denied start. With the example above, cutting the result again at [500,1500) yielded the same event file byte for byte as cutting [1500,2500) directly. The two events moved from 1958 and 2121 ms to 458 and 621 ms. No equality of encoded pictures or waveforms is implied.
-
-[Session.lean](../proofs/Session.lean) proves the nested event law. [Recording.tla](../proofs/Recording.tla) admits both immediate original handoff and an explicit export. Allowing any nonempty candidate for the original produced a counterexample. The model abstracts identity and completion. The [menu fixture](../tests/MenuFlow.swift) exercises the actual CLI and pasteboard binding. Neither measures the reviewer's comprehension. A live usability trial should ask whether an independent reviewer finds the right action, hears the whole question and confirms the changed outcome in a second recording.
