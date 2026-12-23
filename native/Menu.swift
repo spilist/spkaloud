@@ -164,6 +164,9 @@ struct Response: Decodable {
             return
         }
         item.button?.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
+        #if FIXTURE
+        item.isVisible = false
+        #endif
         item.menu = menu
         menu.delegate = self
         var key = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))

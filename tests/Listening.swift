@@ -44,6 +44,8 @@ extension MenuFlow {
             }
             await waitForPlayback { picker.panel.isVisible }
             precondition(!NSApp.isActive && !picker.panel.isKeyWindow && picker.panel.alphaValue == 0)
+            precondition(!menu.item.isVisible)
+            precondition((picker.picture.layer as? AVPlayerLayer)?.player.map { $0.volume > 0 && $0.volume < 0.001 } == true)
             let remaining = picker.button("playRemaining")
             let title = label("소리 ","Sound ")
             precondition(track.sound.ranges == [0..<1020,1400..<2000,3000..<5000])

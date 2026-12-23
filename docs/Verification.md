@@ -65,9 +65,9 @@ On 2026-12-23 `make check` stopped once in `menu-flow` with `Trace/BPT trap: 5`.
 
 **Invariant.** A fixture build never shows a window, activates the app or accepts the keyboard. [Focus.swift](../native/Focus.swift) is the only file that activates the app. In fixture builds it leaves windows transparent and behind others. `make check-focus` refuses activation anywhere else, and the playback test stops if its window gains focus. With the change, 3 of 3 runs passed with the same injected Space. A deliberate pause still timed out.
 
-**Why it was hard to see.** The optimized test dropped its failure message. `menu-flow` is now built without optimization and reports the file and line of the failed check. An unexpected alert ends the test with its text instead of waiting on screen.
+**Why it was hard to see.** The optimized test dropped its failure message. `menu-flow` is now built without optimization and reports the file and line of the failed check. The capture fixture stays optimized because [Profile.sh](../tools/Profile.sh) measures it, so its checks print their own file and line. An unexpected alert ends the test with its text instead of waiting on screen.
 
-**Related places.** The note panel, region picker, interaction prompt, alert and site image renderer now use the same function. The site probe never activates its window. The status item still appears in the menu bar during a run, and tests still share the audio output. The real activation path has no automated check, so open a review window by hand before a release.
+**Related places.** The note panel, region picker, interaction prompt, alert and site image renderer now use the same function. The site probe never activates its window. Fixture builds also hide the menu bar item and play about 80 dB below normal volume. They still open the audio device, because playback progress depends on it. The real activation path has no automated check, so open a review window by hand before a release.
 
 ## Where generated rules meet input
 
