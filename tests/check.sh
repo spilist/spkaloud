@@ -208,7 +208,7 @@ if "$cli" start; then exit 1; fi
 (cd "$SPKA_HOME" && { printf '"sta'; sleep .08; printf 'tus"'; } | nc -U -w 2 .control) | grep elapsedMs
 id=$(ls "$SPKA_HOME" | head -1)
 echo "$id" | grep -E '^[0-9]{4}(-[0-9]{2}){5}-[0-9]{3}$'
-"$cli" status | grep "$id"
+"$cli" status | grep "$id" | grep '"input":"off"'
 "$cli" event "$id" view '{"id":"s2"}'
 if "$cli" annotate stale; then exit 1; fi
 "$cli" annotate "$id" | grep '"annotation":"accepted"' | grep '"request":1'

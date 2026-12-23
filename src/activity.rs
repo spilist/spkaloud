@@ -87,4 +87,31 @@ mod tests {
             Some(json!({"kind":"scroll","x":0.25,"y":0.5,"dx":-3,"dy":12}))
         );
     }
+
+    #[test]
+    fn a_note_needs_a_recent_frame_ordered_times_a_box_in_the_image_and_short_text() {
+        let accepted = |[ms, marked, until]: [u64; 3], rect: Value, text: &str| {
+            let note = json!({"ms":ms,"markedMs":marked,"untilMs":until,"rect":rect,"text":text});
+            decode(&format!("annotation {note}"), "off").is_some()
+        };
+        let whole = json!([0, 0, 10000, 10000]);
+        assert!(accepted([1000, 6000, 6000], whole.clone(), ""));
+        for times in [[999, 6000, 6000], [6001, 6000, 6001], [6000, 6000, 5999]] {
+            assert!(!accepted(times, whole.clone(), ""), "{times:?}");
+        }
+        assert!(accepted([0; 3], whole.clone(), &"a".repeat(4096)));
+        assert!(!accepted([0; 3], whole, &"a".repeat(4097)));
+        for rect in [
+            json!([0, 0, 0, 1]),
+            json!([0, 0, 1, 0]),
+            json!([1, 0, 10000, 1]),
+            json!([0, 1, 1, 10000]),
+            json!([u64::MAX, 0, 1, 1]),
+            json!([-1, 0, 1, 1]),
+            json!([0, 0, 1]),
+            json!([0, 0, 0.5, 1]),
+        ] {
+            assert!(!accepted([0; 3], rect.clone(), ""), "{rect}");
+        }
+    }
 }

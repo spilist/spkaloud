@@ -24,6 +24,20 @@ import ScreenCaptureKit
         precondition(!app.permitsCommands([Surface(pid:1,id:3,bounds:a.bounds.offsetBy(dx:180,dy:0))],front:1))
     }
 
+    static func checkRegion() {
+        func accepted(_ value:String) -> Bool { (try? Region.parse(value,width:200,height:100)) != nil }
+        precondition(accepted("0,0,16,16") && accepted("184,84,16,16") && accepted("0,0,200,100"))
+        for value in ["0,0,15,16","0,0,16,15","185,84,16,16","184,85,16,16","-1,0,16,16","0,0,201,16",
+                      "9223372036854775807,0,16,16","0,0,16","0,0,16,16,","0,0,16,16.5",""] {
+            precondition(!accepted(value),value)
+        }
+        let size = CGSize(width:200,height:100)
+        precondition(Region.validated(CGRect(x:184,y:84,width:16,height:16),in:size) != nil)
+        for rect in [CGRect(x:184.5,y:0,width:16,height:16),CGRect(x:185,y:0,width:16,height:16),CGRect.null] {
+            precondition(Region.validated(rect,in:size) == nil)
+        }
+    }
+
     @MainActor static func annotate(cancel:Bool) {
         _ = NSApplication.shared
         let frame = CGContext(data:nil,width:640,height:360,bitsPerComponent:8,bytesPerRow:0,
@@ -159,6 +173,7 @@ import ScreenCaptureKit
                 print("ready",Int(host().seconds * 1000),"commands")
                 if ProcessInfo.processInfo.environment["ACTIONS"] != nil {
                     checkScope()
+                    checkRegion()
                     print("move 2000 1000")
                     print("typing")
                     print("command undo")
