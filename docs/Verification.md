@@ -1,8 +1,40 @@
 # Verification
 
-See [build prerequisites and commands](Measurements.md#reproduce). Run `make check` and, for protocol changes, `make model TLA_JAR=/absolute/path/to/tla2tools.jar`.
-Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The reasons for each need and the choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
+See [build prerequisites and commands](Measurements.md#reproduce). Run `make check`. It finishes with the three TLA+ models when `target/tla2tools.jar` or `TLA_JAR` is available, and otherwise prints `SKIPPED model check`. A skipped check is not a pass. For protocol changes, run `make model`, which fails without the jar.
+Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The arrow verbs, rules, confusable names, reasons for each need and choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
+
+## Promises for a person to judge
+
+A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or a named part of `Safe` in a TLA+ model.
+
+A note follows one path from the shortcut to review.
+
+| Promise about a note | Checked by |
+|---|---|
+| Looking back reaches at most five seconds and never before the recording starts. | `rewindWithin` in Session.lean |
+| While a note is open, the picture holds still and the microphone keeps recording. | `heldFrame` in Session.lean, `HeldPicture` in Recording.tla |
+| “Saved” appears only after the note is on disk. | `SavedNoteOnDisk` in Recording.tla |
+| A cancelled note is never reported as saved. | `CancelledNoteDiscarded` in Recording.tla |
+| A recording is not finished while a submitted note is still waiting. | `NoteBeforePublication` in Recording.tla |
+| The list of moments keeps every note, however many other events there are. | `retainNotes` in Session.lean |
+| Opening a note goes to the chosen moment and shows its text. | [MenuFlow.swift](../tests/MenuFlow.swift), without a proof |
+| A note keeps its place when an excerpt is cut again. | `projectTwice` and `nestedCut` in Session.lean |
+
+Together these cover the note's principle in the [concept map](Concepts.md): save a note and later open that moment in review. The step from a saved row to the menu is checked with one synthetic recording, not proved.
+
+| Promise about recording and sharing | Checked by |
+|---|---|
+| Choosing a region starts with a drag, not a system picker. | `first` and `region` in Route.lean, `DraggedRegion` in Recording.tla |
+| When confirmation is required, nothing is recorded before it. | `ApprovedStart` and `NothingBeforeStart` in Recording.tla |
+| An incomplete recording never appears as the finished original. | `CompleteOriginal` in Recording.tla, `validMedia` in Session.lean |
+| A host hears “saved” only after its event is saved. | `SavedBeforeReply` in Recording.tla |
+| The copied request names the recording or excerpt the person chose. | `ChosenCopy` in Recording.tla |
+| An excerpt comes from the version the person reviewed. | `ReviewedInput` and `UnchangedExcerpt` in Export.tla |
+| A silent choice or a recording without a microphone never yields sound. | `audioScope` in Session.lean |
+| Sound counts as played only if it was measured, available and played unmuted. | `HeardSound` in Playback.tla |
+
+## Claims and limits
 
 | Claim | Evidence | Boundary |
 |---|---|---|
@@ -20,6 +52,23 @@ Run `make check-generated` with Lean alone to compare generated sources and the 
 | Save precedes acknowledgement, publication follows media completion, a stale result cannot be copied | [Recording.tla](../proofs/Recording.tla) with two host events, previous/current/file candidates and a possibly mismatched export receipt | TLC explores a finite model, separate from runtime code. Power loss and all filesystem schedules remain outside it. |
 | The excerpt contains the intended picture and sound in a boundary example | [check.sh](../tests/check.sh) decodes a black, silent interval surrounded by bright frames and a tone, and checks the event boundary separately | A synthetic example cannot establish privacy for arbitrary media. |
 | Owned source has no explanatory or documentation comments | [Comments.py](../tools/Comments.py) self-tests each lexer and refuses comment lines in Rust, Swift, Python, shell, Lean, TLA+, Makefile, Ruby and property-list sources from `make comments`, which `make check` runs first | The lexers cover these comment forms and leave directives, attributes, strings, legal files and generated outputs untouched; future syntax remains a runtime assumption |
+
+## Where generated rules meet input
+
+A generated rule is only as good as the values passed to it. This lists every caller by input source, read on 2026-12-23.
+
+| Input | Rules used | Boundary and malformed cases |
+|---|---|---|
+| Times, ranges and crops typed in the CLI | `valid_window`, `in_interval`, `neighborhood`, `page`, `contexts` | Unit tests in review.rs and evidence.rs cover empty, reversed and overlong ranges, malformed times, overflow and crops one unit outside. [check.sh](../tests/check.sh) covers minute pages |
+| Lines from the capture helper | `rewind_note`, `valid_window`, `allows_commands` | Unit tests in activity.rs cover a frame one millisecond too old, times out of order, boxes outside the image and text over 4096 bytes. check.sh confirms that a display recording drops a claim of command access |
+| Event log rows | `explicit_note`, `project_time`, `offset`, `keep_event_field`, `advance` | Unit tests cover a host row named annotation, notes cut short and requests with missing, malformed or different revisions |
+| Manifest and movie size | `nonempty`, `complete`, `include_audio`, `near_peak` | Unit tests in archive.rs cover zero duration and a size off by one byte. [Export.py](../tests/Export.py) covers missing or false microphone fields |
+| Region text and display size | `fits` | [Fixture.swift](../tests/Fixture.swift) covers one point outside each edge, fractions, overflow and missing fields |
+| Pointer location and window owner | `pointerArea` | Fixture.swift covers another app in front, another owner on top and a display without an owner lookup |
+| Menu and player state | `menuPhase`, `canReview`, `needsReview`, `playbackStep`, `includeAudio`, `rewindNote` | MenuFlow.swift and [Listening.swift](../tests/Listening.swift) use synthetic sessions |
+| Live capture | `elapsed`, `tracksReady`, `admitSample`, `foldSample`, `badgeSafe`, `rewindNote` | The fixture feeds synthetic samples. No check makes a microphone fail to arrive, supplies a wrong menu PID to `badgeSafe` or takes a real frame just outside the five-second history |
+
+In temporary copies, breaking 15 guards in these Rust callers one at a time failed the unit tests. Accepting a command claim for a display changed the status that check.sh now requires. Letting `fits` run one point past the edge stopped the fixture. Eight changes to the TLA+ actions each violated Safe, including publishing with a pending note, swapping saved and cancelled, replying before a save and skipping approval.
 
 The comment gate adapts the AC document rule [commentsAccept](https://github.com/spilist/agent-company/blob/ce98085e/crates/ac-cli/src/docs/spec/Contract.lean#commentsAccept): with an empty record it requires zero explanatory or documentation comment lines. Rust attributes assigning `doc` or `reason` count as documentation. Swift interpolation expressions and Python programs supplied through shell here-documents are code. Machine directives, ordinary attributes, string data and legal files are exempt. The generated files `src/timeline.rs`, `src/policy.rs`, `native/Crop.swift`, `native/Route.swift`, `native/Session.swift` and any `generated.rs` are excluded along with `vendor/`. The site sources in TypeScript, Svelte, CSS, HTML and YAML are not read by this gate yet and are a recorded gap. `make comments` runs alone on any platform, so its result is separate from the macOS bundle and Swift checks that `make check` also runs.
 
@@ -83,7 +132,7 @@ The build compares generated Swift and Rust against the checked-in outputs. Comp
 
 `make offline` and `make sandbox` are separate experiments described in [isolation](Isolation.md). A valid signature does not demonstrate end-to-end App Sandbox behavior. The [incident experiment](Measurements.md#short-incidents) reports misses and extraneous timestamps without adding a release gate.
 
-For optional duplication review, run `make nose.toml` after changing generated paths, then `nose query . all --mode syntax` from the repository root. The exclusions come from the Makefile's output comparisons and are relative to the analysis root. Confirm that the tool recognizes four Lean files and one TLA+ file. Repeated lines are review leads only. They say nothing about semantic equivalence.
+For optional duplication review, run `make nose.toml` after changing generated paths, then `nose query . all --mode syntax` from the repository root. The exclusions come from the Makefile's output comparisons and are relative to the analysis root. Confirm that the tool recognizes four Lean files and three TLA+ files. Repeated lines are review leads only. They say nothing about semantic equivalence.
 
 ## Physical checks
 
