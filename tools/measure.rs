@@ -50,7 +50,7 @@ fn main() {
             us[47]
         );
     }
-    assert!(cli().args(["stop",id]).status().unwrap().success());
+    assert!(cli().args(["stop", id]).status().unwrap().success());
     assert!(owner.wait().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
 }

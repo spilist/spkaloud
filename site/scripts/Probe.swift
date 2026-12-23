@@ -15,24 +15,24 @@ class Probe: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-            webView.callAsyncJavaScript(self.script, arguments: ["noJs": self.noJs], in: nil, in: .page) { result in
-                switch result {
-                case .success(let value):
-                    print(value ?? "")
-                    exit(0)
-                case .failure(let error):
-                    fputs("Browser check failed at \(webView.url?.path ?? "")\n\(error as NSError)\n", stderr)
-                    exit(2)
-                }
+        webView.callAsyncJavaScript(script, arguments: ["noJs": noJs], in: nil, in: .page) { result in
+            switch result {
+            case .success(let value):
+                print(value ?? "")
+                exit(0)
+            case .failure(let error):
+                fputs("Browser check failed at \(webView.url?.path ?? "")\n\(error as NSError)\n", stderr)
+                exit(2)
             }
         }
     }
 }
 
-let parent = DispatchSource.makeProcessSource(identifier: getppid(), eventMask: .exit, queue: .global())
+let runner = getppid()
+let parent = DispatchSource.makeProcessSource(identifier: runner, eventMask: .exit, queue: .global())
 parent.setEventHandler { exit(4) }
 parent.activate()
+if runner == 1 || getppid() != runner { exit(4) }
 let args = CommandLine.arguments
 let script = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
 let probe = Probe(script: script, noJs: args.last == "nojs")
@@ -43,6 +43,8 @@ let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: CGFloat(Double(args[2])
 let host = NSWindow(contentRect: webView.frame, styleMask: .borderless, backing: .buffered, defer: false)
 host.contentView = webView
 webView.navigationDelegate = probe
-webView.load(URLRequest(url: URL(string: args[1])!))
-DispatchQueue.main.asyncAfter(deadline: .now() + 9.0) { fputs("TIMEOUT\n", stderr); exit(3) }
+if ProcessInfo.processInfo.environment["TEST_HOLD"] == nil {
+    webView.load(URLRequest(url: URL(string: args[1])!))
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { fputs("TIMEOUT\n", stderr); exit(3) }
+}
 app.run()

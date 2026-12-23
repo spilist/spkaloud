@@ -10,6 +10,15 @@ publish = false
 name = "spka"
 path = "src/main.rs"
 
+[[example]]
+name = "bundle"
+path = "tools/bundle.rs"
+test = true
+
+[[example]]
+name = "measure"
+path = "tools/measure.rs"
+
 [dependencies]
 anyhow = "1"
 libc = "0.2"

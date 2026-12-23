@@ -167,18 +167,18 @@ function renderInline(raw: string, lang: Locale): string {
   let text = raw.replace(/`([^`]+)`/g, (_m, code: string) => {
     const idx = tokens.length;
     tokens.push(`<code>${escapeHtml(code)}</code>`);
-    return `\u0000T${idx}\u0000`;
+    return `\ue000T${idx}\ue000`;
   });
   text = text.replace(/<kbd>([^<]+)<\/kbd>/g, (_m, key: string) => {
     const idx = tokens.length;
     tokens.push(`<kbd>${escapeHtml(key)}</kbd>`);
-    return `\u0000T${idx}\u0000`;
+    return `\ue000T${idx}\ue000`;
   });
   text = text.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, src: string) => {
     const idx = tokens.length;
     const resolved = resolveDocHref(src, lang);
     tokens.push(`<img src="${escapeHtml(resolved)}" alt="${escapeHtml(alt)}" loading="lazy">`);
-    return `\u0000T${idx}\u0000`;
+    return `\ue000T${idx}\ue000`;
   });
   text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, href: string) => {
     const idx = tokens.length;
@@ -186,12 +186,12 @@ function renderInline(raw: string, lang: Locale): string {
     const external = /^https?:\/\//.test(resolved);
     const attrs = external ? ' target="_blank" rel="noopener"' : "";
     tokens.push(`<a href="${escapeHtml(resolved)}"${attrs}>${escapeHtml(label)}</a>`);
-    return `\u0000T${idx}\u0000`;
+    return `\ue000T${idx}\ue000`;
   });
   text = escapeHtml(text);
   text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   text = text.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
-  return text.replace(/\u0000T(\d+)\u0000/g, (_m, i: string) => tokens[Number(i)]);
+  return text.replace(/\ue000T(\d+)\ue000/g, (_m, i: string) => tokens[Number(i)]);
 }
 
 interface TocItem {

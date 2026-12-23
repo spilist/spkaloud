@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { bytes, diagnostics, ffmpeg, has, json, output, probe, rejects, rows, temporary } from "./Support.ts";
+import type { Env } from "./Support.ts";
+
+const out = temporary("review");
+const at = (...parts: string[]) => join(out, ...parts);
+const spka = resolve("target/release/spka");
+const text = (path: string) => readFileSync(path, "utf8");
+const sample = resolve("docs/sample");
+process.env.SPKA_HOME = sample;
+
+function checkHandoff() {
+  const cli = resolve("target/build/spkaloud.app/Contents/MacOS/spka");
+  const link = at("host cli");
+  symlinkSync(cli, link);
+  const runtime = json(link, ["--version", "--json"]);
+  assert.equal(runtime.executable, cli);
+  assert.equal(runtime.home, sample);
+  assert.ok(runtime.capabilities.includes("stop-on-stdin-eof"));
+  assert.equal(runtime.build.length, 64);
+  const record = json(link, ["inspect", "latest"]);
+  assert.equal(record.events.host, 3);
+  assert.deepEqual(record.notes, []);
+  const { recent } = json(link, ["recent"]);
+  assert.equal(recent.length, 1);
+  assert.equal(recent[0].id, record.id);
+  assert.equal(recent[0].bytes, record.bytes);
+  assert.equal(record.bytes, statSync(record.video).size);
+  unlinkSync(link);
+  const env: Env = { PATH: "/usr/bin:/bin", SPKA_HOME: at("wrong home") };
+  const [command, ...args] = record.reviewCommand;
+  const page = json(command, [...args, "--out", at("host pages")], env, out);
+  assert.equal(basename(page.id), record.id);
+  assert.equal(page.next, null);
+  assert.ok(statSync(page.audio).isFile() && statSync(page.sheet).isFile());
+  assert.equal(json(cli, ["inspect", record.video]).reviewCommand[2], record.video);
+  assert.equal(json(cli, ["--version", "--json"], env).build, runtime.build);
+}
+
+function writeHostEvents(file: string) {
+  const guide = text("docs/HostEvents.md");
+  const command = JSON.parse(guide.split("\n").find((line) => line.trim().startsWith('["event",'))!);
+  const [, kind, payload] = guide.match(/\.args\(\["event", session, "([^"]+)", r#"(.*?)"#/)!;
+  assert.deepEqual(command.slice(2), [kind, payload]);
+  const data = JSON.parse(payload);
+  const { request } = data;
+  const event = (ms: number, name: string, fields: object) => ({ kind: name, ms, data: fields });
+  writeFileSync(file, [
+    event(10, "request.sent", { request: "a" }),
+    event(20, "reply.received", { request: "a" }),
+    event(30, "request.sent", { request }),
+    event(40, kind, data),
+    event(50, "change.confirmed", { request, revision: "v1" }),
+    event(60000, "change.confirmed", data),
+    event(60100, "annotation", { request: "irrelevant", text: "hidden payload" }),
+    { kind: "annotation", ms: 60000, markedMs: 60001, untilMs: 64000, text: "Boundary" },
+    { kind: "annotation", ms: 32793, markedMs: 32900, untilMs: 57445, text: "Shortcut", rect: [0, 0, 1, 1] },
+  ].map((row) => `${JSON.stringify(row)}\n`).join(""));
+}
+
+function checkPages() {
+  const input = at("review");
+  mkdirSync(input);
+  ffmpeg("-f", "lavfi", "-i", "color=black:s=320x180:d=65:r=2", "-itsoffset", "2", "-f", "lavfi", "-i",
+    "sine=sample_rate=44100:duration=16", "-c:v", "libx264", "-c:a", "aac", at("review/recording.mp4"));
+  writeHostEvents(at("review/events.jsonl"));
+
+  const near = json(spka, ["around", input, "--crop", "0,0,5000,5000", "33000"]);
+  assert.equal(near.actionCount, null);
+  assert.equal(near.ms, 33000);
+  assert.equal(near.toMs, 34500);
+  assert.equal(near.actions[0].source, "userNote");
+  assert.equal(near.actions[0].untilMs, 57445);
+  assert.equal(near.annotations.length, 1);
+  const [link] = near.annotations;
+  assert.deepEqual(near.next, link.exact);
+  assert.deepEqual(link.context.slice(-5), ["0", "65000", "--all", "--out", "NEW_DIR"]);
+  const exact = json(spka, link.exact);
+  assert.equal(exact.ms, 32793);
+  assert.equal(exact.toMs, 58945);
+  assert.deepEqual(exact.next, link.context);
+  assert.deepEqual(exact.frames.at(-1).slice(2, 5), ["--crop", "0,0,5000,5000", "57745"]);
+  const bound = json(spka, ["around", input, "33000", "32000", "35000"]);
+  assert.deepEqual(bound.annotations[0].context.slice(2, 4), ["32000", "35000"]);
+  assert.ok(bound.actions[0].truncated);
+
+  has(output(spka, ["events", input, "0", "60", "--requests"]), '"status":"unverified"', '"status":"applied"');
+  const report = json(spka, ["events", input, "--requests"]);
+  const pages = rows(output(spka, ["review", input, "--all", "--out", at("pages")]));
+  const compact = json(spka, ["review", input, "--flac", "--out", at("pages")]);
+  assert.equal(pages.length, 2);
+  const [first, second] = pages;
+  assert.deepEqual(first.pageMs, [0, 60000]);
+  assert.deepEqual(second.pageMs, [60000, 65000]);
+  assert.equal(first.paddedMs[0][0], 0);
+  assert.ok(first.paddedMs[0][1] > 1900 && first.paddedMs[0][1] <= 2000);
+  assert.equal(second.audio, null);
+  assert.deepEqual(second.paddedMs, [second.contextMs]);
+  assert.ok(compact.audio.endsWith("/voice.flac"));
+  assert.equal(compact.next.at(-3), "--flac");
+  assert.deepEqual(compact.paddedMs, first.paddedMs);
+  const wav = readFileSync(first.audio);
+  assert.equal(wav.readUInt32LE(wav.indexOf("fmt ") + 12), 16000);
+  const start = wav.indexOf("data") + 8;
+  const pcm = wav.subarray(start, start + wav.readUInt32LE(start - 4));
+  assert.equal(pcm.length, 62 * 16000 * 2);
+  assert.ok(pcm.some(Boolean));
+  assert.ok(pcm.equals(bytes("ffmpeg", ["-v", "error", "-i", compact.audio, "-f", "s16le", "-"])));
+  assert.ok(new Set(second.timeline.cell).size < second.timeline.cell.length);
+  assert.ok(!("hostReport" in first));
+  assert.deepEqual(second.hostReport, report);
+  assert.deepEqual(report.requests.map((row: { status: string }) => row.status), ["unverified", "confirmed"]);
+  assert.deepEqual(pages.flatMap((page) => page.userNotes.map((note: { text: string }) => note.text)), ["Shortcut", "Boundary"]);
+  assert.ok(!JSON.stringify(pages).includes("hidden payload"));
+  assert.ok(!("userNotes" in compact));
+  assert.ok(first.next.includes("--all"));
+  for (const page of pages) {
+    const saved = JSON.parse(text(page.manifest));
+    assert.ok(!("userNotes" in saved) && !("hostReport" in saved));
+    for (const [key, values] of Object.entries(page.timeline)) {
+      assert.deepEqual(values, saved.windows.map((window: any) => (key in window ? window[key] : window.frame[key]) ?? null));
+    }
+  }
+}
+
+function checkComparisons() {
+  has(output(spka, ["events", "latest", "1800", "2200"]), "closePreview");
+  has(output(spka, ["moments", "latest", "1900", "2100"]), /"next":\["around".*"1958","1900","2100"/);
+  has(output(spka, ["around", "latest", "1958", "1900", "2100", "--out", at("narrow")]),
+    '"frames":["1900.png","1958.png","2000.png","2099.png"');
+  has(output(spka, ["compare", "latest", "latest", "1958", "1958"]), "before-voice.wav", "after-voice.wav");
+  output(spka, ["compare", "latest", "latest", "--event", "closePreview", "--out", at("pair")]);
+  for (const name of ["1958.png", "voice.wav"]) {
+    assert.ok(readFileSync(at("pair/before", name)).equals(readFileSync(at("pair/after", name))));
+  }
+  const explicit = output(spka, ["compare", "latest", "latest", "00:01.958", "00:02.200", "--out", at("explicit-pair")], { LC_ALL: "C" });
+  has(explicit, "comparison.html");
+  const page = text(at("explicit-pair/comparison.html"));
+  for (const part of ['src="before/1958.png"', 'src="after/2200.png"', 'src="after/voice.wav"', 'href="before/evidence.json"',
+    "Position 00:02.300", "00:00.458 – 00:03.458"]) has(page, part);
+  assert.ok(!page.includes(sample));
+  assert.ok(statSync(at("explicit-pair/after/2200.png")).size);
+  rejects(spka, ["compare", "latest", "latest", "1958", "9999", "--out", at("broken")]);
+  assert.ok(!existsSync(at("broken")));
+  rejects(spka, ["compare", "latest", "latest", "--out", at("ambiguous")]);
+  assert.ok(!existsSync(at("ambiguous")));
+}
+
+function checkExcerpts() {
+  const [session] = readdirSync(sample).filter((name) => /^\d/.test(name));
+  has(output(spka, ["overview", join(sample, session, "recording.mp4")]), '"actions":null');
+  output(spka, ["frame", "latest", "1800", at("before.png")]);
+  output(spka, ["frame", "latest", "2200", at("after.png")]);
+  assert.ok(!readFileSync(at("before.png")).equals(readFileSync(at("after.png"))));
+  has(output(spka, ["overview", "latest", at("overview.png")]), '"firstEventMs":1958', '"hostEvents":1', '"actions":null');
+  assert.ok(statSync(at("overview.png")).size);
+  output(spka, ["frame", "latest", "--crop", "2500,2000,5000,6000", "1800", at("zoom.png")]);
+  assert.deepEqual(probe(at("zoom.png"), "stream=width,height"), ["320,216"]);
+  rejects(spka, ["review", "latest", "--crop", "7500,0,5000,5000", "--out", at("wide")]);
+  assert.ok(!existsSync(at("wide")));
+
+  output(spka, ["clip", "latest", "0:01.958", "2121", at("clip")]);
+  const events = text(at("clip/events.jsonl"));
+  assert.equal(output(spka, ["events", at("clip")]), events);
+  has(output(spka, ["compare", "latest", at("clip")]), '"alignment":"closePreview"', '"ms":0');
+  rejects(spka, ["events", at("clip/recording.mp4")]);
+  assert.ok(!events.includes("session"));
+  const tracks = probe(at("clip/recording.mp4"), "stream=codec_name,duration").map((row) => Number(row.split(",")[1]));
+  assert.ok(tracks.length === 2 && tracks.every((seconds) => seconds >= 0.161 && seconds <= 0.165), `${tracks}`);
+  output(spka, ["video", "latest", "1000", "4000", at("static-end.mp4")]);
+  const ends = probe(at("static-end.mp4"), "stream=duration").map(Number);
+  assert.ok(ends.length === 2 && ends.every((seconds) => seconds >= 2.995 && seconds <= 3.005), `${ends}`);
+  output(spka, ["frame", at("static-end.mp4"), "2980", at("last.png")]);
+  output(spka, ["audio", "latest", "1805", "2201", at("audio.wav")]);
+  has(probe(at("audio.wav"), "stream=codec_name,duration").join("\n"), /^pcm_s16le,0\.396000/);
+  rejects(spka, ["clip", "latest", "1000", "1010", at("clip")]);
+  rejects(spka, ["clip", "latest", "1", "5001", at("new")]);
+  assert.ok(!existsSync(at("new")));
+}
+
+function checkBoundary() {
+  const id = "2026-01-01-00-00-00-000";
+  const folder = at("boundary", id);
+  const movie = join(folder, "recording.mp4");
+  process.env.SPKA_HOME = at("boundary");
+  mkdirSync(folder, { recursive: true });
+  ffmpeg("-f", "lavfi", "-i", "color=white:s=320x180:r=10:d=3,drawbox=color=black:t=fill:enable='between(t,1,1.99)'",
+    "-f", "lavfi", "-i", "sine=frequency=900:sample_rate=48000:duration=3",
+    "-af", "volume=enable='between(t,0.96,1.99)':volume=0", "-c:v", "libx264", "-c:a", "aac", "-shortest", movie);
+  writeFileSync(join(folder, "events.jsonl"), '{"ms":1200,"kind":"move","data":null}\n');
+  writeFileSync(join(folder, "manifest.json"), JSON.stringify({ id, bytes: statSync(movie).size, durationMs: 3000, microphone: true }));
+
+  output(spka, ["clip", "latest", "1000", "2000", at("middle")]);
+  const levels = diagnostics("ffmpeg", ["-nostdin", "-ignore_editlist", "1", "-i", at("middle/recording.mp4"),
+    "-vf", "signalstats,metadata=print", "-af", "volumedetect", "-f", "null", "-"]);
+  const values = (name: string) => [...levels.matchAll(new RegExp(`${name}=([\\d.]+)`, "g"))].map(([, value]) => Number(value));
+  const averages = values("YAVG");
+  const peaks = values("YMAX");
+  assert.ok(averages.length && averages.length === peaks.length);
+  assert.ok(averages.every((value) => value >= 15.95 && value <= 16.05) && peaks.every((value) => value <= 20));
+  const [, volume] = levels.match(/max_volume: (\S+)/)!;
+  assert.ok(volume === "-inf" || Number(volume) < -80, volume);
+  assert.ok(!existsSync(at("middle/selected.wav")));
+  has(output(spka, ["compare", folder, at("middle")]), '"alignment":"move"', '"ms":200');
+
+  output(spka, ["silent", movie, "0", "950", at("silent.mp4")]);
+  assert.deepEqual(probe(at("silent.mp4"), "stream=codec_type"), ["video"]);
+  has(output(spka, ["compare", at("silent.mp4"), at("silent.mp4"), "100", "500", "--out", at("silent-pair")], { LC_ALL: "ko_KR.UTF-8" }),
+    "comparison.html");
+  const page = text(at("silent-pair/comparison.html"));
+  has(page, "오디오 미포함");
+  assert.ok(!page.includes("<audio"));
+  const [before, quiet, after] = json("target/release/spka-capture", ["levels", movie, "1000"]);
+  assert.ok(Math.min(before, after) > -50 && quiet < -80);
+  has(output(spka, ["moments", movie]), '"ms":1000');
+  has(output(spka, ["compare", "latest", movie, "1000", "0:01"]), '"alignment":"explicit times"');
+}
+
+checkHandoff();
+checkPages();
+checkComparisons();
+checkExcerpts();
+checkBoundary();
+console.log("Review, comparisons and excerpts verified");

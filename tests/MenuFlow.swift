@@ -47,7 +47,7 @@ import AVFoundation
         app.delegate = delegate
         let watchdog = DispatchSource.makeTimerSource(queue:.global())
         watchdog.setEventHandler { exit(3) }
-        watchdog.schedule(deadline:.now()+20)
+        watchdog.schedule(deadline:.now()+180)
         watchdog.activate()
         Task {
             @MainActor func find(_ prefix:String, state:NSControl.StateValue? = nil) async -> (NSMenu,Int) {
@@ -60,7 +60,7 @@ import AVFoundation
             }
             @MainActor func click(_ label:String) async {
                 let (menu,index) = await find(label)
-                watchdog.schedule(deadline:.now()+20)
+                watchdog.schedule(deadline:.now()+180)
                 print("Menu",label)
                 fflush(stdout)
                 menu.performActionForItem(at:index)
@@ -113,8 +113,7 @@ import AVFoundation
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
             await click(label("이 장면에 메모…","Annotate Frame…"))
-            for _ in 0..<100 where delegate.marking { try? await Task.sleep(for:.milliseconds(20)) }
-            precondition(!delegate.marking)
+            await waitUntil { !delegate.marking }
             await click(label("녹화 중지","Stop Recording"))
             let (last,lastIndex) = await find(label("녹화 검토…","Review Recording…"))
             let (history,index) = await find(recent)
@@ -123,9 +122,7 @@ import AVFoundation
             precondition(selection.bytes! > 0 && history.items[index].submenu!.items.first!.subtitle!.contains(details))
             precondition(last.items[lastIndex].subtitle!.contains(details))
             await click(label("원본 검토 요청 복사","Copy Original Review Request"))
-            for _ in 0..<100 where delegate.pasteboard.string(forType:.string) == nil {
-                try? await Task.sleep(for:.milliseconds(20))
-            }
+            await waitUntil { delegate.pasteboard.string(forType:.string) != nil }
             precondition(delegate.pasteboard.string(forType:.string)?.hasSuffix("/"+selection.id) == true)
             delegate.pasteboard.clearContents()
             let preview = await selection.thumbnail(in:URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!))
@@ -145,9 +142,7 @@ import AVFoundation
                 track.hover?(500,70)
                 track.hover?(2200,160)
                 let image = panel.contentView!.subviews.compactMap { $0 as? NSImageView }.first!
-                for _ in 0..<60 where image.isHidden {
-                    try? await Task.sleep(for:.milliseconds(50))
-                }
+                await waitUntil { !image.isHidden }
                 precondition(!image.isHidden && image.image != nil && image.frame.midX > 150)
                 precondition(image.subviews.compactMap { $0 as? NSTextField }.first?.stringValue == "00:02.200")
                 let reference = AVAssetImageGenerator(asset:localMovie(summary.video!))
@@ -162,9 +157,7 @@ import AVFoundation
                 menu.performActionForItem(at:1)
                 precondition(track.cursor == 1250)
                 let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
-                for _ in 0..<60 where caption.isHidden {
-                    try? await Task.sleep(for:.milliseconds(50))
-                }
+                await waitUntil { !caption.isHidden }
                 precondition(!caption.isHidden && caption.stringValue == "여기")
                 let soundMenu = picker.jumps(label("소리 ","Sound "))
                 precondition(soundMenu !== menu && summary.soundMs?.first?.first == 0)

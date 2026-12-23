@@ -89,13 +89,13 @@ func expect(_ passed:Bool,_ message:String = "Check failed",file:StaticString = 
         Annotation.emit(result)
     }
 
-    static let owner = ProcessInfo.processInfo.environment["SPKA_TEST_OWNER"].flatMap(pid_t.init).map {
-        DispatchSource.makeProcessSource(identifier:$0,eventMask:.exit,queue:.global())
-    }
+    static let owner = ProcessInfo.processInfo.environment["SPKA_TEST_OWNER"].flatMap(pid_t.init)
+    static let ownerExit = owner.map { DispatchSource.makeProcessSource(identifier:$0,eventMask:.exit,queue:.global()) }
 
     @MainActor static func main() async throws {
-        owner?.setEventHandler { exit(1) }
-        owner?.activate()
+        ownerExit?.setEventHandler { exit(1) }
+        ownerExit?.activate()
+        if let owner, kill(owner,0) != 0 { exit(1) }
         let args = CommandLine.arguments
         guard args.count == 6 && args[1] == "capture" else { return await Capture.run() }
         if args[4] == "--pick" {
@@ -196,6 +196,9 @@ func expect(_ passed:Bool,_ message:String = "Check failed",file:StaticString = 
         }
         if ProcessInfo.processInfo.environment["SYSTEM_STOP"] == nil {
             while let command = readLine() {
+                if let gate = ProcessInfo.processInfo.environment["NOTE_GATE"] {
+                    while !FileManager.default.fileExists(atPath:gate) { usleep(20_000) }
+                }
                 if command == "annotate" { annotate(cancel:ProcessInfo.processInfo.environment["CANCEL_NOTE"] != nil) }
             }
         }

@@ -245,7 +245,6 @@ def printOverlaps : IO Unit := do
   for (terms, decision, meaning) in overlaps do IO.println s!"| {terms} | {decision} | {meaning} |"
 
 def printMap : IO Unit := do
-  IO.println "# From a spoken report to a checked fix\n"
   IO.println "How does a spoken remark become a checked fix? Read each arrow as a sentence, such as “Selection limits the view of Session”. The rules behind the arrows are [listed below](#what-happens-automatically). Steps follow [the goal](Goal.md). [What each concept needs](#what-each-concept-needs) is a separate map. Comparison uses two recordings and does not require sharing.\n"
   IO.println "```mermaid\nflowchart TD"
   for s in synchronizations do
