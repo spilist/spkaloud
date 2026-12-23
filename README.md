@@ -109,8 +109,8 @@ Open **Recent Recordings** to see a thumbnail, duration and MP4 size for each re
 Reopen the same recording from the menu to return to your last position, zoom, selection and export choice. Only the last review stays in memory until you quit. The player stays paused when reopened.
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
-2. Choose **Silent Video** to leave out your voice. **Video + Sound + Events** includes the microphone track and the interaction log. Each recording offers only the formats it supports.
-3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice and may contain data supplied by other apps.
+2. Choose **Silent Video** to leave out your voice. **Video + Sound + Events** includes the microphone track, notes, interactions and data from other apps. Each recording offers only the formats it supports.
+3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice. They can contain notes and data from other apps even when Interactions were off.
 
 Check the picture and sound before sharing externally. You can attach MP4 in clients with [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding). Audio delivery depends on the model and client. Export an H.264 copy if HEVC is unsupported.
 

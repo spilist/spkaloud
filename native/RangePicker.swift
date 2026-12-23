@@ -153,7 +153,7 @@ struct Recent: Decodable {
         detail.font = .systemFont(ofSize:12)
         detail.textColor = .secondaryLabelColor
         let movie = sound ? label("영상과 소리","Video + Sound") : label("영상","Video")
-        let clip = sound ? label("영상·소리·조작 기록","Video + Sound + Events") : label("영상과 조작 기록","Video + Events")
+        let clip = sound ? label("영상·소리·이벤트","Video + Sound + Events") : label("영상과 이벤트","Video + Events")
         for (key,title) in [("video",movie),("silent",label("무음 영상","Silent Video")),("audio",label("소리만","Audio Only")),("clip",clip)] {
             if !sound && (key=="silent" || key=="audio") || key=="clip" && summary.eventLog == nil { continue }
             type.addItem(withTitle:title)
@@ -290,10 +290,10 @@ struct Recent: Decodable {
         let hasEvents = type.itemArray.contains { $0.representedObject as? String == "clip" }
         detail.stringValue = switch kind {
         case "clip": label("공유 전 메모와 앱 데이터를 확인하세요","Check notes and app data before sharing")
-        case "silent": hasEvents ? label("미리보기도 무음 · 조작 기록 제외","Muted preview · No events")
+        case "silent": hasEvents ? label("미리보기도 무음 · 이벤트 제외","Muted preview · No events")
                                  : label("미리보기도 무음","Muted preview")
-        case "audio": label("화면과 조작 기록 제외","No picture or events")
-        default: hasEvents ? label("조작 기록 제외","Events excluded") : ""
+        case "audio": label("화면과 이벤트 제외","No picture or events")
+        default: hasEvents ? label("이벤트 제외","Events excluded") : ""
         }
         refresh()
     }
