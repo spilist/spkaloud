@@ -30,6 +30,9 @@ class Probe: NSObject, WKNavigationDelegate {
     }
 }
 
+let parent = DispatchSource.makeProcessSource(identifier: getppid(), eventMask: .exit, queue: .global())
+parent.setEventHandler { exit(4) }
+parent.activate()
 let args = CommandLine.arguments
 let script = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
 let probe = Probe(script: script, noJs: args.last == "nojs")

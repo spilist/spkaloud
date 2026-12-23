@@ -76,8 +76,10 @@ check: comments check-generated check-focus bundle
 	cp target/release/spka target/spkaloud.icns target/test/
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
 	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
+	bash tests/Review.sh
 	bash tests/check.sh
 	python3 tests/Export.py
+	python3 tests/Cleanup.py 'test/spka start --display' bash tests/check.sh
 	@$(MAKE) check-model
 
 .PHONY: check-generated
@@ -157,6 +159,7 @@ site-check:
 	npm --prefix site run typecheck
 	node site/build.ts
 	node site/scripts/check-site.ts
+	@if test "$$(uname)" = Darwin; then python3 tests/Cleanup.py 'site-geometry-probe http' node site/scripts/check-site.ts; fi
 site-serve: site
 	node site/scripts/serve.ts
 site-deploy: site-check

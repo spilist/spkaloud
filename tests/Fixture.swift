@@ -89,7 +89,13 @@ func expect(_ passed:Bool,_ message:String = "Check failed",file:StaticString = 
         Annotation.emit(result)
     }
 
+    static let owner = ProcessInfo.processInfo.environment["SPKA_TEST_OWNER"].flatMap(pid_t.init).map {
+        DispatchSource.makeProcessSource(identifier:$0,eventMask:.exit,queue:.global())
+    }
+
     @MainActor static func main() async throws {
+        owner?.setEventHandler { exit(1) }
+        owner?.activate()
         let args = CommandLine.arguments
         guard args.count == 6 && args[1] == "capture" else { return await Capture.run() }
         if args[4] == "--pick" {

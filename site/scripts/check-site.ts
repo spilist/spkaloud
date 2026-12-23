@@ -1,8 +1,10 @@
 import { buildSync } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { serve } from "./serve.ts";
 import worker from "../worker/index.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -328,34 +330,17 @@ async function checkCloudflareWorker(): Promise<void> {
 }
 
 async function checkServerAndRenderedGeometry(): Promise<void> {
-  const port = 4197;
-  const child = spawn(process.execPath, [path.join(__dirname, "serve.ts")], {
-    env: { ...process.env, PORT: String(port) },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Server did not start in time")), 5000);
-    child.stdout.on("data", (chunk) => {
-      if (String(chunk).includes(String(port))) {
-        clearTimeout(timer);
-        resolve();
-      }
-    });
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Server exited early: ${code}`));
-    });
-  });
+  const server = await serve(4197);
+  const base = "http://127.0.0.1:4197";
 
   try {
-    const mdRes = await fetch(`http://127.0.0.1:${port}/ko/docs/reviewing/`, {
+    const mdRes = await fetch(`${base}/ko/docs/reviewing/`, {
       headers: { Accept: "text/markdown" },
     });
     assert(mdRes.status === 200 && (mdRes.headers.get("content-type") || "").includes("text/markdown"), "Expected Korean markdown");
     assert((await mdRes.text()).includes("# 다시 보기와 공유"), "Unexpected Korean markdown body");
 
-    const rootMdRes = await fetch(`http://127.0.0.1:${port}/`, {
+    const rootMdRes = await fetch(`${base}/`, {
       headers: { Accept: "text/markdown" },
     });
     assert(rootMdRes.status === 200 && (await rootMdRes.text()).includes("# spkaloud"), "Expected llms.txt at /");
@@ -404,17 +389,17 @@ async function checkServerAndRenderedGeometry(): Promise<void> {
         ["/demo/compare/comparison.ko.html", 390, false],
       ];
       for (const [route, width, noJs] of checks) {
-        const probeArgs = [`http://127.0.0.1:${port}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
-        const out = execFileSync(probeBin, probeArgs, {
-          input: `${script}\nreturn await page.check(noJs);`,
-          encoding: "utf8",
-        }).trim();
-        assert(out === "ok", `Browser checks failed at ${route} (${width}px)`);
+        const probeArgs = [`${base}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
+        const probe = promisify(execFile)(probeBin, probeArgs);
+        probe.child.stdin?.end(`${script}\nreturn await page.check(noJs);`);
+        const { stdout } = await probe;
+        assert(stdout.trim() === "ok", `Browser checks failed at ${route} (${width}px)`);
       }
       fs.rmSync(probeBin, { force: true });
     }
   } finally {
-    child.kill();
+    server.close();
+    server.closeAllConnections();
   }
 }
 
