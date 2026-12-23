@@ -23,8 +23,11 @@ Copy == /\ receipt # 0 /\ receipt = chosen /\ copied' = TRUE
         /\ UNCHANGED <<revision, observed, chosen, started, staged, published, receipt>>
 Next == Replace \/ Probe \/ Choose \/ Begin \/ Read \/ Publish \/ Receive \/ Copy
 Spec == Init /\ [][Next]_vars
-Safe == /\ (chosen # 0 => chosen = observed)
-        /\ (started # 0 => started = chosen)
-        /\ (published # 0 => (published = chosen /\ staged = chosen))
-        /\ (copied => (receipt = chosen /\ published = chosen))
+ReviewedInput == /\ (chosen # 0 => chosen = observed)
+                 /\ (started # 0 => started = chosen)
+UnchangedExcerpt == published # 0 => (published = chosen /\ staged = chosen)
+MatchingReceipt == copied => (receipt = chosen /\ published = chosen)
+Safe == /\ ReviewedInput
+        /\ UnchangedExcerpt
+        /\ MatchingReceipt
 ====

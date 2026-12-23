@@ -45,8 +45,12 @@ Ready == /\ ~failed /\ UNCHANGED failed
          /\ Play \/ Pause \/ Seek \/ Finish \/ Mute \/ Advance \/ Sample
 Next == Ready \/ Stale \/ Fail \/ Reopen
 Spec == Init /\ [][Next]_vars
-Safe == /\ started = (wanted /\ ~seeking)
-        /\ (failed => (~wanted /\ ~seeking))
-        /\ ((~started \/ muted) => previous = None)
-        /\ played \subseteq (traversed \cap Sound \cap Available)
+PlaysOnIntent == started = (wanted /\ ~seeking)
+FailureStops == failed => (~wanted /\ ~seeking)
+NoCreditWhileSilent == (~started \/ muted) => previous = None
+HeardSound == played \subseteq (traversed \cap Sound \cap Available)
+Safe == /\ PlaysOnIntent
+        /\ FailureStops
+        /\ NoCreditWhileSilent
+        /\ HeardSound
 ====

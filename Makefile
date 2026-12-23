@@ -1,4 +1,5 @@
 LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
+TLA_JAR ?= $(wildcard target/tla2tools.jar)
 .PHONY: all check comments
 all: app
 
@@ -77,6 +78,7 @@ check: comments check-generated bundle
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
 	bash tests/check.sh
 	python3 tests/Export.py
+	@$(MAKE) check-model
 
 .PHONY: check-generated
 check-generated:
@@ -98,7 +100,12 @@ comments:
 	python3 tools/Comments.py --self-test
 	python3 tools/Comments.py
 
-.PHONY: model
+.PHONY: model check-model
+check-model:
+	@if test -z "$(TLA_JAR)"; then echo "SKIPPED model check: put tla2tools.jar in target/ or set TLA_JAR."; \
+	elif ! java -version >/dev/null 2>&1; then echo "SKIPPED model check: Java is unavailable."; \
+	else $(MAKE) model; fi
+
 model:
 	@set -e; for model in Recording Playback Export; do \
 		java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc-$$model -config proofs/$$model.cfg proofs/$$model.tla; \

@@ -128,7 +128,7 @@ JSON 두 줄의 합계가 6,137바이트에서 2,563바이트로 줄었습니다
 
 ## 재현하기
 
-[빌드 도구](../README.ko.md#설치)에 더해 [elan](https://lean-lang.org/install/)으로 관리하는 Lean, Rust의 rustfmt와 clippy, libx264와 ffprobe를 포함한 FFmpeg가 필요합니다. 모델 검사는 Java와 [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases)를 사용합니다. GUI에 로그인한 Mac에서 실행하세요.
+[빌드 도구](../README.ko.md#설치)에 더해 [elan](https://lean-lang.org/install/)으로 관리하는 Lean, Rust의 rustfmt와 clippy, libx264와 ffprobe를 포함한 FFmpeg가 필요합니다. 모델 검사는 Java와 [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases)를 사용합니다. jar를 `target/`에 두면 `make check`가 모델도 검사하고, 없으면 마지막에 건너뛰었다고 알립니다. GUI에 로그인한 Mac에서 실행하세요.
 
 ```sh
 make measure
