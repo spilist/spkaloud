@@ -88,6 +88,10 @@ async function checkVideo(video: HTMLVideoElement) {
   video.preload = "metadata";
   await until(() => video.readyState >= HTMLMediaElement.HAVE_METADATA, `Video did not load ${video.currentSrc || video.src}`);
   requirePage(video.videoWidth && video.duration > 0, "Video has no picture or length");
+  const middle = video.duration / 2;
+  video.currentTime = middle;
+  await until(() => !video.seeking && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    Math.abs(video.currentTime - middle) < 0.1, "Video did not seek to the middle");
 }
 
 async function checkCopy(lastLine: string, scope: ParentNode = document) {

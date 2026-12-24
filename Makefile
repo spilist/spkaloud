@@ -183,6 +183,5 @@ site-check: site-lint
 	@if test "$$(uname)" = Darwin; then node tests/Cleanup.ts 'site-geometry-probe http' site/scripts/check-site.ts; fi
 site-serve: site
 	pnpm --dir site run serve
-site-deploy: site-check
-	cd site && node_modules/.bin/cf deploy --prebuilt --no-provision
-	node site/scripts/check-site.ts --deployed
+site-deploy:
+	node site/scripts/deploy.ts

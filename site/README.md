@@ -35,4 +35,6 @@ The domain and static assets are configured in `site/cloudflare.config.ts`. The 
 make site-deploy
 ```
 
-This uploads the checked build and repeats the response checks on the public domain. If the last check fails, the upload may already be live. Inspect the active deployment and repeat `node site/scripts/check-site.ts --deployed` with the same build before retrying.
+Commit the release inputs first. The command checks the built Worker and files, tags that build with the commit and verifies the version receiving traffic. It follows requests to the public domain, checks HTTPS redirects and compares files, negotiated guides and video ranges with the local build.
+
+If a check fails after upload, inspect the live version before another deployment. Repeat `node site/scripts/check-site.ts --deployed VERSION_ID` with the same build. Omitting the ID compares all responses with the version serving the home page.

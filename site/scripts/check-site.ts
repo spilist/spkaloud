@@ -1,4 +1,5 @@
 import { buildSync } from "esbuild";
+import { deepStrictEqual } from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { execFile, execFileSync, fork } from "node:child_process";
@@ -269,55 +270,104 @@ async function checkStaticAndFalsifiability(): Promise<void> {
 
 const deployed = "https://" + config.worker.domains[0];
 
-function matchesPage(received: string, page: string, base: string) {
-  if (received === page) return true;
-  const end = page.lastIndexOf("</body>");
-  if (base !== deployed || end < 0 || received.length <= page.length) return false;
-  const extra = received.slice(end, end + received.length - page.length);
-  const rest = extra.replace(/<script\b.*?<\/script>/gs, script =>
-    script.includes("/cdn-cgi/challenge-platform/") || script.includes("static.cloudflareinsights.com/beacon") ? "" : script);
-  return !rest.trim() && received === page.slice(0, end) + extra + page.slice(end);
+function checkOutput() {
+  const output = path.join(SITE, ".cloudflare/output/v1/workers/default");
+  const worker = JSON.parse(fs.readFileSync(path.join(output, "worker.config.json"), "utf8"));
+  assert(worker.name === "spkaloud" && worker.assets.runWorkerFirst === true, "Expected the spkaloud Worker on every route");
+  assert(worker.workersDev === false && worker.previewUrls === false, "Unexpected alternative site");
+  deepStrictEqual(worker.domains, ["spkaloud.stdy.blog"]);
+  deepStrictEqual(worker.env, { ASSETS: { type: "assets" }, VERSION: { type: "version-metadata" } });
+  execFileSync("diff", ["-qr", DIST, path.join(output, "assets")], { stdio: "inherit" });
 }
 
-async function checkWorker(base: string) {
-  const html = "text/html;q=1.0, text/markdown;q=0.2";
+async function visit(url: string, init: RequestInit) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(15000) });
+    } catch (error) {
+      const reset = error instanceof TypeError && (error.cause as NodeJS.ErrnoException)?.code === "ECONNRESET";
+      if (!reset || attempt === 2) throw new Error("Could not load " + url, { cause: error });
+      console.warn("Connection reset before response", url);
+      await delay(500 * (attempt + 1));
+    }
+  }
+}
+
+async function checkWorker(base: string, version?: string) {
+  if (base === deployed) {
+    for (let attempt = 0; ; attempt++) {
+      const home = await visit(base + "/", { method: "HEAD" });
+      assert(home.status === 200, "Home page returned " + home.status);
+      const current = home.headers.get("x-spkaloud-version");
+      version ??= current ?? undefined;
+      if (current && current === version) break;
+      assert(attempt < 6, "Expected " + version + " but received " + (current || "no version"));
+      await delay(500 * 2 ** attempt);
+    }
+  }
   const md = "text/markdown";
-  const request = async (route: string, accept: string, type: string, status = 200) => {
-    const response = await fetch(new URL(route, base), { headers: { Accept: accept }, signal: AbortSignal.timeout(15000) });
+  const request = async (route: string, accept: string, type: string, status = 200, extra = {}) => {
+    const headers = { Accept: accept, ...extra };
     const label = route + " (" + accept + ")";
+    let response = await visit(base + route, { headers });
+    if (response.status === 307 && !route.endsWith("/")) {
+      assert(new URL(response.headers.get("location")!, base).href === base + route + "/", "Unexpected redirect at " + label);
+      response = await visit(base + route + "/", { headers });
+    }
     assert(response.status === status, label + " returned " + response.status);
-    assert(response.headers.get("content-type")?.startsWith(type), label + " should return " + type);
-    if (type === md || type === "text/html") {
+    if (version) assert(response.headers.get("x-spkaloud-version") === version, "Unexpected release at " + label);
+    const mime = response.headers.get("content-type") || "";
+    assert(mime.startsWith(type), label + " should return " + type);
+    if (mime.startsWith("text/html")) assert(response.headers.get("cache-control")?.includes("no-transform"), "Mutable HTML at " + route);
+    if (mime.startsWith(md) || mime.startsWith("text/html")) {
       assert(response.headers.get("vary")?.toLowerCase().split(/,\s*/).includes("accept"), label + " must vary by Accept");
     }
     return response;
   };
+  async function compare(route: string, file: string, accept: string, type: string) {
+    const response = await request(route, accept, type);
+    if (type === md) assert(response.headers.get("link") === "<" + file + '>; rel="canonical"', "Wrong canonical link at " + route);
+    assert(fs.readFileSync(path.join(DIST, file)).equals(Buffer.from(await response.arrayBuffer())), route + " should serve " + file);
+  }
+  const files = walk(DIST).filter(file => path.basename(file) !== "_headers");
+  const types: Record<string, string> = {
+    ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".md": md,
+    ".json": "application/json", ".mp4": "video/mp4",
+  };
+  for (let i = 0; i < files.length; i += 4) {
+    const batch = await Promise.allSettled(files.slice(i, i + 4).map(async entry => {
+      const file = "/" + path.relative(DIST, entry);
+      const route = file.replace(/\/index\.html$/, "/").replace(/\.html$/, "");
+      if (base === deployed) {
+        const response = await visit(base.replace("https:", "http:") + route, { method: "HEAD" });
+        assert(response.status === 301 && response.headers.get("location") === base + route, "Wrong HTTPS redirect at " + route);
+      }
+      await compare(route, file, "*/*", types[path.extname(file)] || "");
+    }));
+    for (const result of batch) if (result.status === "rejected") throw result.reason;
+  }
   for (const dir of ["", "/ko", "/docs", "/ko/docs", "/docs/cli", "/ko/docs/reviewing"]) {
     const canonical = dir + (dir.endsWith("/docs") ? "/index.md" : dir.includes("/docs/") ? ".md" : "/llms.txt");
-    const expected = fs.readFileSync(path.join(DIST, canonical), "utf8");
-    const page = fs.readFileSync(path.join(DIST, dir, "index.html"), "utf8");
     for (const route of new Set([dir || "/", dir + "/", dir + "/.md", (dir || "/index") + ".md"])) {
-      const doc = await request(route, md, md);
-      assert(doc.headers.get("link") === "<" + canonical + '>; rel="canonical"', "Wrong canonical link at " + route);
-      assert(await doc.text() === expected, "Wrong Markdown at " + route);
-      const received = await (await request(route, html, "text/html")).text();
-      assert(matchesPage(received, page, base), "Wrong HTML at " + route);
+      await compare(route, canonical, md, md);
+      await compare(route, dir + "/index.html", "text/html;q=1, text/markdown;q=0.2", "text/html");
     }
   }
-  const direct = await request("/docs/cli.md", "text/html", md);
-  const preferred = await request("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5", md);
-  assert(await direct.text() === await preferred.text(), "Direct and negotiated CLI guides differ");
-  const json = await request("/docs/cli.json", md, "application/json");
-  assert(await json.text() === fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8"), "Wrong CLI manifest");
+  await compare("/docs/cli.md", "/docs/cli.md", "text/html", md);
+  await compare("/docs/cli/", "/docs/cli.md", "text/markdown;q=0.9, text/html;q=0.5", md);
+  await compare("/docs/cli.json", "/docs/cli.json", md, "application/json");
   const missing = await request("/docs/nonexistent", md, md, 404);
   assert((await missing.text()).includes("llms.txt"), "Missing guide should point to the index");
-  for (const dir of ["client", "styles"]) {
-    for (const file of walk(path.join(DIST, dir))) {
-      const route = "/" + path.relative(DIST, file);
-      const asset = await request(route, "*/*", file.endsWith(".css") ? "text/css" : "text/javascript");
-      assert(await asset.text() === fs.readFileSync(file, "utf8"), "Wrong asset at " + route);
-    }
+
+  const movie = "/media/guide-ko.mp4";
+  const file = fs.readFileSync(path.join(DIST, movie));
+  for (const [range, start, end] of [["0-1", 0, 2], ["25-", 25, file.length], ["-6", file.length - 6, file.length]] as const) {
+    const part = await request(movie, "*/*", "video/mp4", 206, { Range: "bytes=" + range });
+    assert(part.headers.get("content-range") === `bytes ${start}-${end - 1}/${file.length}`, "Wrong movie range");
+    assert(file.subarray(start, end).equals(Buffer.from(await part.arrayBuffer())), "Wrong bytes after seeking");
   }
+  const past = await request(movie, "*/*", "", 416, { Range: "bytes=" + file.length + "-" });
+  assert(past.headers.get("content-range") === "bytes */" + file.length, "Missing movie size");
 }
 
 async function checkRenderedGeometry(base: string) {
@@ -402,9 +452,10 @@ async function checkRenderedGeometry(base: string) {
 }
 
 if (process.argv[2] === "--deployed") {
-  await checkWorker(deployed);
-  console.log("Deployed guides, styles and scripts match this build.");
+  await checkWorker(deployed, process.argv[3]);
+  console.log("Deployed files, guides and video ranges match this build.");
 } else {
+  checkOutput();
   await checkStaticAndFalsifiability();
   const server = fork(new URL("./serve.ts", import.meta.url), { cwd: SITE });
   const closed = once(server, "exit");
