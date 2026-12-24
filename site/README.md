@@ -11,6 +11,8 @@ Run from the repository root after the [setup](../docs/Development.md#set-up) or
 | `make site-serve` | Build and serve at [localhost](http://127.0.0.1:4173) with the same negotiation code as the Worker. |
 | `make site-check` | Check types, links, example outputs, media, language variants and Worker responses. On macOS this also drives WebKit at 320, 390, 860 and 1440 px. |
 
+The site check runs Oxlint and Stylelint, validates import boundaries and their patterns with rev-dep, then runs svelte-check with tsrs. The same TypeScript project covers the Svelte components, Worker, scripts and the repository’s TypeScript tests and tools.
+
 The storage sections come from the two READMEs. Update the release measurements there and the expected values in `scripts/check-site.ts` together. `scripts/RenderControls.swift` renders the app's own controls offscreen with a synthetic timeline. The host example uses CLI results generated from synthetic event sequences. The web checks use a test clipboard.
 
 ## Machine-readable documents

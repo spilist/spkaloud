@@ -22,7 +22,7 @@ on:
 
 jobs:
   site-check:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
