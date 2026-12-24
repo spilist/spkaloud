@@ -522,7 +522,7 @@ struct Response: Decodable {
                 }
                 return entry
             }
-            _ = command(label("이 장면에 메모…","Annotate Frame…"),#selector(annotate),"a",noteKey != nil)
+            _ = command(label("이 장면에 메모…","Add Note…"),#selector(annotate),"a",noteKey != nil)
             command(label("녹화 중지","Stop Recording"),#selector(stop),"s",stopKey != nil).toolTip = build
         case .idle:
             item.button?.toolTip = problem?.localizedDescription ?? "spkaloud"
