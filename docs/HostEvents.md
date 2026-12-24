@@ -55,7 +55,7 @@ and the pinned input before proceeding. Never retry with `latest`.
 
 When exporting an approved excerpt later, check for `export-if-revision` and retain
 the original `inputRevision` from `inspect`. Append `["--if-revision", inputRevision]`
-after the destination argument to `clip`, `video`, `silent` or `audio`. Match
+after the destination argument to `frame`, `clip`, `video`, `silent` or `audio`. Match
 the receipt's ID, revision and output path. A changed recording needs a fresh
 review. A movie and a folder with attached events can have different revisions.
 
