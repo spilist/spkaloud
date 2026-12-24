@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { ffmpeg, json, probe, rejects, temporary } from "./Support.ts";
+import { ffmpeg, json, output, probe, rejects, temporary } from "./Support.ts";
 
 const session = "2026-12-17-06-04-46-633";
 const cli = resolve("target/release/spka");
@@ -49,6 +49,9 @@ function checkChanges() {
   copyFileSync(movie, at("replacement"));
   renameSync(at("replacement"), movie);
   refuse(cli, save(original), "Recording changed");
+  const frame = at("frame.png");
+  assert.ok(rejects(cli, ["frame", input, "0", frame, "--if-revision", original]).includes("Recording changed"));
+  assert.ok(!existsSync(frame));
   const viewed = revision(input);
   const standalone = revision(movie);
   const preview = json(cli, ["compare", input, muted, "100", "200"]);
@@ -83,6 +86,8 @@ function checkChanges() {
   refuse(staged, save(revision(input)), "Recording changed while saving");
   const current = revision(input);
   assert.equal(json(cli, save(current)).inputRevision, current);
+  output(cli, ["frame", input, "0", frame, "--if-revision", current]);
+  assert.ok(existsSync(frame) && statSync(frame).size > 0);
   noStaging();
   assert.equal(JSON.parse(readFileSync(join(destination, "events.jsonl"), "utf8")).data.slide, 19);
 
