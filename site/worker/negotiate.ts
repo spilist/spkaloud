@@ -13,15 +13,6 @@ function mediaQuality(acceptHeader: string | undefined, mediaType: string): numb
   return best;
 }
 
-export function wantsMarkdown(acceptHeader: string | undefined = ""): boolean {
-  const mdQ = mediaQuality(acceptHeader, "text/markdown");
-  const htmlQ = mediaQuality(acceptHeader, "text/html");
-  const plainQ = mediaQuality(acceptHeader, "text/plain");
-  if (mdQ > 0 && mdQ >= Math.max(0, htmlQ)) return true;
-  if (plainQ > 0 && htmlQ <= 0) return true;
-  return false;
-}
-
 export const indexRoutes: Record<string, string> = {
   "/index.md": "/",
   "/ko.md": "/ko/",
@@ -29,8 +20,16 @@ export const indexRoutes: Record<string, string> = {
   "/ko/docs.md": "/ko/docs/",
 };
 
-export function pagePath(pathname: string): string {
-  return pathname.endsWith("/.md") ? pathname.slice(0, -3) : indexRoutes[pathname] ?? pathname;
+export function negotiate(pathname: string, accept: string) {
+  const md = mediaQuality(accept, "text/markdown");
+  const html = mediaQuality(accept, "text/html");
+  const markdown = (md > 0 && md >= html) || (html <= 0 && mediaQuality(accept, "text/plain") > 0);
+  let path = indexRoutes[pathname] ?? pathname;
+  if (path.endsWith("/.md")) path = path.slice(0, -3);
+  else if (md >= 0 && !markdown && /^\/(?:ko\/)?docs\/[^/]+\.md$/.test(path)) {
+    path = path.replace(/(?:\/index)?\.md$/, "/");
+  }
+  return { path, markdown };
 }
 
 export function markdownTarget(pathname: string): string | null {

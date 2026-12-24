@@ -34,7 +34,7 @@ function sveltePlugin(cssChunks: string[]): Plugin {
     setup(b) {
       b.onLoad({ filter: /\.svelte$/ }, async ({ path: filePath }) => {
         const source = await fs.promises.readFile(filePath, "utf8");
-        const { js, css } = compile(source, { filename: filePath, generate: "server", dev: false, css: "external" });
+        const { js, css } = compile(source, { filename: filePath, rootDir: ROOT, generate: "server", dev: false, css: "external" });
         if (css?.code) cssChunks.push(css.code);
         return { contents: js.code, loader: "js" };
       });
@@ -48,6 +48,7 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
   const cssChunks: string[] = [];
 
   await esbuild({
+    absWorkingDir: ROOT,
     entryPoints: [path.join(SITE, "ssr.ts")],
     outfile: ssrOut,
     bundle: true,
@@ -59,6 +60,7 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
   });
 
   await esbuild({
+    absWorkingDir: ROOT,
     entryPoints: [path.join(SITE, "client/app.ts")],
     outdir: path.join(DIST, "client"),
     splitting: true,
