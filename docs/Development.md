@@ -24,7 +24,7 @@ make -j4 check
 
 Write scripts in TypeScript, or in Rust when the app build needs them, because Homebrew builds without Node. Shell stays in the Makefile recipes and the two hooks. `make comments` rejects `.py` and `.sh` files.
 
-Model checks need Java and `tla2tools.jar` in `target/`. `make check` builds [awiki](https://github.com/corca-ai/awiki), cargo-shear and cargo-deny into `target/tools` once.
+Model checks need Java and download TLC once. `make check` builds [awiki](https://github.com/corca-ai/awiki), cargo-shear and cargo-deny into `target/tools` once.
 
 ## Local builds
 

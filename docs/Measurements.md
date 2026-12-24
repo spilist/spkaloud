@@ -126,11 +126,11 @@ Thirty one-minute planning requests over a synthetic 60,000-row log took a media
 
 ## Reproduce
 
-Run in a graphical Mac login. In addition to the [build prerequisites](../README.md#install), install [Lean via elan](https://lean-lang.org/install/) for the version pinned in `lean-toolchain`, the Rust components `rustfmt` and `clippy`, and FFmpeg with ffprobe and libx264. The model check needs Java and [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases). Put the jar in `target/` and `make check` runs the models too. Without it, `make check` ends by saying that it skipped them. To use a jar elsewhere, pass its absolute path.
+Run in a graphical Mac login. In addition to the [build prerequisites](../README.md#install), install [Lean via elan](https://lean-lang.org/install/) for the version pinned in `lean-toolchain`, the Rust components `rustfmt` and `clippy`, and FFmpeg with ffprobe and libx264. The model check needs Java. It downloads TLC once. To use another copy, set `TLA_JAR` to its absolute path.
 
 ```sh
 make measure
-make model TLA_JAR=/absolute/path/to/tla2tools.jar
+make check-model
 ```
 
 `make measure` runs `make check` first. It verifies generated Swift and Rust against their Lean sources, builds the menu and the test helper, feeds synthetic media to the recorder and runs one timed session. After that, `target/measure` repeats just the timed session. No real microphone, screen or keyboard input is needed. The fixture uses a separate recording directory and test preferences.

@@ -98,15 +98,4 @@ DraggedRegion == /\ (region => phase # "picker")
                  /\ (phase = "access" => (region /\ cropped))
                  /\ ((started /\ region) => (cropped /\ current))
 NothingBeforeStart == ~started => (saved = 0 /\ ~media)
-Safe == /\ NoteBeforePublication
-        /\ SavedNoteOnDisk
-        /\ CancelledNoteDiscarded
-        /\ HeldPicture
-        /\ CurrentPreview
-        /\ ChosenCopy
-        /\ SavedBeforeReply
-        /\ CompleteOriginal
-        /\ ApprovedStart
-        /\ DraggedRegion
-        /\ NothingBeforeStart
 ====

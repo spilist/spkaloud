@@ -27,7 +27,4 @@ ReviewedInput == /\ (chosen # 0 => chosen = observed)
                  /\ (started # 0 => started = chosen)
 UnchangedExcerpt == published # 0 => (published = chosen /\ staged = chosen)
 MatchingReceipt == copied => (receipt = chosen /\ published = chosen)
-Safe == /\ ReviewedInput
-        /\ UnchangedExcerpt
-        /\ MatchingReceipt
 ====

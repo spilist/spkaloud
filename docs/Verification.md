@@ -1,9 +1,12 @@
-What is proved, what is only tested and what still needs a person. Run `make check` after the [setup](Development.md#set-up). It includes the three TLA+ models when `target/tla2tools.jar` or `TLA_JAR` is available, and otherwise prints `SKIPPED model check`. A skipped check is not a pass. For protocol changes, run `make model`, which fails without the jar.
+What is proved, what is only tested and what still needs a person. Run `make check` after the [setup](Development.md#set-up). It includes the three TLA+ models and stops if Java is missing. The first run downloads TLC 1.7.4 into `target/` and checks its digest. Set `TLA_JAR` to use another copy. `make check-model` runs the models alone.
+
+Each promise in a `.cfg` file has one deliberate fault in [ModelFaults.ts](../tools/ModelFaults.ts). The check breaks that guard in a temporary copy and fails unless TLC reports the named promise. A promise without a fault also fails, so a model that no longer tests anything cannot pass quietly.
+
 Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The arrow verbs, rules, confusable names, reasons for each need and choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
 ## Promises for a person to judge
 
-A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or a named part of `Safe` in a TLA+ model.
+A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or an invariant of a TLA+ model.
 
 A note follows one path from the shortcut to review.
 

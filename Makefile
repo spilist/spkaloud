@@ -1,5 +1,4 @@
 LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
-TLA_JAR ?= $(wildcard target/tla2tools.jar)
 .PHONY: all check hooks lint comments docs format site-lint rust-check
 all: app
 
@@ -132,16 +131,9 @@ target/tools/ready: Makefile
 	cargo +1.100.1 install --quiet --locked --root target/tools cargo-shear@1.14.1 cargo-deny@0.22.3
 	touch $@
 
-.PHONY: model check-model
+.PHONY: check-model
 check-model:
-	@if test -z "$(TLA_JAR)"; then echo "SKIPPED model check: put tla2tools.jar in target/ or set TLA_JAR."; \
-	elif ! java -version >/dev/null 2>&1; then echo "SKIPPED model check: Java is unavailable."; \
-	else $(MAKE) model; fi
-
-model:
-	@set -e; for model in Recording Playback Export; do \
-		java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc-$$model -config proofs/$$model.cfg proofs/$$model.tla; \
-	done
+	node tools/Models.ts
 
 .PHONY: measure-review
 measure-review: binaries

@@ -49,8 +49,4 @@ PlaysOnIntent == started = (wanted /\ ~seeking)
 FailureStops == failed => (~wanted /\ ~seeking)
 NoCreditWhileSilent == (~started \/ muted) => previous = None
 HeardSound == played \subseteq (traversed \cap Sound \cap Available)
-Safe == /\ PlaysOnIntent
-        /\ FailureStops
-        /\ NoCreditWhileSilent
-        /\ HeardSound
 ====
