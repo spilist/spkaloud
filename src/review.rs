@@ -664,3 +664,69 @@ pub fn frames(
     ensure!(cmd.status()?.success(), "Frame extraction failed");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_times_stop_at_the_minute_the_millisecond_and_overflow() {
+        for (text, ms) in [("119999", 119_999), ("1:59.999", 119_999), ("0:01.5", 1500)] {
+            assert_eq!(time(text).unwrap(), ms);
+        }
+        for text in [
+            "",
+            "-1",
+            "1.5",
+            ":",
+            "1:",
+            "1:60",
+            "0:01.1234",
+            "0:01.-1",
+            "307445734561826:00",
+        ] {
+            assert!(time(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_typed_crop_stays_inside_the_image_and_the_recording() {
+        let accepted = |at, crop| select(&mut json!({"durationMs":1000}), at, Some(crop)).is_ok();
+        assert!(accepted(999, "0,0,10000,10000") && accepted(0, "9999,9999,1,1"));
+        assert!(!accepted(1000, "0,0,10000,10000"));
+        for crop in [
+            "0,0,0,1",
+            "0,0,1,0",
+            "1,0,10000,1",
+            "0,1,1,10000",
+            "18446744073709551615,0,2,1",
+            "-1,0,1,1",
+            "0,0,1",
+            "0,0,1,1,1",
+            "",
+        ] {
+            assert!(!accepted(0, crop), "{crop}");
+        }
+    }
+
+    #[test]
+    fn only_a_persons_note_is_moved_and_marked_as_cut_short() {
+        let row = json!({"kind":"annotation","ms":1200,"markedMs":2000,"untilMs":2001});
+        let mut note = row.clone();
+        project_note(&mut note, 1000, 2000);
+        assert_eq!(
+            note,
+            json!({"kind":"annotation","ms":1200,"markedMs":1000,"untilMs":1000,"truncated":true})
+        );
+        let mut whole = row.clone();
+        project_note(&mut whole, 0, 2001);
+        assert_eq!(whole, row);
+        for data in [Value::Null, json!({})] {
+            let mut host = row.clone();
+            host["data"] = data;
+            let sent = host.clone();
+            project_note(&mut host, 1000, 2000);
+            assert_eq!(host, sent);
+        }
+    }
+}

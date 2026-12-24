@@ -1,6 +1,4 @@
-# Continue development
-
-A fresh checkout should explain what to preserve, which parts can change and how to observe the difference. Start from [the goal](Goal.md). The [decision record](CommandDesign.md) explains why some tempting features were removed. Keep each decision beside its owner and replace outdated guidance there.
+How to set up, check, commit, install and release. A fresh checkout should explain what to preserve, which parts can change and how to observe the difference. Start from [the goal](Goal.md). The [decision record](CommandDesign.md) explains why some tempting features were removed. Keep each decision beside its owner and replace outdated guidance there.
 
 ## The product boundary
 
@@ -12,11 +10,56 @@ Three field observations drive the next checks.
 - Feedback can occur over a still image. A shortlist is useful for triage. For a complete review, examine every page with its audio. Check a note exactly on a minute boundary, including the lead-in. The overlapping context must not duplicate the note.
 - A reply or button press can look like success. Reproduce the action and inspect the resulting frame. Distinguish missing input telemetry from a measured zero, a submitted note from a synced note, and a host claim from an observed change.
 
+## Set up
+
+Building needs macOS 15, Xcode command line tools, Rust and the Lean version in `lean-toolchain`. Checks also need Node 22.18 or later, [pnpm](https://pnpm.io/installation) and FFmpeg.
+
+```sh
+pnpm --dir site install --frozen-lockfile
+make hooks
+make -j4 check
+```
+
+`make hooks` turns on the Git hooks in `.githooks`. A commit runs `make lint`, which covers comments, documents, formatting and site code. A push also runs clippy, unused dependencies, dependency advisories and generated sources. The hooks never build the app, so run `make -j4 check` before a change to recording, review or the menu is pushed, and `make site-check` for the site.
+
+Write scripts in TypeScript, or in Rust when the app build needs them, because Homebrew builds without Node. Shell stays in the Makefile recipes and the two hooks. `make comments` rejects `.py` and `.sh` files.
+
+Model checks need Java and `tla2tools.jar` in `target/`. `make check` builds [awiki](https://github.com/corca-ai/awiki), cargo-shear and cargo-deny into `target/tools` once.
+
+## Local builds
+
+`make run` builds the menu and its sibling commands in `target/local`. The development menu has one launch path (`target/local/spkaloud Dev.app`) and a distinct bundle ID (`com.spilist.spkaloud.dev`). `make run` checks the live executable path. The version and development flags appear under Quit. Use `make run DEBUG=1` for aggregate diagnostics. The development bundle carries the flag across a Launch Services restart. Quit and run `make run` to clear it. A release bundle never receives that setting from Make.
+
+When changing launch or permissions, quit the idle development menu, then run `open -b com.spilist.spkaloud.dev`. Verify the same executable path with `ps -p "$(pgrep -x spkaloud)" -o comm=` and check the flags in the menu again. Keep benchmark binaries outside launchable app bundles. A temporary interactive app must have its own bundle ID. Remove it after measurement.
+
+`make app`, `make run` and `make install` automatically select an Apple Development identity. Exactly one valid identity signs the menu, CLI and capture helper. With none, the default is ad hoc. Multiple identities or a failed lookup require explicit selection. Set `SIGN_IDENTITY` to a specific certificate fingerprint to disambiguate or to `-` to opt out. All executables are signed and verified in a temporary bundle before updating the app. A signing failure leaves the current app untouched. If Keychain requires approval, run the build in a local interactive terminal. Plain bundle and Homebrew builds default to ad hoc.
+
+For local upgrades, verify the installed bundle before swapping it. The new and previous apps, CLI tools and capture helpers must each satisfy the corresponding designated requirement in both directions. An ad hoc predecessor allows a first transition to certificate signing. In a temporary prefix, a locked keychain prevented signing and left the existing bundle intact. An explicitly ad hoc upgrade worked for an ad hoc predecessor. A signed development copy accepted a second copy of the same build and rejected an ad hoc replacement. This verifies matching and failure handling, not consent after an update. A change of signing identity can require fresh macOS approval. The Input Monitoring toggle alone cannot verify access for the running build. Check the menu and the active session's `input` field in `spka status`. The installed, development and Homebrew copies may have different permissions.
+
+After quitting the development menu, run `open "$PWD/target/local/spkaloud Dev.app" --args --request-input` to ask from the development app itself. This runs the same interaction opt-in as the menu. Do this only when the person has asked to enable interactions. Ordinary launches query the current setting. Running `spka actions` from a terminal can query a different process identity. Check the menu after relaunch, then the live recording status for the effective mode.
+
+`make hardened SIGN_IDENTITY=-` rehearses packaging in `target/hardened`. `make distribution SIGN_IDENTITY=FINGERPRINT` requires a valid Developer ID Application certificate, requests a secure timestamp for each signature and stages the app in `target/distribution`. It does not install, notarize or upload the app. See [Apple's signing guide](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/).
+
 ## Before the next release
 
-1. Verify a certificate-signed upgrade on a Mac. Keep old and new identifiers stable. Check consent separately from the menu and a host. See [local builds](Verification.md#local-builds).
+1. Verify a certificate-signed upgrade on a Mac. Keep old and new identifiers stable. Check consent separately from the menu and a host. See [local builds](#local-builds).
 2. With explicit permission, try a short, non-sensitive session. Cancel a note, save another on an earlier frame and end recording. Reopen the pinned input in a fresh shell and verify the exact crop, words, time and sound. Record only the result in project documentation.
-3. Check the experience from a clean installation using the public synthetic example. Follow [release review](Verification.md#release-review) before publishing. A development build uses a pre-release suffix in Cargo, the CLI and menu. Keep the formula pinned to the published tag until release. Update Cargo.toml, Cargo.lock, the formula and both READMEs together for a stable version.
+3. Check the experience from a clean installation using the public synthetic example. Follow [release review](#release-review) before publishing. A development build uses a pre-release suffix in Cargo, the CLI and menu. Keep the formula pinned to the published tag until release. Update Cargo.toml, Cargo.lock, the formula and both READMEs together for a stable version.
+
+## Release review
+
+Describe one way a user could fail even if every command succeeds. Follow the entire path from installation to another person finding the moment.
+
+1. Review both READMEs, menu, CLI, media and repository description together. Keep contributor documentation in English. Keep customer-specific setup in its host project.
+2. Run the documented sample with the built CLI. Listen and compare the two frames to the events. Never commit private recordings or logs.
+3. Publish only when requested. After pushing, run `make public-check` with authenticated GitHub CLI to compare main and the About text to the first bold line of the English README.
+4. Read both rendered READMEs, open all media and try the sample from a clean checkout. Test the published tap separately from a local build. Report synthetic and physical checks separately.
+
+`make site-check` checks the example against Cargo and a local CLI when available. It also checks both README release links and the stable Cargo version against the Homebrew tag.
+
+## Look for duplication
+
+For optional duplication review, run `make nose.toml` after changing generated paths, then `nose query . all --mode syntax` from the repository root. The exclusions come from the Makefile's output comparisons and are relative to the analysis root. Confirm that the tool recognizes four Lean files and three TLA+ files. Repeated lines are review leads only. They say nothing about semantic equivalence.
 
 ## Working across machines
 

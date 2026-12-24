@@ -120,6 +120,9 @@ struct SoundProgress {
         self.expectsAudio = expectsAudio
         item = AVPlayerItem(asset:localMovie(path))
         player = AVPlayer(playerItem:item)
+        #if FIXTURE
+        player.volume = 0.0001
+        #endif
         track.changed = { [weak self] in self?.seek() }
         if track.cursor != 0 { seek() }
     }

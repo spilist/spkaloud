@@ -1,5 +1,3 @@
-# Design references
-
 Source review for local feedback with an agent. These are pinned upstream snapshots. We inspected relevant source and license files, including only the public integration for some services. The list is a sample, not a census. No third-party recorder code or binaries are embedded.
 
 The unit of work is a checkable observation. Preserve what was said and shown, minimize what needs to leave the Mac and allow the same interaction to be checked after a change. Skip automatic transcription, model accounts, ambient recording and hosted uploads.

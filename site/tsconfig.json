@@ -22,6 +22,8 @@
     "components/**/*.svelte",
     "client/**/*.ts",
     "worker/**/*.ts",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "../tests/**/*.ts",
+    "../tools/**/*.ts"
   ]
 }

@@ -1131,4 +1131,75 @@ mod tests {
         let s = json!({"gapsMs":[[1000,1600]],"notes":["micGap"]});
         assert_eq!(capture_gaps(&s, 0, 1000), Some(vec![]));
     }
+
+    #[test]
+    fn a_range_is_nonempty_and_ends_inside_the_recording() {
+        assert_eq!(bounds(&[], 5000).unwrap(), (0, 5000));
+        assert_eq!(bounds(&["4999", "0:05"], 5000).unwrap(), (4999, 5000));
+        for range in [
+            ["0", "5001"],
+            ["5000", "5000"],
+            ["2", "1"],
+            ["5000", "5001"],
+        ] {
+            assert!(bounds(&range, 5000).is_err(), "{range:?}");
+        }
+        assert!(bounds(&["0"], 5000).is_err());
+    }
+
+    #[test]
+    fn a_request_is_confirmed_only_by_its_applied_revision() {
+        let long = "r".repeat(65);
+        let read = |events: &[(&str, Option<&str>)]| {
+            let mut log = Requests::default();
+            for (ms, (kind, revision)) in events.iter().enumerate() {
+                let data = json!({"request":"r7","revision":revision});
+                log.record(&json!({"kind":kind,"data":data}), ms as u64);
+            }
+            let report = log.report(0, 10);
+            (
+                report["requests"][0]["status"].as_str().unwrap().to_owned(),
+                report["unlinked"].as_u64().unwrap(),
+            )
+        };
+        let sent = ("request.sent", None);
+        let applied = ("change.applied", Some("v1"));
+        let confirmed = ("change.confirmed", Some("v1"));
+        let failed = ("change.failed", None);
+        for (events, status, unlinked) in [
+            (vec![sent, applied, confirmed], "confirmed", 0),
+            (vec![sent, applied, confirmed, failed], "unverified", 0),
+            (
+                vec![sent, applied, ("change.confirmed", Some("v2"))],
+                "applied",
+                0,
+            ),
+            (
+                vec![sent, applied, ("change.confirmed", None)],
+                "applied",
+                1,
+            ),
+            (vec![sent, confirmed, applied], "applied", 0),
+            (
+                vec![sent, ("change.applied", None), confirmed],
+                "unverified",
+                1,
+            ),
+            (vec![sent, ("change.applied", Some(&long))], "unverified", 1),
+            (vec![sent, ("change.applied", Some("v 1"))], "unverified", 1),
+            (vec![sent, sent, applied, confirmed], "ambiguous", 0),
+            (vec![applied, confirmed], "ambiguous", 0),
+        ] {
+            assert_eq!(read(&events), (status.to_owned(), unlinked), "{events:?}");
+        }
+        let mut log = Requests::default();
+        log.record(&json!({"kind":"request.sent","request":"r7"}), 0);
+        log.record(&json!({"kind":"request.sent","data":{"request":""}}), 0);
+        log.record(&json!({"kind":"request.sent","data":null}), 0);
+        let report = log.report(0, 1);
+        assert_eq!(
+            (&report["unlinked"], &report["requests"]),
+            (&json!(2), &json!([]))
+        );
+    }
 }

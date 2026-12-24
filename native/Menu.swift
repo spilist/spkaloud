@@ -164,6 +164,9 @@ struct Response: Decodable {
             return
         }
         item.button?.font = .monospacedDigitSystemFont(ofSize:NSFont.systemFontSize,weight:.regular)
+        #if FIXTURE
+        item.isVisible = false
+        #endif
         item.menu = menu
         menu.delegate = self
         var key = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),eventKind: UInt32(kEventHotKeyPressed))
@@ -830,7 +833,12 @@ struct Response: Decodable {
     private func alert(_ message:String) {
         let lines = message.split(separator:"\n").filter { !$0.hasPrefix("Recording (") }
         let detail = lines.first.map(String.init) ?? label("녹화를 완료하지 못했습니다. 녹화 폴더를 확인하세요.","Recording could not finish. Check the recordings folder.")
-        NSApp.activate(ignoringOtherApps:true)
+        #if FIXTURE
+        fputs("Unexpected alert: \(detail)\n",stderr)
+        exit(6)
+        #else
+        bringForward()
         appAlert("spkaloud",detail).runModal()
+        #endif
     }
 }

@@ -12,6 +12,7 @@ fn main() {
     let cli = || {
         let mut command = Command::new(root.join("test/spka"));
         command
+            .env("SPKA_TEST_OWNER", std::process::id().to_string())
             .env("SPKA_HOME", &dir)
             .env("FIXTURE", root.join("input.mov"));
         command
@@ -49,7 +50,7 @@ fn main() {
             us[47]
         );
     }
-    assert!(cli().args(["stop",id]).status().unwrap().success());
+    assert!(cli().args(["stop", id]).status().unwrap().success());
     assert!(owner.wait().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
 }

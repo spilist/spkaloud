@@ -1,10 +1,8 @@
-# spkaloud.stdy.blog
-
 The English and Korean pages for [spkaloud](https://github.com/spilist/spkaloud) are static HTML. Svelte and esbuild run at build time. The comparison uses native radio buttons and CSS. A small browser script handles video selection, theme, navigation and copying. Only the CLI and host examples request a second script.
 
 ## Preview and test
 
-Run from the repository root after `npm ci --prefix site`.
+Run from the repository root after the [setup](../docs/Development.md#set-up) or `pnpm --dir site install --frozen-lockfile`.
 
 | Command | Result |
 |---|---|

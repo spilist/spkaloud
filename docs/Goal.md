@@ -1,5 +1,3 @@
-# Say it once
-
 Someone working on a Mac notices a problem and says what they expected. A reviewer can find the moment, see what happened just before and after, and check a fix without asking them to explain it again.
 
 - **Start.** Choose what may be recorded. The capture never silently widens its scope.

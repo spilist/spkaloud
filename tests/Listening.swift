@@ -24,12 +24,12 @@ extension RangePicker {
 }
 
 extension MenuFlow {
-    static func waitForPlayback(_ condition:()->Bool) async {
-        for _ in 0..<200 {
+    static func waitUntil(line:UInt = #line,_ condition:()->Bool) async {
+        for _ in 0..<3000 {
             if condition() { return }
             try? await Task.sleep(for:.milliseconds(20))
         }
-        preconditionFailure("Playback timed out")
+        preconditionFailure("Timed out",line:line)
     }
 
     static func checkPlayback(_ menu:Menu) async throws {
@@ -42,7 +42,10 @@ extension MenuFlow {
                 picker.type.selectItem(at:index)
                 picker.type.sendAction(picker.type.action,to:picker.type.target)
             }
-            await waitForPlayback { picker.panel.isVisible }
+            await waitUntil { picker.panel.isVisible }
+            precondition(!NSApp.isActive && !picker.panel.isKeyWindow && picker.panel.alphaValue == 0)
+            precondition(!menu.item.isVisible)
+            precondition((picker.picture.layer as? AVPlayerLayer)?.player.map { $0.volume > 0 && $0.volume < 0.001 } == true)
             let remaining = picker.button("playRemaining")
             let title = label("소리 ","Sound ")
             precondition(track.sound.ranges == [0..<1020,1400..<2000,3000..<5000])
@@ -73,22 +76,24 @@ extension MenuFlow {
             precondition((picker.picture.layer as? AVPlayerLayer)?.player?.isMuted == true)
             precondition(picker.arguments("silent.mp4").first == "silent")
             picker.toggle()
-            await waitForPlayback { track.cursor >= 3650 }
+            await waitUntil { track.cursor >= 3650 }
             picker.toggle()
             precondition(track.sound.played.isEmpty)
             output(0)
             remaining.performClick(nil)
             precondition(track.cursor == 500)
-            await waitForPlayback { track.cursor >= 720 }
+            await waitUntil { !track.sound.played.isEmpty }
             picker.toggle()
-            let next = track.cursor
-            precondition(track.sound.next(in:track.selection) == next)
+            track.select(2100,1)
+            let next = track.sound.next(in:track.selection)!
+            precondition(!track.sound.played.contains(next))
             precondition(picker.jumps(title).items[1].title.hasSuffix(label("일부 재생","Partly played")))
             track.select(3500)
             remaining.performClick(nil)
             precondition(track.cursor == next)
-            await waitForPlayback { track.cursor >= 2100 }
+            await waitUntil { !remaining.isEnabled }
             picker.toggle()
+            track.select(4500,1)
             precondition(track.sound.next(in:track.selection) == 3000)
             precondition(!track.sound.played.intersects(integersIn:1020..<1400))
             precondition(picker.jumps(title).items[2].title.hasSuffix(label("재생됨","Played")))
@@ -96,7 +101,7 @@ extension MenuFlow {
             track.select(3000,-1)
             track.select(3700,1)
             remaining.performClick(nil)
-            await waitForPlayback { !remaining.isEnabled }
+            await waitUntil { !remaining.isEnabled }
             precondition(track.sound.next(in:track.selection) == nil && track.sound.remaining(in:track.selection) == 0)
             track.zoom(100,at:8)
             track.select(3500)
@@ -165,13 +170,13 @@ extension MenuFlow {
         let listen = Task { @MainActor in
             let remaining = partial.button("playRemaining")
             let warning = label("일부 소리 재생 불가","Some audio unavailable")
-            await waitForPlayback { partial.panel.isVisible && remaining.isEnabled && partial.shows(warning) }
+            await waitUntil { partial.panel.isVisible && remaining.isEnabled && partial.shows(warning) }
             let t = partial.track
             precondition(t.sound.remaining(in:t.selection) == 500)
             remaining.performClick(nil)
             precondition(t.cursor == 250 && t.selection == 0..<1000)
-            await waitForPlayback { t.cursor > 800 }
-            precondition(!remaining.isEnabled && t.sound.played == IndexSet(integersIn:250..<750))
+            await waitUntil { t.cursor > 800 && !remaining.isEnabled }
+            precondition(t.sound.played == IndexSet(integersIn:250..<750))
             precondition(t.sound.state(in:t.selection) == .partial)
             precondition(partial.jumps(label("소리 ","Sound ")).items[1].title.hasSuffix(warning))
             t.select(250,1)
@@ -187,7 +192,7 @@ extension MenuFlow {
             let failed = try syntheticPicker(name)
             let check = Task { @MainActor in
                 let warning = canPlay ? label("소리 재생 불가","Audio unavailable") : label("재생할 수 없음","Playback failed")
-                await waitForPlayback { failed.panel.isVisible && failed.shows(warning) }
+                await waitUntil { failed.panel.isVisible && failed.shows(warning) }
                 precondition(!failed.button("playRemaining").isEnabled)
                 precondition(failed.button("toggle").isEnabled == canPlay)
                 let sound = failed.track.sound

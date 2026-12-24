@@ -39,7 +39,7 @@ import AppKit
             #if FIXTURE
             next = true
             #else
-            NSApp.activate(ignoringOtherApps:true)
+            bringForward()
             next = consentAlert().runModal() == .alertFirstButtonReturn
             #endif
             if next { settings.set(true,forKey:accepted) }

@@ -1,5 +1,3 @@
-# Connect a host to spkaloud
-
 Ask before connecting. A host adds context to an existing local recording.
 It does not need to start recording, read the archive or monitor input.
 

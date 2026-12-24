@@ -245,3 +245,30 @@ pub fn recent(root: &Path) -> Result<()> {
     println!("{}", json!({"recent":rows}));
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_or_resized_media_never_counts_as_a_complete_recording() {
+        let dir = std::env::temp_dir().join(format!("spka-archive-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let partial = dir.join("recording.partial.mp4");
+        fs::write(&partial, []).unwrap();
+        assert!(publish(&dir, &partial, json!({"durationMs":1})).is_err());
+        fs::write(&partial, b"movie").unwrap();
+        for duration in [json!(0), json!(-1), json!("1"), Value::Null] {
+            assert!(publish(&dir, &partial, json!({"durationMs":duration})).is_err());
+        }
+        assert!(partial.exists() && !dir.join("manifest.json").exists());
+        publish(&dir, &partial, json!({"durationMs":1})).unwrap();
+        assert!(manifest(dir.clone()).is_ok());
+        for (duration, bytes) in [(1, 4), (1, 6), (0, 5), (1, 0)] {
+            let summary = json!({"durationMs":duration,"bytes":bytes});
+            fs::write(dir.join("manifest.json"), summary.to_string()).unwrap();
+            assert!(manifest(dir.clone()).is_err(), "{summary}");
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

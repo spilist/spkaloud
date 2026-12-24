@@ -1,5 +1,3 @@
-# Reviewing a recording
-
 Use only the recording and time range the person authorized. Do not upload content or begin another capture without permission. Keep derived files private.
 
 For a later excerpt, keep `id` and `inputRevision` from `inspect INPUT` at the start of review. With the `export-if-revision` capability, append `--if-revision` and that revision after the destination of `clip`, `video`, `audio` or `silent`. If the input changed, review the new input before sharing. A metadata change can require a fresh review.

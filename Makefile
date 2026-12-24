@@ -1,8 +1,9 @@
 LEAN ?= $(or $(shell command -v lean),$(HOME)/.elan/bin/lean)
-.PHONY: all check comments
+TLA_JAR ?= $(wildcard target/tla2tools.jar)
+.PHONY: all check hooks lint comments docs format site-lint rust-check
 all: app
 
-COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Target.swift
+COMMON := native/Movie.swift native/Language.swift native/Failure.swift native/Focus.swift native/Target.swift
 MENU := native/Playback.swift native/Track.swift native/RangePicker.swift native/Session.swift native/Menu.swift native/Mark.swift $(COMMON)
 CAPTURE := native/Annotation.swift native/Visual.swift native/Capture.swift native/Media.swift native/Meter.swift native/Session.swift native/Start.swift native/Activity.swift native/InteractionSettings.swift native/Selection.swift native/Route.swift native/Crop.swift $(COMMON)
 APP := target/build/spkaloud.app
@@ -18,13 +19,13 @@ distribution: APP := target/distribution/spkaloud.app
 INSTALL_HOME ?= $(HOME)
 INSTALLED := $(INSTALL_HOME)/Applications/spkaloud.app
 CLI := $(INSTALL_HOME)/.local/bin/spka
-install: binaries target/publish
+install: binaries
 	@set -eu; app="$(INSTALLED)"; cli="$(CLI)"; bin="$$app/Contents/MacOS/spka"; \
 	if test -L "$$app" || { test -e "$$app" && ! test -x "$$app/Contents/MacOS/spkaloud"; }; then echo "Existing path at $$app. Move it first." >&2; exit 1; fi; \
 	if { test -L "$$cli" || test -e "$$cli"; } && test "$$(readlink "$$cli" || true)" != "$$bin"; then echo "Existing command at $$cli. Move it first." >&2; exit 1; fi; \
 	if ps -ax -o comm= | grep -Fxq -e "$$app/Contents/MacOS/spkaloud" -e "$$app/Contents/MacOS/spka-capture" -e "$$bin"; then echo "Finish recording and quit spkaloud first." >&2; exit 1; fi; \
 	mkdir -p "$$(dirname "$$app")" "$$(dirname "$$cli")"; \
-	bash tools/Bundle.sh "$$app" "$(ID)" "$(SIGN_IDENTITY)" 0 install; \
+	target/release/examples/bundle "$$app" "$(ID)" "$(SIGN_IDENTITY)" 0 install; \
 	test -L "$$cli" || ln -s "$$bin" "$$cli"; \
 	printf 'Installed %s\nCLI %s\n' "$$app" "$$cli"
 
@@ -40,16 +41,12 @@ run: app
 
 .PHONY: binaries
 binaries: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
-	cargo build --release --locked
+	cargo build --release --locked --bin spka --example bundle
 	cp target/spkaloud.icns target/release/
 
-target/publish: tools/Publish.swift
-	mkdir -p target
-	xcrun swiftc $< -o $@
-
-app bundle hardened distribution: binaries target/publish
+app bundle hardened distribution: binaries
 	@if test "$@" = app && { pgrep -x spkaloud >/dev/null || ps -ax -o comm= | grep -Fxq "$(CURDIR)/$(APP)/Contents/MacOS/spka-capture"; }; then echo "Finish recording and quit spkaloud before updating." >&2; exit 1; fi
-	@bash tools/Bundle.sh "$(APP)" "$(ID)" "$(SIGN_IDENTITY)" "$(if $(filter app,$@),$(DEBUG),0)" "$@"
+	@target/release/examples/bundle "$(APP)" "$(ID)" "$(SIGN_IDENTITY)" "$(if $(filter app,$@),$(DEBUG),0)" "$@"
 
 target/spkaloud.icns: native/Mark.swift tools/Icon.swift
 	mkdir -p target/spkaloud.iconset
@@ -67,16 +64,23 @@ target/release/spka-capture: $(CAPTURE) native/Info.plist
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
 check: SIGN_IDENTITY = -
-check: comments check-generated bundle
-	cargo fmt --check
+check: lint rust-check check-generated check-focus check-model bundle
 	cargo test --locked
-	cargo clippy --locked -- -D warnings
 	mkdir -p target/test
 	cp target/release/spka target/spkaloud.icns target/test/
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
-	bash tests/check.sh
-	python3 tests/Export.py
+	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
+	$(MAKE) -j3 check-review check-export check-bundle
+	node tests/Session.ts
+	node tests/Cleanup.ts 'mic --display main' tests/Session.ts
+
+.PHONY: check-review check-export check-bundle
+check-review:
+	node tests/Review.ts
+check-export:
+	node tests/Export.ts
+check-bundle:
+	node tests/Bundle.ts
 
 .PHONY: check-generated
 check-generated:
@@ -94,11 +98,46 @@ check-generated:
 	$(LEAN) --run proofs/Route.lean map > target/Concepts.md
 	diff -u docs/Concepts.md target/Concepts.md
 
-comments:
-	python3 tools/Comments.py --self-test
-	python3 tools/Comments.py
+.PHONY: check-focus
+check-focus:
+	@! grep -rnE '(NSApp|NSApplication[.]shared)[.]activate' native tests tools site/scripts --include='*.swift' --exclude=Focus.swift || { echo "Activate the app only through native/Focus.swift, so tests never take the keyboard." >&2; exit 1; }
 
-.PHONY: model
+hooks:
+	git config core.hooksPath .githooks
+
+lint: comments docs format site-lint
+
+comments:
+	site/node_modules/.bin/ast-grep scan
+	node tools/Comments.ts
+
+docs: target/tools/ready
+	node tools/Docs.ts
+	target/tools/bin/awiki lint -root . -recursive
+
+format:
+	cargo fmt --check
+
+site-lint:
+	site/node_modules/.bin/oxlint --config site/.oxlintrc.json --deny-warnings site tests tools
+	site/node_modules/.bin/stylelint site/styles/main.css src/comparison.css --config site/.stylelintrc.json
+
+rust-check: target/tools/ready
+	cargo clippy --locked --all-targets -- -D warnings
+	target/tools/bin/cargo-shear shear --locked --deny-warnings
+	target/tools/bin/cargo-deny --locked --all-features --config deny.toml check advisories sources
+
+target/tools/ready: Makefile
+	cargo +1.100.1 install --quiet --locked --root target/tools --git https://github.com/corca-ai/awiki --rev 4e25d5347e1a88a15cb01a259b22ab6c1f621449 awiki
+	cargo +1.100.1 install --quiet --locked --root target/tools cargo-shear@1.14.1 cargo-deny@0.22.3
+	touch $@
+
+.PHONY: model check-model
+check-model:
+	@if test -z "$(TLA_JAR)"; then echo "SKIPPED model check: put tla2tools.jar in target/ or set TLA_JAR."; \
+	elif ! java -version >/dev/null 2>&1; then echo "SKIPPED model check: Java is unavailable."; \
+	else $(MAKE) model; fi
+
 model:
 	@set -e; for model in Recording Playback Export; do \
 		java -cp "$(TLA_JAR)" tlc2.TLC -workers 1 -metadir target/tlc-$$model -config proofs/$$model.cfg proofs/$$model.tla; \
@@ -112,8 +151,7 @@ measure-review: binaries
 .PHONY: measure
 measure: check
 	@find $(APP) -type f -exec stat -f '%z' {} + | awk '{n += $$1} END {print "App bytes", n}'
-	rustc --edition=2024 -O tools/measure.rs -o target/measure
-	target/measure
+	cargo run --release --locked --example measure
 
 nose.toml: Makefile
 	@awk '$$1=="diff" && $$2=="-u" && $$4 ~ /^target\// { path[++n]=$$3 } END { print "[query]\nexclude = ["; for (i=1;i<=n;i++) printf "  \"%s\"%s\n",path[i],(i<n?",":""); print "]" }' $< > $@
@@ -131,22 +169,23 @@ public-check:
 .PHONY: sandbox offline site-assets site site-check site-serve site-deploy
 sandbox offline: bundle
 sandbox:
-	bash tools/Sandbox.sh
+	node tools/Sandbox.ts
 offline:
-	bash tools/Offline.sh
+	node tools/Offline.ts
 target/render-controls: $(MENU) site/scripts/RenderControls.swift native/Info.plist
 	mkdir -p target
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
 
 site-assets: bundle target/render-controls
-	bash site/scripts/generate-assets.sh
+	node site/scripts/generate-assets.ts
 site:
 	node site/build.ts
 site-check:
-	npm --prefix site run typecheck
+	pnpm --dir site run typecheck
 	node site/build.ts
 	node site/scripts/check-site.ts
+	@if test "$$(uname)" = Darwin; then node tests/Cleanup.ts 'site-geometry-probe http' site/scripts/check-site.ts; fi
 site-serve: site
 	node site/scripts/serve.ts
 site-deploy: site-check
-	@set -eu; cd site && npx --yes wrangler deploy
+	@set -eu; cd site && pnpm dlx wrangler deploy

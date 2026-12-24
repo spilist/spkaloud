@@ -84,17 +84,29 @@ Step == \/ Submit \/ Sync \/ Cancel
         \/ ((Hover \/ Deliver) /\ UNCHANGED <<note, phase, selection, archive, handoff, editing, exposed>>)
 Next == Report \/ (Step /\ UNCHANGED outcome)
 Spec == Init /\ [][Next]_vars
-Safe == /\ (media => note # "pending")
-        /\ (outcome = "saved" => note = "durable")
-        /\ (outcome = "cancelled" => note = "discarded")
-        /\ ~exposed /\ (editing => phase = "live")
-        /\ (preview = 0 \/ preview = focus)
-        /\ (copied # "none" => (copied = chosen /\ (copied = exported \/ (exported = "none" /\ (explicit \/ (copied = "current" /\ visible)))) /\ copied \in Available))
-        /\ ack <= saved /\ (visible => (started /\ media /\ phase = "done"))
-        /\ ((review /\ started) => approved)
-        /\ (phase = "waiting" => (~started /\ ~approved /\ saved = 0 /\ ~media))
-        /\ (region => phase # "picker")
-        /\ (phase = "access" => (region /\ cropped))
-        /\ ((started /\ region) => (cropped /\ current))
-        /\ (~started => (saved = 0 /\ ~media))
+NoteBeforePublication == media => note # "pending"
+SavedNoteOnDisk == outcome = "saved" => note = "durable"
+CancelledNoteDiscarded == outcome = "cancelled" => note = "discarded"
+HeldPicture == ~exposed /\ (editing => phase = "live")
+CurrentPreview == preview = 0 \/ preview = focus
+ChosenCopy == copied # "none" => (copied = chosen /\ (copied = exported \/ (exported = "none" /\ (explicit \/ (copied = "current" /\ visible)))) /\ copied \in Available)
+SavedBeforeReply == ack <= saved
+CompleteOriginal == visible => (started /\ media /\ phase = "done")
+ApprovedStart == /\ ((review /\ started) => approved)
+                 /\ (phase = "waiting" => (~started /\ ~approved /\ saved = 0 /\ ~media))
+DraggedRegion == /\ (region => phase # "picker")
+                 /\ (phase = "access" => (region /\ cropped))
+                 /\ ((started /\ region) => (cropped /\ current))
+NothingBeforeStart == ~started => (saved = 0 /\ ~media)
+Safe == /\ NoteBeforePublication
+        /\ SavedNoteOnDisk
+        /\ CancelledNoteDiscarded
+        /\ HeldPicture
+        /\ CurrentPreview
+        /\ ChosenCopy
+        /\ SavedBeforeReply
+        /\ CompleteOriginal
+        /\ ApprovedStart
+        /\ DraggedRegion
+        /\ NothingBeforeStart
 ====

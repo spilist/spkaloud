@@ -1,0 +1,75 @@
+id: no-rust-comments
+language: rust
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {any: [{kind: line_comment}, {kind: block_comment}]}
+---
+id: no-rust-doc-attributes
+language: rust
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: 
+  kind: attribute_item
+  any:
+    - {regex: '^#\[\s*(cfg_attr\(.*)?doc\s*='}
+    - {has: {kind: identifier, regex: '^reason$', stopBy: end}}
+---
+id: no-swift-comments
+language: swift
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {any: [{kind: comment}, {kind: multiline_comment}]}
+---
+id: no-python-comments
+language: python
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-bash-comments
+language: bash
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment, not: {regex: '^#!'}}
+---
+id: no-ruby-comments
+language: ruby
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-typescript-comments
+language: typescript
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-javascript-comments
+language: javascript
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-css-comments
+language: css
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-html-comments
+language: html
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-json-comments
+language: json
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}
+---
+id: no-yaml-comments
+language: yaml
+severity: error
+message: Source comments are not allowed. Use a name, a test or a document.
+rule: {kind: comment}

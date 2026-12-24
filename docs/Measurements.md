@@ -1,8 +1,6 @@
-# Measuring spkaloud
+[App and recording sizes](../README.md#app-and-recording-sizes) covers the stable release. This page records how the samples were made and how to repeat the development checks.
 
 [한국어](Measurements.ko.md) · [README](../README.md)
-
-[App and recording sizes](../README.md#app-and-recording-sizes) covers the stable release. This page records how the samples were made and how to repeat the development checks.
 
 ## Development build
 
@@ -56,7 +54,7 @@ In 12 alternating pairs, `spka inspect latest` fell from 25.84 to 15.72 ms at th
 
 ### Sound beyond the shortlist
 
-Run `make binaries` and `python3 tools/Listening.py`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.
+Run `make binaries` and `node tools/Listening.ts`. A 30-minute synthetic movie repeats the same five-second sample ten times on a still picture. It also includes a tone, five 200 ms flashes and five delayed notes. The default ±1.5 s windows covered 61.5 s, all five flash timestamps and all five marked times, with zero complete audio samples. Adding `soundMs` covered 97.5 s and all ten complete samples. The extra 36 s fell inside the samples. The tone also triggered a sound range. This counts the union of intervals, excluding note extensions. It measures neither understanding nor time spent listening.
 
 Two one-second peak scans of the same movie agreed after splitting decoded buffers at bin boundaries. Before the change, different runs included only seven or eight complete samples with the extra ranges. With precomputed indexes, seven `moments` calls produced a median of 4.49 ms and 2,026 bytes of JSON in one run. Machine load was uncontrolled.
 
@@ -74,7 +72,7 @@ Decoding to 16-bit PCM yielded identical samples per pair. This comparison start
 
 ### One pass through the event log
 
-On the 65-second fixture in `tests/check.sh`, two notes straddle a minute boundary and a host confirms an earlier change on page two. Three alternating pairs compared the local build immediately before batching with the one-pass reader. Request history, statuses and the selected note fields matched. Load and caches varied.
+On the 65-second fixture in `tests/Session.ts`, two notes straddle a minute boundary and a host confirms an earlier change on page two. Three alternating pairs compared the local build immediately before batching with the one-pass reader. Request history, statuses and the selected note fields matched. Load and caches varied.
 
 | Same review task | Separate lookups | One pass |
 |---|---:|---:|
@@ -104,7 +102,7 @@ A local 68-second synthetic 10 fps recording combined a 200 ms error, two spoken
 
 Three CLI calls covered the batch review, marked moment and host outcomes. Across three fresh exports per version, stdout totaled 7,715–7,728 bytes on v0.3.0 and 4,119 on the revised build. Sheets grew from 60,072 to 62,840 bytes. WAV files totaled 2,312,192 bytes on both. Median elapsed times were 1.36 and 1.42 seconds under uncontrolled load. These are transport measurements, not model cost or independent agent scores.
 
-The old sheet sampled 12,280 ms, after the error disappeared. The new one showed the code at 12,001 ms. Including adjacent windows with a single second of signal kept both requests in the listening hint. This is a cue, with no guarantee of sentence boundaries. In `bash tools/Incidents.sh`, each flash scene had 12 planned sheet samples inside 12 of 20 flashes. The blinking distractor had previously left all 12 samples outside the flashes. Use `moments` for more candidates.
+The old sheet sampled 12,280 ms, after the error disappeared. The new one showed the code at 12,001 ms. Including adjacent windows with a single second of signal kept both requests in the listening hint. This is a cue, with no guarantee of sentence boundaries. In `node tools/Incidents.ts`, each flash scene had 12 planned sheet samples inside 12 of 20 flashes. The blinking distractor had previously left all 12 samples outside the flashes. Use `moments` for more candidates.
 
 ### Batch review and audio repeatability
 
@@ -128,7 +126,7 @@ Thirty one-minute planning requests over a synthetic 60,000-row log took a media
 
 ## Reproduce
 
-Run in a graphical Mac login. In addition to the [build prerequisites](../README.md#install), install [Lean via elan](https://lean-lang.org/install/) for the version pinned in `lean-toolchain`, the Rust components `rustfmt` and `clippy`, and FFmpeg with ffprobe and libx264. The optional model check needs Java and [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases). Use an absolute path to the jar.
+Run in a graphical Mac login. In addition to the [build prerequisites](../README.md#install), install [Lean via elan](https://lean-lang.org/install/) for the version pinned in `lean-toolchain`, the Rust components `rustfmt` and `clippy`, and FFmpeg with ffprobe and libx264. The model check needs Java and [tla2tools.jar](https://github.com/tlaplus/tlaplus/releases). Put the jar in `target/` and `make check` runs the models too. Without it, `make check` ends by saying that it skipped them. To use a jar elsewhere, pass its absolute path.
 
 ```sh
 make measure
@@ -148,11 +146,11 @@ All sizes are in bytes. App sizes sum the files inside each bundle. MP4 sizes ex
 
 All four runs reported zero dropped video frames. The README uses the ad hoc build produced by the Homebrew formula and decimal MB. The 30-minute and one-hour estimates multiply the ten-minute byte count by three and six before rounding.
 
-Use the tag's `make check` fixture binaries with `bash tools/Profile.sh` and FFmpeg with drawtext. Repeat with `-t 600` in place of `-t 60`. The encoder gets synthetic scrolling 20 px text at 2560 × 1440 and 10 fps plus a 440 Hz tone at 48 kHz. The final two seconds hold the picture. In both runs Tesseract matched 38 repetitions of the test phrase at `00:30.500`. The input comes from a file. Live screen capture and microphone delivery remain unmeasured here.
+Use the tag's `make check` fixture binaries with `node tools/Profile.ts` and FFmpeg with drawtext. Pass `600` for the longer run. The encoder gets synthetic scrolling 20 px text at 2560 × 1440 and 10 fps plus a 440 Hz tone at 48 kHz. The final two seconds hold the picture. In both runs Tesseract matched 38 repetitions of the test phrase at `00:30.500`. The input comes from a file. Live screen capture and microphone delivery remain unmeasured here.
 
 ## Short incidents
 
-Run `bash tools/Incidents.sh` after building. This experiment uses Python 3 and FFmpeg. Each 60-second external H.264 movie is 1280 × 720 at 10 fps. An 80 × 38 white box appears at 400 ms and every three seconds thereafter for 200 ms. A hit requires a timestamp inside the visible interval.
+Run `node tools/Incidents.ts` after building. This experiment uses FFmpeg. Each 60-second external H.264 movie is 1280 × 720 at 10 fps. An 80 × 38 white box appears at 400 ms and every three seconds thereafter for 200 ms. A hit requires a timestamp inside the visible interval.
 
 | Scene | Hits among 48 probes | Hits from moments | Other candidates | Wall time |
 |---|---:|---:|---:|---:|

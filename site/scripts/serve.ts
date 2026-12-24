@@ -6,7 +6,6 @@ import { wantsMarkdown, markdownTarget, markdownNotFound } from "../worker/negot
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, "../dist");
-const PORT = Number(process.env.PORT || 4173);
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -23,7 +22,7 @@ const MIME: Record<string, string> = {
 };
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
+  const url = new URL(req.url || "/", "http://127.0.0.1");
   let rel = decodeURIComponent(url.pathname);
   const mdMode = wantsMarkdown(req.headers.accept);
   let canonicalLink: string | null = null;
@@ -80,6 +79,15 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(resolved).pipe(res);
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Serving spkaloud site at http://127.0.0.1:${PORT}`);
-});
+export function serve(port: number): Promise<http.Server> {
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => resolve(server));
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 4173);
+  await serve(port);
+  console.log(`Serving spkaloud site at http://127.0.0.1:${port}`);
+}

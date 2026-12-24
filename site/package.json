@@ -1,17 +1,22 @@
 {
   "name": "spkaloud-site",
   "private": true,
+  "packageManager": "pnpm@12.17.0",
   "type": "module",
   "scripts": {
     "typecheck": "rev-dep config run && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && tsc --noEmit",
     "build": "node build.ts",
-    "check": "npm run typecheck && node build.ts && node scripts/check-site.ts",
+    "check": "pnpm run typecheck && node build.ts && node scripts/check-site.ts",
     "serve": "node scripts/serve.ts"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.4",
     "@types/node": "^22.15.0",
     "esbuild": "^0.25.4",
+    "oxlint": "1.96.0",
     "rev-dep": "^3.4.0",
+    "stylelint": "18.2.0",
+    "stylelint-config-recommended": "19.1.0",
     "svelte": "^5.33.0",
     "svelte-check": "^4.2.1",
     "typescript": "^5.8.3"

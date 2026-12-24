@@ -1,0 +1,11 @@
+ruleDirs: [lint]
+languageGlobs:
+  html: ['*.svelte', '*.plist']
+  json: ['*.jsonc']
+languageInjections:
+  - hostLanguage: bash
+    injected: python
+    rule:
+      pattern: $CONTENT
+      kind: heredoc_body
+      inside: {kind: heredoc_redirect, inside: {kind: redirected_statement, regex: 'python3 '}}

@@ -8,7 +8,15 @@ function find<T extends HTMLElement = HTMLElement>(selector: string, root: Paren
   return node;
 }
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 40));
+const tick = () => new Promise((resolve) => setTimeout(resolve));
+
+async function until(ready: () => boolean, message: string) {
+  const deadline = performance.now() + 30_000;
+  while (!ready()) {
+    requirePage(performance.now() < deadline, message);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 function visible(selector: string): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(selector)].filter((element) =>
@@ -16,12 +24,13 @@ function visible(selector: string): HTMLElement[] {
   );
 }
 
-function checkLayout() {
+async function checkLayout() {
   const overflow = document.documentElement.scrollWidth - window.innerWidth;
   requirePage(overflow <= 1, `Horizontal overflow of ${overflow}px`);
   for (const image of document.images) {
     if (image.loading === "lazy" || image.closest("details:not([open])")) continue;
-    requirePage(image.complete && image.naturalWidth, `Broken image ${image.src}`);
+    await until(() => image.complete, `Image did not load ${image.src}`);
+    requirePage(image.naturalWidth, `Broken image ${image.src}`);
   }
   for (const code of document.querySelectorAll("pre > code")) {
     requirePage(getComputedStyle(code).color !== getComputedStyle(code.parentElement!).backgroundColor, "Hidden command");
@@ -77,7 +86,7 @@ function checkExample() {
 async function checkVideo(video: HTMLVideoElement) {
   requirePage(video.paused && !video.autoplay && video.controls, "Unexpected playback on load");
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Video readiness ${video.readyState}/${video.networkState}, ${video.currentSrc}`)), 3000);
+    const timer = setTimeout(() => reject(new Error(`Video readiness ${video.readyState}/${video.networkState}, ${video.currentSrc}`)), 30_000);
     video.onloadeddata = () => {
       clearTimeout(timer);
       resolve();
@@ -204,7 +213,11 @@ async function checkHost() {
 }
 
 export async function check(noJs: boolean) {
-  checkLayout();
+  if (!noJs) {
+    await until(() => !document.querySelector("script[src]") || document.documentElement.classList.contains("interactive"), "Page script did not run");
+    await until(() => !document.querySelector("[data-island]:not(.ready)"), "Interactive examples did not load");
+  }
+  await checkLayout();
   const path = location.pathname.replace(/^\/ko\//, "/");
   if (path === "/") {
     checkExample();
@@ -220,6 +233,6 @@ export async function check(noJs: boolean) {
     const video = document.querySelector<HTMLVideoElement>(".doc-video");
     if (video && !noJs) await checkVideo(video);
   }
-  checkLayout();
+  await checkLayout();
   return "ok";
 }

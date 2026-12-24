@@ -1,8 +1,6 @@
-# spkaloud
-
-[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Storage](#app-and-recording-sizes) · [MIT](LICENSE)
-
 **Record your Mac screen and voice. Show your agent what happened before and after a problem.**
+
+[Website & Docs](https://spkaloud.stdy.blog) · [한국어](README.ko.md) · [Install](#install) · [CLI](#cli) · [Storage](#app-and-recording-sizes) · [MIT](https://github.com/spilist/spkaloud/blob/main/LICENSE)
 
 “I closed the preview on slide eighteen. Why am I back on slide one?”
 
@@ -109,8 +107,8 @@ Open **Recent Recordings** to see a thumbnail, duration and MP4 size for each re
 Reopen the same recording from the menu to return to your last position, zoom, selection and export choice. Only the last review stays in memory until you quit. The player stays paused when reopened.
 
 1. Click a blue dot to seek to an action. Drag the blue handles to select a range. Space loops it, arrows step 0.1 s, and I and O set the bounds.
-2. Choose **Silent Video** to leave out your voice. **Video + Sound + Events** includes the microphone track and the interaction log. Each recording offers only the formats it supports.
-3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice and may contain data supplied by other apps.
+2. Choose **Silent Video** to leave out your voice. **Video + Sound + Events** includes the microphone track, notes, interactions and data from other apps. Each recording offers only the formats it supports.
+3. Choose **Save & Copy Request…** and paste into your local agent. Events require a separate choice. They can contain notes and data from other apps even when Interactions were off.
 
 Check the picture and sound before sharing externally. You can attach MP4 in clients with [OpenAI Video Understanding](https://help.openai.com/en/articles/20001708-analyze-uploaded-videos-with-video-understanding). Audio delivery depends on the model and client. Export an H.264 copy if HEVC is unsupported.
 
@@ -177,7 +175,7 @@ Times accept milliseconds or `M:SS.mmm`. Sampling can miss brief changes. Signal
 
 Media commands accept local MOV/MP4 paths in place of IDs. `around` normally uses up to 1.5 seconds on either side. At an annotation, it includes up to five seconds before the mark and continues through the note and 1.5 seconds beyond it. Omit `--out` for just the evidence references. Omit the two comparison times only when one shared event uniquely matches by kind and JSON data. Open the reported `comparison.html` locally to inspect both sides before deciding whether the fix worked.
 
-To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud) into a skill directory your agent reads. The app does not install it.
+To enable the optional workflow, copy the [spkaloud skill folder](skills/spkaloud/SKILL.md) into a skill directory your agent reads. The app does not install it.
 
 [Optional agent skill](skills/spkaloud/SKILL.md) · [Review example](docs/Reviewing.md) · [Sandbox experiment](docs/Isolation.md)
 
