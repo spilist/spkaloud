@@ -19,6 +19,7 @@ function checkHandoff() {
   assert.equal(runtime.executable, cli);
   assert.equal(runtime.home, sample);
   assert.ok(runtime.capabilities.includes("stop-on-stdin-eof"));
+  assert.ok(runtime.capabilities.includes("compare-if-revision"));
   assert.equal(runtime.build.length, 64);
   const record = json(link, ["inspect", "latest"]);
   assert.equal(record.events.host, 3);
@@ -160,7 +161,11 @@ function checkComparisons() {
   has(output(spka, ["around", "latest", "1958", "1900", "2100", "--out", at("narrow")]),
     '"frames":["1900.png","1958.png","2000.png","2099.png"');
   has(output(spka, ["compare", "latest", "latest", "1958", "1958"]), "before-voice.wav", "after-voice.wav");
-  output(spka, ["compare", "latest", "latest", "--event", "closePreview", "--out", at("pair")]);
+  const selected = json(spka, ["compare", "latest", "latest", "--event", "closePreview"]);
+  const { id, inputRevision } = json(spka, ["inspect", "latest"]);
+  assert.deepEqual(selected.next, ["compare", id, id, "--if-revision", inputRevision, inputRevision, "--event", "closePreview", "--out", "NEW_DIR"]);
+  const pair = json(spka, [...selected.next.slice(0, -1), at("pair")]);
+  for (const key of ["alignment", "beforeMs", "afterMs", "beforeRevision", "afterRevision"]) assert.equal(pair[key], selected[key]);
   for (const name of ["1958.png", "voice.wav"]) {
     assert.ok(readFileSync(at("pair/before", name)).equals(readFileSync(at("pair/after", name))));
   }
@@ -193,7 +198,8 @@ function checkExcerpts() {
   output(spka, ["clip", "latest", "0:01.958", "2121", at("clip")]);
   const events = text(at("clip/events.jsonl"));
   assert.equal(output(spka, ["events", at("clip")]), events);
-  has(output(spka, ["compare", "latest", at("clip")]), '"alignment":"closePreview"', '"ms":0');
+  const automatic = json(spka, ["compare", "latest", at("clip")]);
+  assert.deepEqual([automatic.alignment, automatic.beforeMs, automatic.afterMs], ["closePreview", 1958, 0]);
   rejects(spka, ["events", at("clip/recording.mp4")]);
   assert.ok(!events.includes("session"));
   const tracks = probe(at("clip/recording.mp4"), "stream=codec_name,duration").map((row) => Number(row.split(",")[1]));

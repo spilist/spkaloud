@@ -127,15 +127,16 @@ No recording or connection to a running app is required.
 SPKA_HOME="$PWD/docs/sample" spka compare latest latest --event closePreview
 ```
 
-The action occurs at `00:01.958` in each recording. The JSON fields
-`beforeMs` and `afterMs` both contain `1958`. For a real comparison,
-pass the two recording IDs. Use a shared synthetic scenario key for repeatable
-fixtures. Real session-local IDs may differ. If the key differs or repeats,
-inspect the candidate times and pass two observed times instead. Add
-`--out pair` to extract both sides together. Open `pair/comparison.html`
-locally to compare the selected frames, nearby frames and available audio
-side by side, or read `pair/comparison.json` for machine-readable paths.
+The action occurs at `00:01.958` on both sides. For real runs pass the two
+resolved IDs. If the event data differs or repeats, pass two observed times.
 Matching identifies a time only.
+
+With `compare-if-revision`, put `--if-revision BEFORE_REV AFTER_REV` after
+the two inputs using each inspection’s `inputRevision`. To save a preview,
+run its `next` arguments with a new directory in place of `NEW_DIR`.
+Check `beforeRevision`, `afterRevision`, `beforeMs` and `afterMs` in the
+receipt against the preview. The directory holds `comparison.html` and
+`comparison.json` with relative links. Local revisions stay in stdout.
 
 A host can invoke the same executable directly from Rust. Run this on the
 host's bounded worker after the user has agreed to the connection. Build the

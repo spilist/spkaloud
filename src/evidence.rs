@@ -664,12 +664,17 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
         _ => (args, None),
     };
+    let (expected_a, expected_b, args) = match args {
+        ["--if-revision", first, second, rest @ ..] => (Some(*first), Some(*second), rest),
+        ["--if-revision", ..] => anyhow::bail!("Expected --if-revision BEFORE_REV AFTER_REV"),
+        _ => (None, None, args),
+    };
     ensure!(
         matches!(args, [] | [_, _]),
         "Expected --event KIND or TIME_BEFORE TIME_AFTER"
     );
-    let before = review::read(root, a)?;
-    let after = review::read(root, b)?;
+    let before = review::read_expected(root, a, expected_a).context("Before")?;
+    let after = review::read_expected(root, b, expected_b).context("After")?;
     let (first, second, alignment) = if let [x, y] = args
         && *x != "--event"
     {
@@ -711,6 +716,8 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         review::check_revision(&before, "comparing")?;
         review::check_revision(&after, "comparing")
     };
+    let mut result = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
+        "beforeRevision":before["inputRevision"],"afterRevision":after["inputRevision"]});
     if let Some(dest) = output {
         let report = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
             "before":"before/evidence.json","after":"after/evidence.json"});
@@ -734,17 +741,25 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             check_pair()?;
             Ok(tmp.to_owned())
         })?;
-        println!(
-            "{}",
-            json!({"alignment":alignment,"beforeMs":first,"afterMs":second,"manifest":dest.join("comparison.json"),"page":dest.join("comparison.html")})
-        );
+        result["manifest"] = json!(dest.join("comparison.json"));
+        result["page"] = json!(dest.join("comparison.html"));
     } else {
-        let comparison = json!({"alignment":alignment,
-            "before":context(&before,first,&[],policy::BEFORE,None)?,
-            "after":context(&after,second,&[],policy::AFTER,None)?});
+        result["before"] = context(&before, first, &[], policy::BEFORE, None)?;
+        result["after"] = context(&after, second, &[], policy::AFTER, None)?;
+        let mut next = vec![
+            json!("compare"),
+            before["id"].clone(),
+            after["id"].clone(),
+            json!("--if-revision"),
+            before["inputRevision"].clone(),
+            after["inputRevision"].clone(),
+        ];
+        next.extend(args.iter().map(|arg| json!(arg)));
+        next.extend([json!("--out"), json!("NEW_DIR")]);
+        result["next"] = Value::Array(next);
         check_pair()?;
-        println!("{comparison}");
     }
+    println!("{result}");
     Ok(())
 }
 

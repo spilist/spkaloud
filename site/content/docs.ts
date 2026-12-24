@@ -315,6 +315,8 @@ spka compare before.mp4 after.mp4 00:01.958 00:01.420 --out pair &&
 open pair/comparison.html
 \`\`\`
 
+If \`spka --version --json\` lists \`compare-if-revision\`, omit \`--out pair\` to preview the match. To save it, use the returned \`next\` arguments, replacing only \`NEW_DIR\`. A change to either input stops the save.
+
 ## Export a selection {#export}
 
 ::visual[explorable-timeline]
@@ -362,6 +364,8 @@ ${reviewHelp}
 spka compare before.mp4 after.mp4 00:01.958 00:01.420 --out pair &&
 open pair/comparison.html
 \`\`\`
+
+\`spka --version --json\`에 \`compare-if-revision\`이 있으면 \`--out pair\`를 빼고 두 시점을 먼저 확인할 수 있습니다. 결과의 \`next\`에서 \`NEW_DIR\`만 새 폴더 이름으로 바꿔 실행하세요. 한쪽이라도 바뀌면 저장을 중단합니다.
 
 ## 선택 구간 저장 {#export}
 

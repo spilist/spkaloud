@@ -26,8 +26,8 @@ Copy == /\ receipt # None /\ receipt = chosen /\ copied' = TRUE
         /\ UNCHANGED <<revision, observed, chosen, started, staged, published, receipt>>
 Next == (\E i \in Inputs : Replace(i) \/ Probe(i) \/ Read(i)) \/ Choose \/ Begin \/ Publish \/ Receive \/ Copy
 Spec == Init /\ [][Next]_vars
-ReviewedInput == /\ (chosen # None => chosen = observed)
-                 /\ (started # None => started = chosen)
+ReviewedInput == chosen # None => chosen = observed
+StartedInput == started # None => started = chosen
 UnchangedExcerpt == published # None => (published = chosen /\ staged = chosen)
 MatchingReceipt == copied => (receipt = chosen /\ published = chosen)
 ====

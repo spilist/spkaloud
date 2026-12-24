@@ -51,7 +51,16 @@ function checkChanges() {
   refuse(cli, save(original), "Recording changed");
   const viewed = revision(input);
   const standalone = revision(movie);
+  const preview = json(cli, ["compare", input, muted, "100", "200"]);
+  const second = revision(muted);
+  assert.deepEqual([preview.beforeRevision, preview.afterRevision], [viewed, second]);
+  const compare = [...preview.next.slice(0, -1), destination];
+  copyFileSync(muted, at("replacement"));
+  renameSync(at("replacement"), muted);
+  refuse(cli, compare, "Recording changed");
+  const retry = json(cli, ["compare", input, muted, "100", "200"]);
   writeFileSync(events, readFileSync(events, "utf8").replaceAll('"slide":18', '"slide":19'));
+  refuse(cli, [...retry.next.slice(0, -1), destination], "Recording changed");
   assert.equal(revision(movie), standalone);
   refuse(cli, save(viewed), "Recording changed");
 
@@ -66,7 +75,7 @@ function checkChanges() {
   for (const args of [["frame", input, "0"], ["overview", input], ["around", input, "200", "--out"]]) {
     refuse(staged, [...args, destination], "Recording changed while saving");
   }
-  const comparison = ["compare", input, muted, "100", "200", "--out", destination];
+  const comparison = [...json(cli, ["compare", input, muted, "100", "200"]).next.slice(0, -1), destination];
   const error = rejects(staged, comparison, { SECOND_MOVIE: muted });
   assert.ok(error.includes("Recording changed while comparing"), error);
   assert.ok(!existsSync(destination));
