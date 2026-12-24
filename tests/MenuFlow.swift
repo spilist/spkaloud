@@ -112,7 +112,7 @@ import AVFoundation
             precondition(!failed.items.contains { $0.action == NSSelectorFromString("annotate") })
             await click(Target.app.title)
             _ = await find(label("앱 · 마이크 켜짐","Application · Mic On"))
-            await click(label("이 장면에 메모…","Annotate Frame…"))
+            await click(label("이 장면에 메모…","Add Note…"))
             await waitUntil { !delegate.marking }
             await click(label("녹화 중지","Stop Recording"))
             let (last,lastIndex) = await find(label("녹화 검토…","Review Recording…"))

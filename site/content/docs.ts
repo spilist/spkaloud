@@ -189,7 +189,7 @@ A display or area can include notifications and other apps. Turn off **Microphon
 
 ## Mark a moment {#annotations}
 
-1. While recording, press <kbd>⌃⌥A</kbd> or choose **Annotate Frame…**. The picture pauses while the microphone stays on if enabled.
+1. While recording, press <kbd>⌃⌥A</kbd> or choose **Add Note…**. The picture pauses while the microphone stays on if enabled.
 2. Before drawing, use <kbd>←</kbd> or <kbd>→</kbd> to find the frame.
 3. Draw a box, add an optional note and press <kbd>Return</kbd>. Press <kbd>Esc</kbd> to cancel.
 

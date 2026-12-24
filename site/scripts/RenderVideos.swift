@@ -203,7 +203,7 @@ func renderGuide(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loaded
         key = "⌃⌥S"
         heading = ko ? "녹화 중지" : "Stop Recording"
         tip = ko ? "녹화가 Mac에 저장됩니다." : "Your recording is saved on this Mac."
-        rows = ko ? ["이 장면에 메모…", "녹화 중지"] : ["Annotate Frame…", "Stop Recording"]
+        rows = ko ? ["이 장면에 메모…", "녹화 중지"] : ["Add Note…", "Stop Recording"]
         selection = 1
     default:
         title = ko ? "방금 녹화한 영상을 엽니다." : "Open the recording you just made."
