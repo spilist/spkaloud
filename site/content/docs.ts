@@ -91,7 +91,7 @@ export function getDocs({
 
 ::visual[guide-video]
 
-[Mark a moment](/docs/recording/#annotations) · [Send a clip](/docs/reviewing/#share) · [Compare a fix](/docs/reviewing/#compare)`,
+[Add a note](/docs/recording/#annotations) · [Send a clip](/docs/reviewing/#share) · [Compare a fix](/docs/reviewing/#compare)`,
       },
       ko: {
         title: "첫 녹화",
@@ -174,7 +174,7 @@ ${INSTALL_CMD}
       group: "workflow",
       keywords: "screen window app region annotate shortcut recording note 화면 윈도우 영역 녹화 단축키 메모",
       en: {
-        title: "Record and mark a moment",
+        title: "Record and add a note",
         summary: "Choose what to show. If a problem flashes past, go back up to five seconds to mark it.",
         markdown: `## Choose what to record
 
@@ -187,7 +187,7 @@ ${INSTALL_CMD}
 
 A display or area can include notifications and other apps. Turn off **Microphone** to leave out your voice. The app does not capture system audio.
 
-## Mark a moment {#annotations}
+## Add a note {#annotations}
 
 1. While recording, press <kbd>⌃⌥A</kbd> or choose **Add Note…**. The picture pauses while the microphone stays on if enabled.
 2. Before drawing, use <kbd>←</kbd> or <kbd>→</kbd> to find the frame.
