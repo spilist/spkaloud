@@ -22,7 +22,7 @@ on:
 
 jobs:
   site-check:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -35,5 +35,7 @@ jobs:
           cache-dependency-path: site/pnpm-lock.yaml
       - name: Install site dev tools
         run: pnpm --dir site install --frozen-lockfile
+      - name: Install WebKit and Chromium
+        run: pnpm --dir site exec playwright-core install --with-deps --only-shell webkit chromium
       - name: Typecheck, build and verify site
         run: make site-check

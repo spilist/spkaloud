@@ -161,7 +161,6 @@ async function checkCli(noJs: boolean) {
   const tabs = find("[data-dev-tabs]");
   const host = find("#tab-host", tabs);
   host.click();
-  await tick();
   const panel = host.closest("details");
   requirePage(panel?.open && find("code", panel).textContent?.includes("--stop-on-stdin-eof"), "Wrong developer commands");
   if (noJs) return;

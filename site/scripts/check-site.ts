@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile, execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import config from "../cloudflare.config.ts";
@@ -319,49 +320,48 @@ async function checkWorker(base: string) {
 }
 
 async function checkRenderedGeometry(base: string) {
-  const swiftc = "/usr/bin/xcrun";
-  if (process.platform === "darwin" && fs.existsSync(swiftc)) {
+  const script = buildSync({
+    entryPoints: [path.join(__dirname, "browser-check.ts")],
+    write: false,
+    bundle: true,
+    format: "iife",
+    globalName: "page",
+    target: "es2022",
+  }).outputFiles[0].text;
+  const checks: readonly (readonly [string, number, boolean])[] = [
+    ["/", 1440, false],
+    ["/", 1440, true],
+    ["/", 390, false],
+    ["/ko/", 1440, true],
+    ["/ko/", 390, false],
+    ["/", 320, false],
+    ["/ko/", 860, false],
+    ["/docs/", 1440, false],
+    ["/ko/docs/", 390, true],
+    ["/docs/install/", 320, false],
+    ["/ko/docs/recording/", 390, false],
+    ["/docs/recording/", 1440, false],
+    ["/docs/reviewing/", 1440, false],
+    ["/docs/reviewing/", 1440, true],
+    ["/docs/reviewing/", 390, false],
+    ["/ko/docs/reviewing/", 1440, false],
+    ["/docs/host-events/", 1440, false],
+    ["/ko/docs/host-events/", 390, false],
+    ["/docs/architecture/", 1440, false],
+    ["/docs/measurements/", 1440, false],
+    ["/ko/docs/measurements/", 390, false],
+    ["/docs/measurements/", 320, true],
+    ["/ko/docs/cli/", 1440, false],
+    ["/docs/cli/", 390, false],
+    ["/ko/docs/cli/", 390, true],
+    ["/demo/compare/comparison.html", 1280, false],
+    ["/demo/compare/comparison.ko.html", 390, false],
+  ];
+  if (process.platform === "darwin") {
     const probeSrc = path.join(__dirname, "Probe.swift");
     const probeBin = path.join(ROOT, "target/site-geometry-probe");
     fs.mkdirSync(path.dirname(probeBin), { recursive: true });
-    const script = buildSync({
-      entryPoints: [path.join(__dirname, "browser-check.ts")],
-      write: false,
-      bundle: true,
-      format: "iife",
-      globalName: "page",
-      target: "es2022",
-    }).outputFiles[0].text;
-    execFileSync(swiftc, ["swiftc", probeSrc, "-o", probeBin], { stdio: "pipe" });
-    const checks: readonly (readonly [string, number, boolean])[] = [
-      ["/", 1440, false],
-      ["/", 1440, true],
-      ["/", 390, false],
-      ["/ko/", 1440, true],
-      ["/ko/", 390, false],
-      ["/", 320, false],
-      ["/ko/", 860, false],
-      ["/docs/", 1440, false],
-      ["/ko/docs/", 390, true],
-      ["/docs/install/", 320, false],
-      ["/ko/docs/recording/", 390, false],
-      ["/docs/recording/", 1440, false],
-      ["/docs/reviewing/", 1440, false],
-      ["/docs/reviewing/", 1440, true],
-      ["/docs/reviewing/", 390, false],
-      ["/ko/docs/reviewing/", 1440, false],
-      ["/docs/host-events/", 1440, false],
-      ["/ko/docs/host-events/", 390, false],
-      ["/docs/architecture/", 1440, false],
-      ["/docs/measurements/", 1440, false],
-      ["/ko/docs/measurements/", 390, false],
-      ["/docs/measurements/", 320, true],
-      ["/ko/docs/cli/", 1440, false],
-      ["/docs/cli/", 390, false],
-      ["/ko/docs/cli/", 390, true],
-      ["/demo/compare/comparison.html", 1280, false],
-      ["/demo/compare/comparison.ko.html", 390, false],
-    ];
+    execFileSync("/usr/bin/xcrun", ["swiftc", probeSrc, "-o", probeBin], { stdio: "pipe" });
     for (const [route, width, noJs] of checks) {
       const probeArgs = [`${base}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
       const probe = promisify(execFile)(probeBin, probeArgs);
@@ -370,6 +370,33 @@ async function checkRenderedGeometry(base: string) {
       assert(stdout.trim() === "ok", `Browser checks failed at ${route} (${width}px)`);
     }
     fs.rmSync(probeBin, { force: true });
+    return;
+  }
+
+  const { chromium, webkit } = await import("playwright-core");
+  for (const engine of [webkit, chromium]) {
+    const browser = await engine.launch();
+    try {
+      for (const [route, width, noJs] of checks) {
+        const tab = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: !noJs });
+        const label = `${engine.name()} ${route} ${width}px${noJs ? " without JavaScript" : ""}`;
+        try {
+          await tab.goto(base + route);
+          const result = await Promise.race([
+            tab.evaluate(`(async noJs => { ${script}\nreturn await page.check(noJs); })(${noJs})`),
+            delay(60_000, "timeout", { ref: false }),
+          ]);
+          assert(result === "ok", String(result));
+        } catch (error) {
+          throw new Error(label, { cause: error });
+        } finally {
+          await tab.close();
+        }
+      }
+      console.log(engine.name(), checks.length, "browser checks passed");
+    } finally {
+      await browser.close();
+    }
   }
 }
 
