@@ -178,7 +178,7 @@ site-assets: bundle target/render-controls
 	node site/scripts/generate-assets.ts
 site:
 	node site/build.ts
-site-check:
+site-check: site-lint
 	pnpm --dir site run typecheck
 	node site/build.ts
 	node site/scripts/check-site.ts
