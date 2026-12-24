@@ -6,6 +6,12 @@ Run `make check-generated` with Lean alone to compare generated sources and the 
 
 [Review.ts](../tests/Review.ts) replaces a note with the same number of bytes while keeping the movie unchanged. It checks that a continuation, a pinned event read and reuse of the output folder refuse the changed input. Revision checks use file metadata and do not lock the files.
 
+[Session.ts](../tests/Session.ts) checks that the recording process, the client
+asking it to stop, and a fresh inspection agree on the local input revision.
+The receipt uses the open files after the final renames. The manifest stores no
+revision of itself. File identity, size and timestamps are change indicators.
+They do not authenticate a recording.
+
 ## Promises for a person to judge
 
 A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or an invariant of a TLA+ model.

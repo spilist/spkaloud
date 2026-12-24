@@ -365,6 +365,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
     let summary = archive::publish(
         &dir,
         &partial,
+        &log,
         json!({
             "version":env!("CARGO_PKG_VERSION"), "changes":changes, "durationMs": ms, "droppedVideo": dropped, "microphone": mode == "mic",
             "audio": (mode=="mic").then_some(audio), "peakDbFS": peak,
