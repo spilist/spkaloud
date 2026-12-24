@@ -12,7 +12,7 @@
 
 Requires macOS 15+ and [Apple command line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/) with the macOS 15.2+ SDK. If needed, run `xcode-select --install` first. No Apple Developer account required.
 
-**Homebrew** builds [the stable 0.6.0 release](https://github.com/spilist/spkaloud/releases/tag/v0.6.0) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
+**Homebrew** builds [the stable 0.6.1 release](https://github.com/spilist/spkaloud/releases/tag/v0.6.1) on your Mac. Review [the formula](Formula/spkaloud.rb) before trusting it. Skip the trust command on older Homebrew versions that lack it.
 
 ```sh
 brew tap spilist/spkaloud https://github.com/spilist/spkaloud.git
@@ -46,7 +46,7 @@ For local development, quit any running copy and use `make run DEBUG=1`. Look fo
 
 ## App and recording sizes
 
-The spkaloud 0.6.0 app installed with Homebrew takes about 2.2 MB.
+The spkaloud 0.6.1 app installed with Homebrew takes about 2.2 MB.
 
 | Recording time | MP4 size |
 |---|---:|
