@@ -4,7 +4,7 @@ Each promise in a `.cfg` file has one deliberate fault in [ModelFaults.ts](../to
 
 Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The arrow verbs, rules, confusable names, reasons for each need and choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
-[Review.ts](../tests/Review.ts) follows a cropped frame and a bounded audio command, then changes a note without changing its size or the movie. Commands from the old review must refuse the new input. [Export.ts](../tests/Export.ts) changes the first log while rendering the second recording. The old [export model](../proofs/Export.tla) could only replace one input. Each side can now change independently. Checking only the second side at publication breaks `UnchangedExcerpt`. The implementation rechecks both after rendering. The model treats the final checks and publication as one step. File metadata cannot lock either input.
+[Review.ts](../tests/Review.ts) follows a cropped frame and a bounded audio command, then changes a note without changing its size or the movie. Commands from the old review must refuse the new input. [Export.ts](../tests/Export.ts) changes the first log while rendering the second recording. The [export model](../proofs/Export.tla) lets each side change independently. Checking only the second side at publication breaks `UnchangedExcerpt`. The implementation rechecks both after rendering. The model treats the final checks and publication as one step. File metadata cannot lock either input.
 
 [Session.ts](../tests/Session.ts) checks that the recording process, the client
 asking it to stop, the recent list and a fresh inspection agree on the local input revision.
@@ -64,6 +64,8 @@ Together these cover the note's principle in the [concept map](Concepts.md): sav
 Many of these guards were also broken in a temporary copy to see the check fail. The [experiments](records/CheckExperiments.md) list what was broken, what failed and what was measured. Compilers, source emitters and the match between a model and runtime calls need independent review.
 
 `make offline` and `make sandbox` are separate experiments described in [isolation](Isolation.md). A valid signature does not demonstrate end-to-end App Sandbox behavior. The [incident experiment](Measurements.md#short-incidents) reports misses and extraneous timestamps without adding a release gate.
+
+The [site check](../site/README.md#preview-and-test) compares files and video ranges from the built Worker. WebKit must reach the midpoint and have frame data there. Duration alone can pass even when seeking goes back to the start. A deployment checks the version on public responses. This cannot show which version an already open tab has cached.
 
 ## Checks beside someone using the Mac
 

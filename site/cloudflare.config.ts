@@ -1,5 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
-import { indexRoutes } from "./worker/negotiate.ts";
+import { domain } from "./worker/negotiate.ts";
 
 export default defineConfig({
   worker: {
@@ -8,12 +8,12 @@ export default defineConfig({
     entrypoint: "./worker/index.ts",
     workersDev: false,
     previewUrls: false,
-    domains: ["spkaloud.stdy.blog"],
-    env: { ASSETS: bindings.assets() },
+    domains: [domain],
+    env: { ASSETS: bindings.assets(), VERSION: bindings.versionMetadata() },
     assets: {
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
-      runWorkerFirst: ["/", "/.md", "/ko", "/ko/", "/ko/.md", "/docs", "/docs/*", "/ko/docs", "/ko/docs/*", ...Object.keys(indexRoutes)],
+      runWorkerFirst: true,
     },
   },
 });
