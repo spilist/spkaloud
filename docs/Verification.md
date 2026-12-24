@@ -4,7 +4,7 @@ Each promise in a `.cfg` file has one deliberate fault in [ModelFaults.ts](../to
 
 Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The arrow verbs, rules, confusable names, reasons for each need and choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
-[Review.ts](../tests/Review.ts) replaces a note with the same number of bytes while keeping the movie unchanged. It checks that a continuation, a pinned event read and reuse of the output folder refuse the changed input. Revision checks use file metadata and do not lock the files.
+[Review.ts](../tests/Review.ts) follows a cropped frame and a bounded audio command, then changes a note without changing its size or the movie. Commands from the old review must refuse the new input. [Export.ts](../tests/Export.ts) changes the first log while rendering the second recording. The old [export model](../proofs/Export.tla) could only replace one input. Each side can now change independently. Checking only the second side at publication breaks `UnchangedExcerpt`. The implementation rechecks both after rendering. The model treats the final checks and publication as one step. File metadata cannot lock either input.
 
 [Session.ts](../tests/Session.ts) checks that the recording process, the client
 asking it to stop, the recent list and a fresh inspection agree on the local input revision.
@@ -38,7 +38,7 @@ Together these cover the note's principle in the [concept map](Concepts.md): sav
 | An incomplete recording never appears as the finished original. | `CompleteOriginal` in Recording.tla, `validMedia` in Session.lean |
 | A host hears “saved” only after its event is saved. | `SavedBeforeReply` in Recording.tla |
 | The copied request names the recording or excerpt the person chose. | `ChosenCopy` in Recording.tla |
-| An excerpt comes from the version the person reviewed. | `ReviewedInput` and `UnchangedExcerpt` in Export.tla |
+| Excerpts and comparisons use the input versions selected for review. | `ReviewedInput` and `UnchangedExcerpt` in Export.tla |
 | A silent choice or a recording without a microphone never yields sound. | `audioScope` in Session.lean |
 | Sound counts as played only if it was measured, available and played unmuted. | `HeardSound` in Playback.tla |
 

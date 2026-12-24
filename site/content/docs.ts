@@ -29,7 +29,6 @@ export interface RepoDocs {
 
 export interface CliDoc {
   version?: string;
-  capabilities?: string[];
   help?: string;
   reviewHelp?: string;
   sample?: Record<string, unknown>;
@@ -73,7 +72,6 @@ export function getDocs({
   repoDocs: RepoDocs;
   cliDoc: CliDoc;
 }): DocRecord[] {
-  const capabilitiesList = (cliDoc.capabilities || []).map((c) => `\`${c}\``).join(", ");
   const spkaHelp = (cliDoc.help || "").trim();
   const reviewHelp = (cliDoc.reviewHelp || "").trim();
 
@@ -296,10 +294,12 @@ Record the same action after a fix. In the sample report, switch between **At th
 
 ## Commands
 
+These examples use ${version}. Check your installed build with \`spka --version --json\`. Follow the arguments returned by \`inspect\` and \`review\`. Keep any \`--if-revision\` value when changing the output path.
+
 | Job | Command |
 |---|---|
 | Start / annotate / stop | \`spka start --pick window\` · \`spka annotate "$ID"\` · \`spka stop "$ID"\` |
-| Pin build for a host | \`spka --version --json\` (capabilities: ${capabilitiesList}) |
+| Pin build for a host | \`spka --version --json\` |
 | Review entire recording | \`spka review "$ID" --all [--flac] --out pages\` |
 | Zoom after recording | \`spka review "$ID" --crop pick --all --out focused\` |
 | Inspect one moment | \`spka around "$ID" 00:01.958 --out incident\` |
@@ -342,10 +342,12 @@ ${reviewHelp}
 
 ## 작업별 명령
 
+예제는 ${version} 기준입니다. \`spka --version --json\`으로 설치본의 지원 기능을 확인하세요. \`inspect\`와 \`review\`가 돌려준 명령에서 저장 경로를 바꿀 때도 \`--if-revision\` 값은 유지하세요.
+
 | 하려는 일 | 명령 |
 |---|---|
 | 녹화 시작 · 메모 · 중지 | \`spka start --pick window\` · \`spka annotate "$ID"\` · \`spka stop "$ID"\` |
-| 호스트용 빌드 고정 | \`spka --version --json\` (지원 기능: ${capabilitiesList}) |
+| 호스트용 빌드 고정 | \`spka --version --json\` |
 | 전체 한 번에 검토 | \`spka review "$ID" --all [--flac] --out pages\` |
 | 녹화 후 특정 영역 확대 | \`spka review "$ID" --crop pick --all --out focused\` |
 | 한 시점 앞뒤 추출 | \`spka around "$ID" 00:01.958 --out incident\` |
@@ -402,7 +404,7 @@ ${stripH1(repoDocs.hostEvents)}`,
 
 ## 실행 파일 고정 (\`spka --version --json\`)
 
-연결 시 실행 파일·\`home\`·CLI+도우미 SHA-256 지문(\`build\`)·\`capabilities\`(${capabilitiesList})를 고정합니다. 녹화 종료 후 \`spka inspect SESSION_ID\`의 \`reviewCommand\` 배열을 로컬 검토자에게 넘기면 다른 셸에서도 같은 실행 파일과 입력을 엽니다.
+연결할 때 실행 파일과 녹화 폴더(\`home\`), 빌드 지문(\`build\`), 지원 기능(\`capabilities\`)을 고정하세요. 녹화가 끝나면 \`spka inspect SESSION_ID\`의 \`inputRevision\`이 종료 결과와 같은지 확인하세요. \`review-if-revision\`을 지원하면 \`reviewCommand\`에서 \`--all\` 바로 앞에 \`--if-revision\`과 그 값을 넣어 로컬 검토자에게 전달하세요.
 
 ## 앱이 종료되면 녹화 중지 (\`--stop-on-stdin-eof\`)
 

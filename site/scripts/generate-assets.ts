@@ -26,12 +26,9 @@ function save(name: string, ...args: string[]) {
   return reply;
 }
 
-function scrub(value: any): any {
-  if (typeof value === "string") return value.replaceAll(at("assets"), "./site/assets").replaceAll(root, ".");
-  if (Array.isArray(value)) return value.map(scrub);
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-    [key, key === "inputRevision" ? "LOCAL_INPUT_REVISION" : scrub(item)]));
+function scrub(this: unknown, key: string, value: unknown) {
+  if (key === "inputRevision" || (Array.isArray(this) && this[Number(key) - 1] === "--if-revision")) return "LOCAL_INPUT_REVISION";
+  return typeof value === "string" ? value.replaceAll(at("assets"), "./site/assets").replaceAll(root, ".") : value;
 }
 
 function hostExamples() {
@@ -135,13 +132,13 @@ writeFileSync(join(demo, "cli.json"), `${JSON.stringify({
   reviewHelp,
   sample: {
     hostExamples: hostExamples(),
-    inspect: scrub(JSON.parse(inspected)),
-    moments: scrub(JSON.parse(moments)),
-    around: scrub(JSON.parse(around)),
+    inspect: JSON.parse(inspected),
+    moments: JSON.parse(moments),
+    around: JSON.parse(around),
     events: rows(events),
-    compareBeforeAfter: scrub(JSON.parse(comparison)),
+    compareBeforeAfter: JSON.parse(comparison),
   },
-}, null, 2)}\n`);
+}, scrub, 2)}\n`);
 
 output(at("render-videos"), [media, demo, work]);
 output(process.execPath, [join(root, "site/scripts/generate-og.ts"), at("assets")]);

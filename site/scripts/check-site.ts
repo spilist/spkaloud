@@ -204,6 +204,7 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     assert(cliJson.capabilities.includes(feature), `Missing ${feature} in cli.json`);
   }
   assert(cliJson.sample.inspect.inputRevision === "LOCAL_INPUT_REVISION", "Machine-specific input revision in cli.json");
+  assert(!/[0-9a-f]{64}/i.test(cliText), "Machine-specific revision in a CLI example");
   assert(
     cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420,
     "Unexpected real Before/After compare timestamps"

@@ -214,8 +214,7 @@ fn bounds(args: &[&str], end: u64) -> Result<(u64, u64)> {
     Ok((lo, hi))
 }
 
-pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
-    let s = review::read(root, id)?;
+pub fn moments(s: Value, args: &[&str]) -> Result<()> {
     let end = duration(&s)?;
     let (lo, hi) = bounds(args, end)?;
     let mut cues = Vec::new();
@@ -303,14 +302,15 @@ pub fn moments(root: &Path, id: &str, args: &[&str]) -> Result<()> {
             .map(|row| policy::neighborhood(row.1, 1500, end, lo, hi)),
     );
     let mut result = json!({"sampled":true,"annotations":annotations, "outsideDefaultWindowsMs":gaps,"soundMs":sound.ranges,"captureGapsMs":sound.gaps,
-        "sequential":["review",s["id"],lo.to_string(),hi.to_string()],
+        "sequential":review::command(&s,"review",[lo.to_string(),hi.to_string()]),
         "id":s["id"],"fromMs":lo,"toMs":hi,"candidates":total,
         "moments":rows.into_iter().map(|r|r.3).collect::<Vec<_>>(),"source":if s["changes"].is_array(){"index"}else{"decoded"},
         "coverage":review::coverage(&s),
-        "next":best.map(|ms|json!(["around",s["id"],ms.to_string(),lo.to_string(),hi.to_string()]))});
+        "next":best.map(|ms|review::command(&s,"around",[ms.to_string(),lo.to_string(),hi.to_string()]))});
     if sound.gaps.is_none() && reported_gap(&s) {
         result["recordingGapLocationUnknown"] = true.into();
     }
+    review::check_revision(&s, "finding moments")?;
     println!("{result}");
     Ok(())
 }
@@ -434,15 +434,21 @@ fn context(
         .map(|(ms, until)| {
             let (a, _) = policy::neighborhood(ms, 60000, end, start, stop);
             let (_, b) = policy::neighborhood(until, 60000, end, start, stop);
-            let exact = review::visual(
+            let exact = review::command(
                 s,
                 "around",
-                json!([ms.to_string(), start.to_string(), stop.to_string()]),
+                [ms.to_string(), start.to_string(), stop.to_string()],
             );
-            let context = review::visual(
+            let context = review::command(
                 s,
                 "review",
-                json!([a.to_string(), b.to_string(), "--all", "--out", "NEW_DIR"]),
+                [
+                    a.to_string(),
+                    b.to_string(),
+                    "--all".into(),
+                    "--out".into(),
+                    "NEW_DIR".into(),
+                ],
             );
             json!({"ms":ms,"untilMs":until,"exact":exact,"context":context})
         })
@@ -489,6 +495,7 @@ fn context(
                 dir.join("evidence.json"),
                 serde_json::to_vec_pretty(&evidence)?,
             )?;
+            review::check_revision(s, "saving context")?;
             Ok(dir.to_owned())
         })?;
         evidence["annotations"] = json!(links);
@@ -499,41 +506,33 @@ fn context(
     let id = &s["id"];
     let frames = times
         .iter()
-        .map(|ms| {
-            review::visual(
-                s,
-                "frame",
-                json!([ms.to_string(), format!("{prefix}{ms}.png")]),
-            )
-        })
+        .map(|ms| review::command(s, "frame", [ms.to_string(), format!("{prefix}{ms}.png")]))
         .collect::<Vec<_>>();
     evidence["id"] = id.clone();
     evidence["frames"] = json!(frames);
-    evidence["audio"] = json!((s["microphone"] == true).then(|| json!([
+    evidence["audio"] = json!((s["microphone"] == true).then(|| review::command(
+        s,
         "audio",
-        id,
-        lo.to_string(),
-        hi.to_string(),
-        format!("{prefix}voice.wav")
-    ])));
+        [lo.to_string(), hi.to_string(), format!("{prefix}voice.wav")]
+    )));
     evidence["next"] = if links.len() == 1 && links[0]["ms"] != at {
         links[0]["exact"].clone()
     } else if links.len() == 1 {
         links[0]["context"].clone()
     } else if s["reviewCrop"].is_array() {
-        review::visual(s, "review", json!([lo.to_string(), hi.to_string()]))
+        review::command(s, "review", [lo.to_string(), hi.to_string()])
     } else {
-        json!(["moments", id, lo.to_string(), hi.to_string()])
+        review::command(s, "moments", [lo.to_string(), hi.to_string()])
     };
+    review::check_revision(s, "reading context")?;
     Ok(evidence)
 }
 
-pub fn around(root: &Path, id: &str, at: u64, args: &[&str], crop: Option<&str>) -> Result<()> {
+pub fn around(mut s: Value, at: u64, args: &[&str], crop: Option<&str>) -> Result<()> {
     let (range, dest) = match args {
         [bounds @ .., "--out", dir] => (bounds, Some(Path::new(dir))),
         _ => (args, None),
     };
-    let mut s = review::read(root, id)?;
     let (start, stop) = bounds(range, duration(&s)?)?;
     ensure!(
         policy::in_interval(at, start, stop),
@@ -544,16 +543,7 @@ pub fn around(root: &Path, id: &str, at: u64, args: &[&str], crop: Option<&str>)
     Ok(())
 }
 
-fn revision<'a>(args: &'a [&'a str]) -> (Option<&'a str>, &'a [&'a str]) {
-    match args {
-        ["--if-revision", key, rest @ ..] => (Some(*key), rest),
-        _ => (None, args),
-    }
-}
-
-pub fn events(root: &Path, id: &str, args: &[&str]) -> Result<()> {
-    let (expected, args) = revision(args);
-    let s = review::read_expected(root, id, expected)?;
+pub fn events(s: Value, args: &[&str]) -> Result<()> {
     let range = match args {
         [range @ .., "--requests"] => range,
         [] => return review::events(&s, 0, u64::MAX),
@@ -717,6 +707,10 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         let (x, y, kind) = matches[0];
         (x, y, kind.clone())
     };
+    let check_pair = || {
+        review::check_revision(&before, "comparing")?;
+        review::check_revision(&after, "comparing")
+    };
     if let Some(dest) = output {
         let report = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
             "before":"before/evidence.json","after":"after/evidence.json"});
@@ -737,6 +731,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
                 tmp.join("comparison.json"),
                 serde_json::to_vec_pretty(&report)?,
             )?;
+            check_pair()?;
             Ok(tmp.to_owned())
         })?;
         println!(
@@ -744,10 +739,11 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             json!({"alignment":alignment,"beforeMs":first,"afterMs":second,"manifest":dest.join("comparison.json"),"page":dest.join("comparison.html")})
         );
     } else {
-        println!(
-            "{}",
-            json!({"alignment":alignment,"before":context(&before,first,&[],policy::BEFORE,None)?,"after":context(&after,second,&[],policy::AFTER,None)?})
-        );
+        let comparison = json!({"alignment":alignment,
+            "before":context(&before,first,&[],policy::BEFORE,None)?,
+            "after":context(&after,second,&[],policy::AFTER,None)?});
+        check_pair()?;
+        println!("{comparison}");
     }
     Ok(())
 }
@@ -824,7 +820,7 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
     Ok(())
 }
 
-fn guide(page: &mut Value, revision: &Value, compact: bool, batch: bool) {
+fn guide(page: &mut Value, s: &Value, compact: bool, batch: bool) {
     let windows = page["windows"].as_array().unwrap();
     let mut listen = Vec::<[u64; 2]>::new();
     for window in windows {
@@ -865,15 +861,15 @@ fn guide(page: &mut Value, revision: &Value, compact: bool, batch: bool) {
         page["audioWithoutIndexedChangeMs"] = json!(listen);
     }
     if host && !batch {
-        page["requests"] = json!([
+        page["requests"] = review::command(
+            s,
             "events",
-            page["id"],
-            "--if-revision",
-            revision,
-            page["rangeMs"][0].to_string(),
-            page["rangeMs"][1].to_string(),
-            "--requests"
-        ]);
+            [
+                page["rangeMs"][0].to_string(),
+                page["rangeMs"][1].to_string(),
+                "--requests".into(),
+            ],
+        );
     }
 }
 
@@ -928,8 +924,7 @@ impl Plan {
     }
 }
 
-pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<()> {
-    let (expected, args) = revision(args);
+pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
     let (args, output, flac) = match args {
         [rest @ .., "--flac", "--out", dir] => (rest, Some(Path::new(dir)), true),
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir)), false),
@@ -944,7 +939,6 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         [rest @ .., "--at", ms] => (rest, Some(review::time(ms)?)),
         _ => (args, None),
     };
-    let mut s = review::read_expected(root, id, expected)?;
     let end = duration(&s)?;
     let (lo, hi) = bounds(range, end)?;
     let mut cursor = at.unwrap_or(lo);
@@ -963,15 +957,13 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
     loop {
         let (from, next, to) = policy::page(cursor, lo, hi);
         let mut command = vec![
-            json!("--if-revision"),
-            s["inputRevision"].clone(),
-            json!(lo.to_string()),
-            json!(hi.to_string()),
-            json!("--at"),
-            json!(next.to_string()),
+            lo.to_string(),
+            hi.to_string(),
+            "--at".into(),
+            next.to_string(),
         ];
         if all {
-            command.push(json!("--all"));
+            command.push("--all".into());
         }
         let mut page = json!({"crop":s["reviewCrop"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
         if let Some(gaps) = &gaps {
@@ -1041,36 +1033,27 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             }
             page["manifest"] = json!(dest.join("page.json"));
             if flac {
-                command.push(json!("--flac"));
+                command.push("--flac".into());
             }
-            command.extend([json!("--out"), json!(dir)]);
+            command.extend(["--out".into(), dir.display().to_string()]);
         } else {
             review::check_revision(&s, "reviewing")?;
             page["windows"] = bins.into();
-            page["export"] = review::visual(
+            page["export"] = review::command(
                 &s,
                 "review",
-                json!([
-                    "--if-revision",
-                    s["inputRevision"],
+                [
                     lo.to_string(),
                     hi.to_string(),
-                    "--at",
+                    "--at".into(),
                     cursor.to_string(),
-                    "--out",
-                    "NEW_DIR"
-                ]),
+                    "--out".into(),
+                    "NEW_DIR".into(),
+                ],
             );
         }
         if s["eventLog"].is_string() {
-            page["events"] = json!([
-                "events",
-                s["id"],
-                "--if-revision",
-                s["inputRevision"],
-                from.to_string(),
-                to.to_string()
-            ]);
+            page["events"] = review::command(&s, "events", [from.to_string(), to.to_string()]);
         }
         let mut stamps: Vec<_> = page["windows"]
             .as_array()
@@ -1085,17 +1068,16 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         page["annotations"] = json!(
             stamps
                 .into_iter()
-                .map(|ms| review::visual(
+                .map(|ms| review::command(
                     &s,
                     "around",
-                    json!([ms.to_string(), lo.to_string(), hi.to_string()])
+                    [ms.to_string(), lo.to_string(), hi.to_string()]
                 ))
                 .collect::<Vec<_>>()
         );
         page["id"] = s["id"].clone();
-        page["next"] =
-            json!((next < hi).then(|| review::visual(&s, "review", Value::Array(command))));
-        guide(&mut page, &s["inputRevision"], all && output.is_some(), all);
+        page["next"] = json!((next < hi).then(|| review::command(&s, "review", command)));
+        guide(&mut page, &s, all && output.is_some(), all);
         if let Some(notes) = plan.notes.remove(&cursor) {
             page["userNotes"] = notes.into();
         }

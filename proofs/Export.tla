@@ -2,29 +2,32 @@
 EXTENDS Naturals
 VARIABLES revision, observed, chosen, started, staged, published, receipt, copied
 vars == <<revision, observed, chosen, started, staged, published, receipt, copied>>
-Versions == 1..3
-Init == /\ revision = 1 /\ observed = 0 /\ chosen = 0 /\ started = 0 /\ staged = 0
-        /\ published = 0 /\ receipt = 0 /\ copied = FALSE
-Replace == /\ revision < 3 /\ revision' = revision + 1
-           /\ UNCHANGED <<observed, chosen, started, staged, published, receipt, copied>>
-Probe == /\ observed = 0 /\ observed' = revision
-         /\ UNCHANGED <<revision, chosen, started, staged, published, receipt, copied>>
-Choose == /\ chosen = 0 /\ revision = observed /\ chosen' = revision
+Inputs == 1..2
+Versions == [Inputs -> 1..3]
+None == [i \in Inputs |-> 0]
+Init == /\ revision = [i \in Inputs |-> 1] /\ observed = None /\ chosen = None
+        /\ started = None /\ staged = None /\ published = None /\ receipt = None /\ copied = FALSE
+Replace(i) == /\ revision[i] < 3 /\ revision' = [revision EXCEPT ![i] = @ + 1]
+              /\ UNCHANGED <<observed, chosen, started, staged, published, receipt, copied>>
+Probe(i) == /\ observed[i] = 0 /\ observed' = [observed EXCEPT ![i] = revision[i]]
+            /\ UNCHANGED <<revision, chosen, started, staged, published, receipt, copied>>
+Choose == /\ observed \in Versions /\ chosen = None /\ revision = observed /\ chosen' = revision
           /\ UNCHANGED <<revision, observed, started, staged, published, receipt, copied>>
-Begin == /\ started = 0 /\ chosen # 0 /\ revision = chosen /\ started' = revision
+Begin == /\ started = None /\ chosen # None /\ revision = chosen /\ started' = revision
          /\ UNCHANGED <<revision, observed, chosen, staged, published, receipt, copied>>
-Read == /\ started # 0 /\ staged = 0 /\ staged' = revision
-        /\ UNCHANGED <<revision, observed, chosen, started, published, receipt, copied>>
-Publish == /\ staged # 0 /\ published = 0 /\ revision = started /\ published' = revision
+Read(i) == /\ started # None /\ staged[i] = 0
+           /\ staged' = [staged EXCEPT ![i] = revision[i]]
+           /\ UNCHANGED <<revision, observed, chosen, started, published, receipt, copied>>
+Publish == /\ staged \in Versions /\ published = None /\ revision = started /\ published' = revision
            /\ UNCHANGED <<revision, observed, chosen, started, staged, receipt, copied>>
-Receive == /\ published # 0 /\ receipt = 0 /\ receipt' \in Versions
+Receive == /\ published # None /\ receipt = None /\ receipt' \in Versions
            /\ UNCHANGED <<revision, observed, chosen, started, staged, published, copied>>
-Copy == /\ receipt # 0 /\ receipt = chosen /\ copied' = TRUE
+Copy == /\ receipt # None /\ receipt = chosen /\ copied' = TRUE
         /\ UNCHANGED <<revision, observed, chosen, started, staged, published, receipt>>
-Next == Replace \/ Probe \/ Choose \/ Begin \/ Read \/ Publish \/ Receive \/ Copy
+Next == (\E i \in Inputs : Replace(i) \/ Probe(i) \/ Read(i)) \/ Choose \/ Begin \/ Publish \/ Receive \/ Copy
 Spec == Init /\ [][Next]_vars
-ReviewedInput == /\ (chosen # 0 => chosen = observed)
-                 /\ (started # 0 => started = chosen)
-UnchangedExcerpt == published # 0 => (published = chosen /\ staged = chosen)
+ReviewedInput == /\ (chosen # None => chosen = observed)
+                 /\ (started # None => started = chosen)
+UnchangedExcerpt == published # None => (published = chosen /\ staged = chosen)
 MatchingReceipt == copied => (receipt = chosen /\ published = chosen)
 ====

@@ -21,8 +21,8 @@ export const faults: Record<string, Record<string, Fault>> = {
     HeardSound: ["played \\cup {i \\in Sound \\cap Available :", "played \\cup {i \\in Sound :"],
   },
   Export: {
-    ReviewedInput: ["chosen = 0 /\\ revision = observed", "chosen = 0"],
-    UnchangedExcerpt: ["published = 0 /\\ revision = started", "published = 0"],
-    MatchingReceipt: ["receipt # 0 /\\ receipt = chosen", "receipt # 0"],
+    ReviewedInput: ["chosen = None /\\ revision = observed", "chosen = None"],
+    UnchangedExcerpt: ["published = None /\\ revision = started", "published = None /\\ revision[2] = started[2]"],
+    MatchingReceipt: ["receipt # None /\\ receipt = chosen", "receipt # None"],
   },
 };
