@@ -133,7 +133,7 @@ export const UI: Record<Locale, UiCopy> = {
           docLabel: "Recording guide",
         },
         {
-          name: "Mark a moment",
+          name: "Add a note",
           instruction: "Press ⌃⌥A. Use the arrow keys to go back up to five seconds, draw a box and press Return.",
           video: "/media/annotate-en.mp4",
           poster: "/media/annotate-en.png",
@@ -246,7 +246,7 @@ curl -fsSL https://spkaloud.stdy.blog/SKILL.md`,
           docLabel: "녹화 방법",
         },
         {
-          name: "장면 표시",
+          name: "메모 남기기",
           instruction: "⌃⌥A를 누르세요. 화살표로 최대 5초 전까지 돌아가 네모를 그리고 Return을 누르세요.",
           video: "/media/annotate-ko.mp4",
           poster: "/media/annotate-ko.png",
