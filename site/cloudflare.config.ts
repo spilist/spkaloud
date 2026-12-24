@@ -12,7 +12,7 @@ export default defineConfig({
     assets: {
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
-      runWorkerFirst: ["/", "/.md", "/ko", "/ko/", "/ko.md", "/ko/.md", "/docs", "/docs/*", "/ko/docs", "/ko/docs/*"],
+      runWorkerFirst: ["/", "/.md", "/index.md", "/ko", "/ko/", "/ko.md", "/ko/.md", "/docs", "/docs/*", "/ko/docs", "/ko/docs/*"],
     },
   },
 });

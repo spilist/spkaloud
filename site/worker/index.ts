@@ -11,6 +11,7 @@ export interface WorkerEnv {
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/index.md") url.pathname = "/.md";
     const accept = request.headers.get("Accept") || "";
     const mdWanted = wantsMarkdown(accept);
 
