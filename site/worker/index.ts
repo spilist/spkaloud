@@ -1,4 +1,4 @@
-import { wantsMarkdown, markdownTarget, markdownNotFound } from "./negotiate.ts";
+import { wantsMarkdown, markdownTarget, markdownNotFound, pagePath } from "./negotiate.ts";
 
 export interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
@@ -11,12 +11,12 @@ export interface WorkerEnv {
 export default {
   async fetch(request: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/index.md") url.pathname = "/.md";
+    const fetchedPath = pagePath(url.pathname);
     const accept = request.headers.get("Accept") || "";
     const mdWanted = wantsMarkdown(accept);
 
     if (mdWanted) {
-      const mdPath = markdownTarget(url.pathname);
+      const mdPath = markdownTarget(fetchedPath);
       if (mdPath) {
         const assetReq = new Request(new URL(mdPath, url.origin), { method: request.method });
         const assetRes = await env.ASSETS.fetch(assetReq);
@@ -37,10 +37,6 @@ export default {
       }
     }
 
-    const fetchedPath =
-      !mdWanted && url.pathname.endsWith("/.md")
-        ? `${url.pathname.slice(0, -"/.md".length) || ""}/`
-        : url.pathname;
     const fetchRequest =
       fetchedPath !== url.pathname
         ? new Request(new URL(fetchedPath, url.origin), { method: request.method })

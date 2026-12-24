@@ -315,11 +315,22 @@ async function checkCloudflareWorker(): Promise<void> {
   const zoneRewritten = await invoke("/docs/cli/.md", "text/markdown");
   assert(zoneRewritten.status === 200 && (await zoneRewritten.text()).includes("# CLI Reference"), "Zone-rewritten /docs/cli/.md failed");
 
-  for (const path of ["/.md", "/index.md"]) {
-    const rootRewritten = await invoke(path, "text/markdown");
-    assert(rootRewritten.status === 200 && (await rootRewritten.text()).includes("# spkaloud"), `Zone-rewritten ${path} failed`);
-    const rootHtml = await invoke(path, "text/html;q=1.0, text/markdown;q=0.2");
-    assert(rootHtml.status === 200 && (rootHtml.headers.get("content-type") || "").includes("text/html"), `${path} ignored the HTML preference`);
+  for (const language of ["", "/ko"]) {
+    for (const section of ["", "/docs"]) {
+      const dir = language + section;
+      const canonical = dir + (section ? "/index.md" : "/llms.txt");
+      const file = fs.readFileSync(path.join(DIST, canonical), "utf8");
+      const htmlFile = fs.readFileSync(path.join(DIST, dir, "index.html"), "utf8");
+      const routes = new Set([dir || "/", dir + "/", dir + "/.md", (dir || "/index") + ".md"]);
+      for (const route of routes) {
+        const doc = await invoke(route, "text/markdown");
+        assert(doc.status === 200 && (await doc.text()) === file, `Wrong Markdown index at ${route}`);
+        assert(doc.headers.get("content-type")?.startsWith("text/markdown"), `Wrong Markdown type at ${route}`);
+        assert(doc.headers.get("link") === `<${canonical}>; rel="canonical"`, `Wrong canonical link at ${route}`);
+        const page = await invoke(route, "text/html;q=1.0, text/markdown;q=0.2");
+        assert(page.status === 200 && (await page.text()) === htmlFile, `Wrong HTML index at ${route}`);
+      }
+    }
   }
 
   const mdPreferred = await invoke("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5");
