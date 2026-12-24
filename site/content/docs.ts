@@ -322,7 +322,7 @@ If \`spka --version --json\` lists \`compare-if-revision\`, omit \`--out pair\` 
 ::visual[explorable-timeline]
 
 - \`spka clip "$ID" START END OUT\` trims video, audio and events, sets the clip start to \`00:00.000\` and removes the original session ID.
-- The menu rechecks the input before saving. On the CLI, keep \`inputRevision\` from \`spka inspect "$ID"\` at the start of review. Append \`--if-revision "$REV"\` with that value after the destination of \`clip\`, \`video\`, \`silent\` or \`audio\`. Reopen a changed input before sharing. Check \`includesAudio\` on the export receipt.
+- The menu rechecks the input before saving. On the CLI, keep \`inputRevision\` from \`spka inspect "$ID"\` at the start of review. Append \`--if-revision "$REV"\` with that value after the destination of \`frame\`, \`clip\`, \`video\`, \`silent\` or \`audio\`. Reopen a changed input before sharing. Check \`includesAudio\` on the export receipt.
 - \`spka silent\`, \`spka audio\`, and \`spka frame\` isolate a single track or frame without modifying the original recording under \`~/Movies/spkaloud\`.
 
 ## \`spka --help\`
@@ -372,7 +372,7 @@ open pair/comparison.html
 ::visual[explorable-timeline]
 
 - \`spka clip "$ID" START END OUT\`은 영상·음성·이벤트를 잘라 구간 시작을 \`00:00.000\`으로 맞추고 원본 세션 ID를 제거합니다.
-- 메뉴에서는 저장 전에 원본을 다시 확인합니다. CLI에서는 검토를 시작할 때 \`spka inspect "$ID"\`의 \`inputRevision\`을 \`REV\`에 보관하고 \`clip\`, \`video\`, \`silent\`, \`audio\`의 저장 경로 뒤에 \`--if-revision "$REV"\`를 붙이세요. 원본이 바뀌면 다시 열어 구간을 확인하세요. 저장 결과의 \`includesAudio\`로 소리 포함 여부를 확인할 수 있습니다.
+- 메뉴에서는 저장 전에 원본을 다시 확인합니다. CLI에서는 검토를 시작할 때 \`spka inspect "$ID"\`의 \`inputRevision\`을 \`REV\`에 보관하고 \`frame\`, \`clip\`, \`video\`, \`silent\`, \`audio\`의 저장 경로 뒤에 \`--if-revision "$REV"\`를 붙이세요. 원본이 바뀌면 다시 열어 구간을 확인하세요. 저장 결과의 \`includesAudio\`로 소리 포함 여부를 확인할 수 있습니다.
 - \`spka silent\`, \`spka audio\`, \`spka frame\`은 \`~/Movies/spkaloud\` 원본을 건드리지 않고 필요한 트랙이나 프레임만 추출합니다.
 
 ## \`spka --help\` (바이너리 원문)
