@@ -468,7 +468,7 @@ struct Response: Decodable {
             button.toolTip = saved
             button.image = NSImage(systemSymbolName:"checkmark.circle.fill",accessibilityDescription:saved)
         } else {
-            button.toolTip = noteKey == nil ? active?.scope : label("⌃⌥A로 이 장면에 메모","⌃⌥A to annotate this frame")
+            button.toolTip = noteKey == nil ? active?.scope : label("⌃⌥A로 이 장면에 메모","⌃⌥A to add a note to this frame")
             button.image = Mark.recording[NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 8 : level ?? 8]
         }
         if showBadge {
