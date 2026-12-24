@@ -94,8 +94,8 @@ pub fn inspect(root: &Path, id: &str) -> Result<Value> {
         result.as_object_mut().unwrap().remove(field);
     }
     result["coverage"] = coverage(&result);
-    result["next"] = json!(["moments", result["id"]]);
-    result["sequential"] = json!(["review", result["id"]]);
+    result["next"] = command(&result, "moments", []);
+    result["sequential"] = command(&result, "review", []);
     let input = result["id"]
         .as_str()
         .context("Missing recording identity")?;
@@ -347,9 +347,15 @@ pub fn select(s: &mut Value, at: u64, choice: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-pub fn visual(s: &Value, kind: &str, tail: Value) -> Value {
+pub fn after_destination(kind: &str) -> bool {
+    matches!(kind, "frame" | "audio" | "clip" | "video" | "silent")
+}
+
+pub fn command(s: &Value, kind: &str, tail: impl IntoIterator<Item = String>) -> Value {
     let mut args = vec![json!(kind), s["id"].clone()];
-    if let Some(rect) = s["reviewCrop"].as_array() {
+    if matches!(kind, "around" | "frame" | "review")
+        && let Some(rect) = s["reviewCrop"].as_array()
+    {
         args.extend([
             json!("--crop"),
             json!(
@@ -360,12 +366,28 @@ pub fn visual(s: &Value, kind: &str, tail: Value) -> Value {
             ),
         ]);
     }
-    args.extend(tail.as_array().unwrap().iter().cloned());
+    let guard = [json!("--if-revision"), s["inputRevision"].clone()];
+    let tail = tail.into_iter().map(Value::String);
+    if after_destination(kind) {
+        args.extend(tail);
+        args.extend(guard);
+    } else {
+        args.extend(guard);
+        args.extend(tail);
+    }
     Value::Array(args)
 }
 
-pub fn overview(root: &Path, id: &str, sheet: Option<&str>, crop: Option<&str>) -> Result<()> {
-    let mut summary = read(root, id)?;
+pub fn image(summary: &Value, dest: &str, render: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
+    stage(Path::new(dest), |dir| {
+        let file = dir.join("image.png");
+        render(&file)?;
+        check_revision(summary, "saving an image")?;
+        Ok(file)
+    })
+}
+
+pub fn overview(mut summary: Value, sheet: Option<&str>, crop: Option<&str>) -> Result<()> {
     select(&mut summary, 0, crop)?;
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
     let mut bins = windows(&summary, 0, duration)?;
@@ -375,7 +397,16 @@ pub fn overview(root: &Path, id: &str, sheet: Option<&str>, crop: Option<&str>) 
             Ok(())
         })?;
     }
-    Renderer::default().render(&summary, &mut bins, sheet.map(Path::new), None)?;
+    let mut renderer = Renderer::default();
+    if let Some(dest) = sheet {
+        image(&summary, dest, |file| {
+            renderer.render(&summary, &mut bins, Some(file), None)?;
+            Ok(())
+        })?;
+    } else {
+        renderer.render(&summary, &mut bins, None, None)?;
+        check_revision(&summary, "sampling")?;
+    }
     println!(
         "{}",
         json!({"id":summary["id"],"crop":summary["reviewCrop"],"coverage":coverage(&summary),"durationMs":duration,"notes":summary["notes"],"windows":bins,"sheet":sheet})
@@ -526,20 +557,7 @@ pub fn recover(root: &Path, id: &str, output: &Path) -> Result<()> {
     let duration = summary["durationMs"]
         .as_u64()
         .context("No playable fragment")?;
-    write_excerpt(&summary, "video", 0, duration, output)
-}
-
-pub fn export(
-    root: &Path,
-    id: &str,
-    kind: &str,
-    from: u64,
-    to: u64,
-    destination: &Path,
-    expected: Option<&str>,
-) -> Result<()> {
-    let summary = read_expected(root, id, expected)?;
-    write_excerpt(&summary, kind, from, to, destination)
+    export(&summary, "video", 0, duration, output)
 }
 
 pub fn read_expected(root: &Path, id: &str, expected: Option<&str>) -> Result<Value> {
@@ -551,13 +569,7 @@ pub fn read_expected(root: &Path, id: &str, expected: Option<&str>) -> Result<Va
     Ok(summary)
 }
 
-fn write_excerpt(
-    summary: &Value,
-    kind: &str,
-    from: u64,
-    to: u64,
-    destination: &Path,
-) -> Result<()> {
+pub fn export(summary: &Value, kind: &str, from: u64, to: u64, destination: &Path) -> Result<()> {
     let duration = summary["durationMs"].as_u64().context("Duration missing")?;
     ensure!(
         policy::valid_window(from, to, duration),

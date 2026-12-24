@@ -82,8 +82,15 @@ function checkPages() {
   assert.equal(exact.toMs, 58945);
   assert.deepEqual(exact.next, link.context);
   assert.deepEqual(exact.frames.at(-1).slice(2, 5), ["--crop", "0,0,5000,5000", "57745"]);
+  const direct = at("links");
+  mkdirSync(direct);
+  output(spka, exact.frames.at(-1), {}, direct);
+  assert.deepEqual(probe(join(direct, "57745.png"), "stream=width,height"), ["160,90"]);
+  const voice = json(spka, ["around", input, "4000", "3500", "4500"]);
+  assert.equal(json(spka, voice.audio, {}, direct).durationMs, 1000);
+  assert.deepEqual(probe(join(direct, "voice.wav"), "stream=duration"), ["1.000000"]);
   const bound = json(spka, ["around", input, "33000", "32000", "35000"]);
-  assert.deepEqual(bound.annotations[0].context.slice(2, 4), ["32000", "35000"]);
+  assert.deepEqual(bound.annotations[0].context.slice(-5, -3), ["32000", "35000"]);
   assert.ok(bound.actions[0].truncated);
 
   has(output(spka, ["events", input, "0", "60", "--requests"]), '"status":"unverified"', '"status":"applied"');
@@ -116,7 +123,9 @@ function checkPages() {
   assert.ok(!JSON.stringify(pages).includes("hidden payload"));
   assert.ok(!("userNotes" in compact));
   assert.ok(first.next.includes("--all"));
-  const revision = json(spka, ["inspect", input]).inputRevision;
+  const inspection = json(spka, ["inspect", input]);
+  const revision = inspection.inputRevision;
+  const sampled = json(spka, inspection.next);
   const guard = ["--if-revision", revision];
   assert.equal(first.source.inputRevision, revision);
   assert.equal(json(spka, first.next).reused, true);
@@ -125,8 +134,12 @@ function checkPages() {
   const events = at("review/events.jsonl");
   assert.equal(output(spka, ["events", input, ...guard]), output(spka, ["events", input]));
   writeFileSync(events, text(events).replace("Shortcut", "Replaced"));
-  for (const link of [first.next, first.events, compact.requests]) {
-    assert.ok(rejects(spka, link).includes("Recording changed"));
+  for (const command of [
+    inspection.next, inspection.sequential, sampled.next, sampled.sequential,
+    first.next, first.events, compact.requests, ...first.annotations,
+    near.next, exact.next, exact.frames[0], exact.audio,
+  ]) {
+    assert.ok(rejects(spka, command, {}, 1, out).includes("Recording changed"), command[0]);
   }
   assert.ok(rejects(spka, ["events", input, ...guard]).includes("Recording changed"));
   assert.ok(rejects(spka, ["review", input, "--out", at("pages")]).includes("another recording"));

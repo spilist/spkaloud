@@ -78,6 +78,26 @@ fn main() -> Result<()> {
         Some(p) => PathBuf::from(p),
         None => PathBuf::from(env::var_os("HOME").context("HOME missing")?).join("Movies/spkaloud"),
     };
+    let expected = match args.as_slice() {
+        [
+            "moments" | "overview" | "around" | "events" | "review",
+            _,
+            "--if-revision",
+            ..,
+        ] => {
+            ensure!(args.len() > 3, "Expected --if-revision VALUE");
+            let value = args[3];
+            args.drain(2..4);
+            Some(value)
+        }
+        [kind, _, .., "--if-revision", _] if review::after_destination(kind) => {
+            let value = args.pop();
+            args.pop();
+            value
+        }
+        _ => None,
+    };
+    let input = |id: &str| review::read_expected(&root, id, expected);
     let send = |value| {
         env::set_current_dir(&root)?;
         session::request(value)
@@ -145,8 +165,8 @@ fn main() -> Result<()> {
             println!("{}", review::inspect(&root, id)?);
             Ok(())
         }
-        ["events", id, rest @ ..] => evidence::events(&root, id, rest),
-        ["moments", id] | ["moments", id, _, _] => evidence::moments(&root, id, &args[2..]),
+        ["events", id, rest @ ..] => evidence::events(input(id)?, rest),
+        ["moments", id] | ["moments", id, _, _] => evidence::moments(input(id)?, &args[2..]),
         ["timeline", id] => {
             println!("{}", evidence::timeline(&root, id, None)?);
             Ok(())
@@ -195,11 +215,13 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             );
             Ok(())
         }
-        ["review", id, rest @ ..] => evidence::page(&root, id, rest, crop),
-        ["around", id, at, rest @ ..] => evidence::around(&root, id, review::time(at)?, rest, crop),
+        ["review", id, rest @ ..] => evidence::page(input(id)?, rest, crop),
+        ["around", id, at, rest @ ..] => {
+            evidence::around(input(id)?, review::time(at)?, rest, crop)
+        }
         ["compare", before, after, ..] => evidence::compare(&root, before, after, &args[3..]),
         ["overview", id, rest @ ..] if rest.len() <= 1 => {
-            review::overview(&root, id, rest.first().copied(), crop)
+            review::overview(input(id)?, rest.first().copied(), crop)
         }
         [
             kind @ ("audio" | "clip" | "video" | "silent"),
@@ -207,25 +229,20 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             from,
             to,
             dest,
-            rest @ ..,
         ] => review::export(
-            &root,
-            id,
+            &input(id)?,
             kind,
             review::time(from)?,
             review::time(to)?,
             dest.as_ref(),
-            match rest {
-                [] => None,
-                ["--if-revision", revision] => Some(*revision),
-                _ => bail!("Expected --if-revision REVISION after the destination"),
-            },
         ),
         ["frame", id, ms, dest] => {
-            let mut s = review::read(&root, id)?;
+            let mut s = input(id)?;
             let at = review::time(ms)?;
             review::select(&mut s, at, crop)?;
-            review::frames(&s, &[(at, dest.into())], None)
+            review::image(&s, dest, |file| {
+                review::frames(&s, &[(at, file.into())], None)
+            })
         }
         [] | ["--help"] => {
             println!(
@@ -252,8 +269,9 @@ Save only what you need
   spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav
   spka clip INPUT START END NEW_FOLDER    Movie and available events, reusable as INPUT
   spka video|silent INPUT START END FILE.mp4    No events, silent also omits sound
-  For review and events, use --if-revision VALUE before the time range.
-  For audio, clip, video or silent, append --if-revision VALUE from inspect's inputRevision to require the reviewed input.
+  Use inspect's inputRevision as --if-revision VALUE to require the same input.
+  For moments, overview, around, review and events, put it after INPUT and any crop.
+  For frame, audio, clip, video and silent, put it after the destination.
 
 Manage
   spka home | actions [on|off] | latest | recent | list | recover ID NEW_FILE.mp4 | --version

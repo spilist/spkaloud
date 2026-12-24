@@ -23,6 +23,12 @@ function replaceDuringRead() {
   if (operation === "review") utimesSync(`${process.env.SPKA_HOME}/input/events.jsonl`, 946684800, 946684800);
   const { status } = spawnSync(process.env.SPKA_MEDIA!, process.argv.slice(2), { stdio: "inherit" });
   if (status !== 0) process.exit(status ?? 1);
+  if (process.env.SECOND_MOVIE) {
+    if (operation === "frame" && path === process.env.SECOND_MOVIE) {
+      utimesSync(`${process.env.SPKA_HOME}/input/events.jsonl`, 946684901, 946684901);
+    }
+    return;
+  }
   if (operation === "probe") renameSync(`${process.env.SPKA_HOME}/replacement`, path);
   else utimesSync(`${process.env.SPKA_HOME}/input/manifest.json`, 946684800, 946684800);
 }
@@ -57,6 +63,14 @@ function checkChanges() {
   refuse(staged, ["review", input, "--if-revision", revision(input), "--all", "--out", pages],
     "Recording changed while extracting a page");
   assert.deepEqual(readdirSync(pages), ["source.json"]);
+  for (const args of [["frame", input, "0"], ["overview", input], ["around", input, "200", "--out"]]) {
+    refuse(staged, [...args, destination], "Recording changed while saving");
+  }
+  const comparison = ["compare", input, muted, "100", "200", "--out", destination];
+  const error = rejects(staged, comparison, { SECOND_MOVIE: muted });
+  assert.ok(error.includes("Recording changed while comparing"), error);
+  assert.ok(!existsSync(destination));
+  noStaging();
   refuse(staged, save(revision(input)), "Recording changed while saving");
   const current = revision(input);
   assert.equal(json(cli, save(current)).inputRevision, current);

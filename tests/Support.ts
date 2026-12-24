@@ -38,8 +38,8 @@ export function json(command: string, args: string[], env: Env = {}, cwd?: strin
   return JSON.parse(output(command, args, env, cwd));
 }
 
-export function rejects(command: string, args: string[], env: Env = {}, status?: number): string {
-  const result = run(command, args, env);
+export function rejects(command: string, args: string[], env: Env = {}, status?: number, cwd?: string): string {
+  const result = run(command, args, env, cwd);
   assert.ok(result.status, `${command} ${args.join(" ")} should fail`);
   if (status !== undefined) assert.equal(result.status, status);
   assert.equal(result.stdout.toString(), "", "A failed command printed a result");
