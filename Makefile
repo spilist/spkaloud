@@ -182,8 +182,9 @@ site-check:
 	pnpm --dir site run typecheck
 	node site/build.ts
 	node site/scripts/check-site.ts
+	cd site && node_modules/.bin/cf deploy --dry-run
 	@if test "$$(uname)" = Darwin; then node tests/Cleanup.ts 'site-geometry-probe http' site/scripts/check-site.ts; fi
 site-serve: site
 	node site/scripts/serve.ts
 site-deploy: site-check
-	@set -eu; cd site && pnpm dlx wrangler deploy
+	cd site && node_modules/.bin/cf deploy

@@ -22,5 +22,5 @@ manifest.json
 /site/dist/
 /site/node_modules/
 /site/.cache/
-.wrangler/
+.cloudflare/
 /.local/

@@ -8,6 +8,8 @@
       "orphanFilesDetection": {
         "validEntryPoints": [
           "build.ts",
+          "cloudflare.config.ts",
+          "vite.config.ts",
           "ssr.ts",
           "client/app.ts",
           "worker/index.ts",

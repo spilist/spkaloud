@@ -61,7 +61,7 @@ function validateHtmlDocument(html: string, file: string, idsByFile: Map<string,
 }
 
 function checkAssetsAndMedia(htmlFiles: string[]): void {
-  const legacyJs = walk(SITE, ["dist", "node_modules", ".cache", ".wrangler"])
+  const legacyJs = walk(SITE, ["dist", "node_modules", ".cache", ".cloudflare"])
     .filter((file) => file.endsWith(".js") || file.endsWith(".mjs"));
   assert(legacyJs.length === 0, `Unexpected .js/.mjs source files in site/: ${legacyJs.map((f) => path.relative(SITE, f)).join(", ")}`);
 

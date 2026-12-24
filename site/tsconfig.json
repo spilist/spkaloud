@@ -17,6 +17,8 @@
   },
   "include": [
     "build.ts",
+    "cloudflare.config.ts",
+    "vite.config.ts",
     "ssr.ts",
     "content/**/*.ts",
     "components/**/*.svelte",

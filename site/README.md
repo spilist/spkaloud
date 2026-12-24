@@ -24,7 +24,7 @@ The storage sections come from the two READMEs. Update the release measurements 
 
 ## Deploy to Cloudflare (`spkaloud.stdy.blog`)
 
-The domain and static assets are configured in `site/wrangler.jsonc`. Run the following only for a requested deployment with Wrangler credentials.
+The domain and static assets are configured in `site/cloudflare.config.ts`. `make site-check` ends with a dry run that needs no login. Run the following only for a requested deployment, after `site/node_modules/.bin/cf auth login`.
 
 ```sh
 make site-deploy
