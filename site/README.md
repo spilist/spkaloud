@@ -37,4 +37,4 @@ make site-deploy
 
 Commit the release inputs first. The command checks the built Worker and files, tags that build with the commit and verifies the version receiving traffic. It follows requests to the public domain, checks HTTPS redirects and compares files, negotiated guides and video ranges with the local build.
 
-After upload the deploy checks the new version, retrying for up to a minute while asset responses catch up. If the check still fails, inspect the live version before another deployment and repeat `node site/scripts/check-site.ts --deployed VERSION_ID` with the same build. Omitting the ID compares all responses with the version serving the home page.
+After upload the deploy checks the new version, retrying version mismatches for up to a minute while asset responses catch up. Other check failures stop immediately. If the version check still fails, inspect the live version before another deployment and repeat `node site/scripts/check-site.ts --deployed VERSION_ID` with the same build. Omitting the ID compares all responses with the version serving the home page.
