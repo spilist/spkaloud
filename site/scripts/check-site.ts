@@ -1,12 +1,11 @@
 import { buildSync } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, fork } from "node:child_process";
+import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { serve } from "./serve.ts";
 import config from "../cloudflare.config.ts";
-import worker from "../worker/index.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -266,161 +265,130 @@ async function checkStaticAndFalsifiability(): Promise<void> {
   assert(rejectedBrokenAnchor, "Falsifiability self-test failed: broken anchor was not rejected");
 }
 
-async function checkCloudflareWorker(): Promise<void> {
-  const fetchAsset = async (req: Request): Promise<Response> => {
-    const pathname = new URL(req.url).pathname;
-    let filePath = path.join(DIST, pathname);
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
-      filePath = path.join(filePath, "index.html");
-    }
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-      return new Response("Not Found", { status: 404 });
-    }
-    const ct = filePath.endsWith(".html")
-      ? "text/html; charset=utf-8"
-      : filePath.endsWith(".json")
-        ? "application/json; charset=utf-8"
-        : "text/plain; charset=utf-8";
-    return new Response(fs.readFileSync(filePath), { status: 200, headers: { "Content-Type": ct } });
-  };
-  const invoke = (pathname: string, accept?: string) => {
-    assert(config.worker.assets.runWorkerFirst.some((path) => path.endsWith("*") ? pathname.startsWith(path.slice(0, -1)) : path === pathname), `Cloudflare serves ${pathname} without the Worker`);
-    const request = new Request(`https://spkaloud.stdy.blog${pathname}`, {
-      headers: accept ? { Accept: accept } : {},
-    });
-    return worker.fetch(request, { ASSETS: { fetch: fetchAsset } });
-  };
+const deployed = "https://" + config.worker.domains[0];
 
-  const html = await invoke("/docs/cli/", "text/html");
-  assert(html.status === 200 && (html.headers.get("content-type") || "").includes("text/html"), "Worker HTML pass-through failed");
-  assert((html.headers.get("vary") || "").includes("Accept"), "Worker missing Vary: Accept on HTML");
-
-  const htmlPreferred = await invoke("/docs/cli/", "text/html;q=1.0, text/markdown;q=0.2, */*;q=0.1");
-  assert(
-    htmlPreferred.status === 200 && (htmlPreferred.headers.get("content-type") || "").includes("text/html"),
-    "Worker ignored q-value preference for text/html over text/markdown"
-  );
-
-  const htmlPreferredRewritten = await invoke("/docs/cli/.md", "text/html;q=1.0, text/markdown;q=0.2, */*;q=0.1");
-  assert(
-    htmlPreferredRewritten.status === 200 && (htmlPreferredRewritten.headers.get("content-type") || "").includes("text/html"),
-    "Worker failed to restore HTML when zone rule appended /.md despite q(html) > q(markdown)"
-  );
-
-  const md = await invoke("/docs/cli", "text/markdown");
-  assert(md.status === 200 && (md.headers.get("content-type") || "").includes("text/markdown"), "Worker Markdown negotiation failed");
-  assert((md.headers.get("link") || "").includes("/docs/cli.md"), "Worker missing canonical Link header");
-  assert((await md.text()).includes("# CLI Reference"), "Worker returned wrong Markdown content");
-
-  const zoneRewritten = await invoke("/docs/cli/.md", "text/markdown");
-  assert(zoneRewritten.status === 200 && (await zoneRewritten.text()).includes("# CLI Reference"), "Zone-rewritten /docs/cli/.md failed");
-
-  for (const language of ["", "/ko"]) {
-    for (const section of ["", "/docs"]) {
-      const dir = language + section;
-      const canonical = dir + (section ? "/index.md" : "/llms.txt");
-      const file = fs.readFileSync(path.join(DIST, canonical), "utf8");
-      const htmlFile = fs.readFileSync(path.join(DIST, dir, "index.html"), "utf8");
-      const routes = new Set([dir || "/", dir + "/", dir + "/.md", (dir || "/index") + ".md"]);
-      for (const route of routes) {
-        const doc = await invoke(route, "text/markdown");
-        assert(doc.status === 200 && (await doc.text()) === file, `Wrong Markdown index at ${route}`);
-        assert(doc.headers.get("content-type")?.startsWith("text/markdown"), `Wrong Markdown type at ${route}`);
-        assert(doc.headers.get("link") === `<${canonical}>; rel="canonical"`, `Wrong canonical link at ${route}`);
-        const page = await invoke(route, "text/html;q=1.0, text/markdown;q=0.2");
-        assert(page.status === 200 && (await page.text()) === htmlFile, `Wrong HTML index at ${route}`);
-      }
-    }
-  }
-
-  const mdPreferred = await invoke("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5");
-  assert(
-    mdPreferred.status === 200 && (mdPreferred.headers.get("content-type") || "").includes("text/markdown"),
-    "Worker failed when text/markdown has higher q-value than text/html"
-  );
-
-  const json = await invoke("/docs/cli.json", "text/markdown");
-  assert(json.status === 200 && (json.headers.get("content-type") || "").includes("application/json"), "Worker should keep cli.json as JSON");
-
-  const missing = await invoke("/docs/nonexistent", "text/markdown");
-  assert(missing.status === 404 && (await missing.text()).includes("llms.txt"), "Worker 404 Markdown guidance failed");
+function matchesPage(received: string, page: string, base: string) {
+  if (received === page) return true;
+  const end = page.lastIndexOf("</body>");
+  if (base !== deployed || end < 0 || received.length <= page.length) return false;
+  const extra = received.slice(end, end + received.length - page.length);
+  const rest = extra.replace(/<script\b.*?<\/script>/gs, script =>
+    script.includes("/cdn-cgi/challenge-platform/") || script.includes("static.cloudflareinsights.com/beacon") ? "" : script);
+  return !rest.trim() && received === page.slice(0, end) + extra + page.slice(end);
 }
 
-async function checkServerAndRenderedGeometry(): Promise<void> {
-  const server = await serve(4197);
-  const base = "http://127.0.0.1:4197";
+async function checkWorker(base: string) {
+  const html = "text/html;q=1.0, text/markdown;q=0.2";
+  const md = "text/markdown";
+  const request = async (route: string, accept: string, type: string, status = 200) => {
+    const response = await fetch(new URL(route, base), { headers: { Accept: accept }, signal: AbortSignal.timeout(15000) });
+    const label = route + " (" + accept + ")";
+    assert(response.status === status, label + " returned " + response.status);
+    assert(response.headers.get("content-type")?.startsWith(type), label + " should return " + type);
+    if (type === md || type === "text/html") {
+      assert(response.headers.get("vary")?.toLowerCase().split(/,\s*/).includes("accept"), label + " must vary by Accept");
+    }
+    return response;
+  };
+  for (const dir of ["", "/ko", "/docs", "/ko/docs", "/docs/cli", "/ko/docs/reviewing"]) {
+    const canonical = dir + (dir.endsWith("/docs") ? "/index.md" : dir.includes("/docs/") ? ".md" : "/llms.txt");
+    const expected = fs.readFileSync(path.join(DIST, canonical), "utf8");
+    const page = fs.readFileSync(path.join(DIST, dir, "index.html"), "utf8");
+    for (const route of new Set([dir || "/", dir + "/", dir + "/.md", (dir || "/index") + ".md"])) {
+      const doc = await request(route, md, md);
+      assert(doc.headers.get("link") === "<" + canonical + '>; rel="canonical"', "Wrong canonical link at " + route);
+      assert(await doc.text() === expected, "Wrong Markdown at " + route);
+      const received = await (await request(route, html, "text/html")).text();
+      assert(matchesPage(received, page, base), "Wrong HTML at " + route);
+    }
+  }
+  const direct = await request("/docs/cli.md", "text/html", md);
+  const preferred = await request("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5", md);
+  assert(await direct.text() === await preferred.text(), "Direct and negotiated CLI guides differ");
+  const json = await request("/docs/cli.json", md, "application/json");
+  assert(await json.text() === fs.readFileSync(path.join(DIST, "docs/cli.json"), "utf8"), "Wrong CLI manifest");
+  const missing = await request("/docs/nonexistent", md, md, 404);
+  assert((await missing.text()).includes("llms.txt"), "Missing guide should point to the index");
+  for (const dir of ["client", "styles"]) {
+    for (const file of walk(path.join(DIST, dir))) {
+      const route = "/" + path.relative(DIST, file);
+      const asset = await request(route, "*/*", file.endsWith(".css") ? "text/css" : "text/javascript");
+      assert(await asset.text() === fs.readFileSync(file, "utf8"), "Wrong asset at " + route);
+    }
+  }
+}
 
+async function checkRenderedGeometry(base: string) {
+  const swiftc = "/usr/bin/xcrun";
+  if (process.platform === "darwin" && fs.existsSync(swiftc)) {
+    const probeSrc = path.join(__dirname, "Probe.swift");
+    const probeBin = path.join(ROOT, "target/site-geometry-probe");
+    fs.mkdirSync(path.dirname(probeBin), { recursive: true });
+    const script = buildSync({
+      entryPoints: [path.join(__dirname, "browser-check.ts")],
+      write: false,
+      bundle: true,
+      format: "iife",
+      globalName: "page",
+      target: "es2022",
+    }).outputFiles[0].text;
+    execFileSync(swiftc, ["swiftc", probeSrc, "-o", probeBin], { stdio: "pipe" });
+    const checks: readonly (readonly [string, number, boolean])[] = [
+      ["/", 1440, false],
+      ["/", 1440, true],
+      ["/", 390, false],
+      ["/ko/", 1440, true],
+      ["/ko/", 390, false],
+      ["/", 320, false],
+      ["/ko/", 860, false],
+      ["/docs/", 1440, false],
+      ["/ko/docs/", 390, true],
+      ["/docs/install/", 320, false],
+      ["/ko/docs/recording/", 390, false],
+      ["/docs/recording/", 1440, false],
+      ["/docs/reviewing/", 1440, false],
+      ["/docs/reviewing/", 1440, true],
+      ["/docs/reviewing/", 390, false],
+      ["/ko/docs/reviewing/", 1440, false],
+      ["/docs/host-events/", 1440, false],
+      ["/ko/docs/host-events/", 390, false],
+      ["/docs/architecture/", 1440, false],
+      ["/docs/measurements/", 1440, false],
+      ["/ko/docs/measurements/", 390, false],
+      ["/docs/measurements/", 320, true],
+      ["/ko/docs/cli/", 1440, false],
+      ["/docs/cli/", 390, false],
+      ["/ko/docs/cli/", 390, true],
+      ["/demo/compare/comparison.html", 1280, false],
+      ["/demo/compare/comparison.ko.html", 390, false],
+    ];
+    for (const [route, width, noJs] of checks) {
+      const probeArgs = [`${base}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
+      const probe = promisify(execFile)(probeBin, probeArgs);
+      probe.child.stdin?.end(`${script}\nreturn await page.check(noJs);`);
+      const { stdout } = await probe;
+      assert(stdout.trim() === "ok", `Browser checks failed at ${route} (${width}px)`);
+    }
+    fs.rmSync(probeBin, { force: true });
+  }
+}
+
+if (process.argv[2] === "--deployed") {
+  await checkWorker(deployed);
+  console.log("Deployed guides, styles and scripts match this build.");
+} else {
+  await checkStaticAndFalsifiability();
+  const server = fork(new URL("./serve.ts", import.meta.url), { cwd: SITE });
+  const closed = once(server, "exit");
   try {
-    const mdRes = await fetch(`${base}/ko/docs/reviewing/`, {
-      headers: { Accept: "text/markdown" },
-    });
-    assert(mdRes.status === 200 && (mdRes.headers.get("content-type") || "").includes("text/markdown"), "Expected Korean markdown");
-    assert((await mdRes.text()).includes("# 다시 보기와 공유"), "Unexpected Korean markdown body");
-
-    const rootMdRes = await fetch(`${base}/`, {
-      headers: { Accept: "text/markdown" },
-    });
-    assert(rootMdRes.status === 200 && (await rootMdRes.text()).includes("# spkaloud"), "Expected llms.txt at /");
-
-    const swiftc = "/usr/bin/xcrun";
-    if (process.platform === "darwin" && fs.existsSync(swiftc)) {
-      const probeSrc = path.join(__dirname, "Probe.swift");
-      const probeBin = path.join(ROOT, "target/site-geometry-probe");
-      fs.mkdirSync(path.dirname(probeBin), { recursive: true });
-      const script = buildSync({
-        entryPoints: [path.join(__dirname, "browser-check.ts")],
-        write: false,
-        bundle: true,
-        format: "iife",
-        globalName: "page",
-        target: "es2022",
-      }).outputFiles[0].text;
-      execFileSync(swiftc, ["swiftc", probeSrc, "-o", probeBin], { stdio: "pipe" });
-      const checks: readonly (readonly [string, number, boolean])[] = [
-        ["/", 1440, false],
-        ["/", 1440, true],
-        ["/", 390, false],
-        ["/ko/", 1440, true],
-        ["/ko/", 390, false],
-        ["/", 320, false],
-        ["/ko/", 860, false],
-        ["/docs/", 1440, false],
-        ["/ko/docs/", 390, true],
-        ["/docs/install/", 320, false],
-        ["/ko/docs/recording/", 390, false],
-        ["/docs/recording/", 1440, false],
-        ["/docs/reviewing/", 1440, false],
-        ["/docs/reviewing/", 1440, true],
-        ["/docs/reviewing/", 390, false],
-        ["/ko/docs/reviewing/", 1440, false],
-        ["/docs/host-events/", 1440, false],
-        ["/ko/docs/host-events/", 390, false],
-        ["/docs/architecture/", 1440, false],
-        ["/docs/measurements/", 1440, false],
-        ["/ko/docs/measurements/", 390, false],
-        ["/docs/measurements/", 320, true],
-        ["/ko/docs/cli/", 1440, false],
-        ["/docs/cli/", 390, false],
-        ["/ko/docs/cli/", 390, true],
-        ["/demo/compare/comparison.html", 1280, false],
-        ["/demo/compare/comparison.ko.html", 390, false],
-      ];
-      for (const [route, width, noJs] of checks) {
-        const probeArgs = [`${base}${route}`, String(width), ...(noJs ? ["nojs"] : [])];
-        const probe = promisify(execFile)(probeBin, probeArgs);
-        probe.child.stdin?.end(`${script}\nreturn await page.check(noJs);`);
-        const { stdout } = await probe;
-        assert(stdout.trim() === "ok", `Browser checks failed at ${route} (${width}px)`);
-      }
-      fs.rmSync(probeBin, { force: true });
-    }
+    const [base] = await Promise.race([once(server, "message"), closed]);
+    assert(typeof base === "string", "The built Worker did not start");
+    const origin = new URL(base).origin;
+    await checkWorker(origin);
+    await checkRenderedGeometry(origin);
   } finally {
-    server.close();
-    server.closeAllConnections();
+    if (server.connected) server.disconnect();
+    await closed;
   }
+  console.log("Site links, bilingual guides, media, CLI, built Worker and WebKit interactions passed.");
 }
-
-await checkStaticAndFalsifiability();
-await checkCloudflareWorker();
-await checkServerAndRenderedGeometry();
-console.log("Site links, bilingual storage guides, media, CLI, Worker, and WebKit interactions passed.");

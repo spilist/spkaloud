@@ -6,8 +6,8 @@
   "scripts": {
     "typecheck": "rev-dep config run --lint-config && svelte-check --tsgo --tsconfig ./tsconfig.json --fail-on-warnings",
     "build": "node build.ts",
-    "check": "pnpm run typecheck && node build.ts && node scripts/check-site.ts",
-    "serve": "node scripts/serve.ts"
+    "check": "pnpm run typecheck && node build.ts && cf deploy --dry-run && node scripts/check-site.ts",
+    "serve": "cf deploy --dry-run && node scripts/serve.ts"
   },
   "devDependencies": {
     "@ast-grep/cli": "0.51.4",

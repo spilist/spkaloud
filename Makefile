@@ -179,12 +179,10 @@ site-assets: bundle target/render-controls
 site:
 	node site/build.ts
 site-check: site-lint
-	pnpm --dir site run typecheck
-	node site/build.ts
-	node site/scripts/check-site.ts
-	cd site && node_modules/.bin/cf deploy --dry-run
+	pnpm --dir site run check
 	@if test "$$(uname)" = Darwin; then node tests/Cleanup.ts 'site-geometry-probe http' site/scripts/check-site.ts; fi
 site-serve: site
-	node site/scripts/serve.ts
+	pnpm --dir site run serve
 site-deploy: site-check
-	cd site && node_modules/.bin/cf deploy
+	cd site && node_modules/.bin/cf deploy --prebuilt --no-provision
+	node site/scripts/check-site.ts --deployed

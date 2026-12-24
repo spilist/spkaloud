@@ -68,7 +68,7 @@ Many of these guards were also broken in a temporary copy to see the check fail.
 ## Checks beside someone using the Mac
 
 - **Tests never take the keyboard.** A fixture build never shows a window, activates the app or accepts keys. [Focus.swift](../native/Focus.swift) is the only file that activates the app, and `make check-focus` refuses activation anywhere else. The real activation path has no automated check, so open a review window by hand before a release.
-- **Tests never outlive their runner.** The capture fixture and the site probe exit when the process that started them ends. [Cleanup.ts](../tests/Cleanup.ts) holds a running check so that nothing in it can finish by itself, then closes and kills it. A process that stays alive fails the check.
+- **Tests never outlive their runner.** The capture fixture, site probe and Worker preview exit when their parent disconnects. [Cleanup.ts](../tests/Cleanup.ts) holds the check open, then interrupts it with SIGHUP and SIGKILL in separate runs. Any surviving child fails the check.
 - **Tests wait for conditions, not for time.** A slow Mac must not change a result. Wait until the expected state appears and use a time limit only to stop a hung test. When one event has to come before another, hold the later one back.
 - **Tests stay quiet.** Fixture builds hide the menu bar item and play about 80 dB below normal volume. They still open the audio device, because playback progress depends on it.
 
