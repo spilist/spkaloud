@@ -179,14 +179,13 @@ fn recording(input: archive::Recording) -> Result<Value> {
     let archive::Recording {
         dir,
         mut summary,
-        mut revision,
+        has_events,
     } = input;
     let dir = dir.canonicalize()?;
     let fields = summary.as_object_mut().context("Invalid manifest")?;
     fields.remove("external");
     let mut sound = fields.remove("audio").unwrap_or_default();
     summary["reviewCrop"] = Value::Null;
-    let events = dir.join("events.jsonl");
     summary["eventLog"] = Value::Null;
     let mut notes = Vec::new();
     if summary["droppedVideo"].as_u64().unwrap_or(0) > 0 {
@@ -227,21 +226,14 @@ fn recording(input: archive::Recording) -> Result<Value> {
     if summary["inputUnavailable"] == true {
         notes.push("inputUnavailable");
     }
-    if let Ok(log) = events.symlink_metadata()
-        && log.is_file()
-        && summary["eventBytes"]
-            .as_u64()
-            .is_none_or(|n| n == log.len())
-    {
-        revision.include(&log)?;
-        summary["eventLog"] = json!(events);
+    if has_events {
+        summary["eventLog"] = json!(dir.join("events.jsonl"));
         if interactions_measured(&summary) && summary["events"]["pointer"] == 0 {
             notes.push("noPointerEvents");
         }
     } else {
         notes.push("checkEventLog");
     }
-    summary["inputRevision"] = revision.finish().into();
     summary["video"] = json!(dir.join("recording.mp4"));
     summary["notes"] = json!(notes);
     Ok(summary)

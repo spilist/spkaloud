@@ -6,14 +6,16 @@ import Carbon.HIToolbox
 struct ReviewInput: Equatable {
     let id:String
     let revision:String
+    init?(_ id:String?, _ revision:String?) {
+        guard let id, !id.isEmpty, let revision, !revision.isEmpty else { return nil }
+        self.id = id
+        self.revision = revision
+    }
 }
 
 struct Response: Decodable {
     let inputRevision:String?
-    var reviewInput:ReviewInput? {
-        guard let id, let inputRevision else { return nil }
-        return ReviewInput(id:id,revision:inputRevision)
-    }
+    var reviewInput:ReviewInput? { ReviewInput(id,inputRevision) }
     let gapsMs:[[Int]]?
     let focusMs:Int?
     let intervalMs:Int?
@@ -125,9 +127,9 @@ struct Response: Decodable {
     private(set) var marking = false
     private var stopKey: EventHotKeyRef?
     private var phase: MenuPhase { menuPhase(busy:busy,active:active != nil) }
-    private var observed: String?
+    private var observed: ReviewInput?
     private var reviewable: Response? {
-        canReview(idle:phase == .idle,observed:observed,saved:latest?.id) ? latest : nil
+        canReview(idle:phase == .idle,observed:observed,saved:latest?.reviewInput) ? latest : nil
     }
     private var latest: Response?
     private var level: Int?
@@ -300,7 +302,7 @@ struct Response: Decodable {
         Task { [self] in
             let history = try? await run(["recent"])
             var entry:Response?
-            if let candidate { entry = try? await run(["inspect",candidate]) }
+            if let candidate { entry = try? await run(["inspect",candidate.id]) }
             guard expected == revision && !owned && phase == .idle else { return }
             populate(history?.recent ?? [])
             let newSave = entry != nil && self.latest == nil && candidate != nil
@@ -310,7 +312,7 @@ struct Response: Decodable {
                 let warning = !(entry?.notes ?? []).isEmpty
                 button.image = NSImage(systemSymbolName:warning ? "exclamationmark.triangle" : "checkmark.circle.fill",accessibilityDescription:button.toolTip)
                 DispatchQueue.main.asyncAfter(deadline:.now()+2) { [weak self] in
-                    guard let self, phase == .idle, reviewable?.id == candidate else { return }
+                    guard let self, phase == .idle, reviewable?.reviewInput == candidate else { return }
                     tick()
                 }
             }
@@ -381,8 +383,8 @@ struct Response: Decodable {
 
     private func update(_ response: Response?) {
         if response?.id != active?.id {
-            if let id = response?.id {
-                observed = id
+            if response?.id != nil {
+                observed = nil
                 latest = nil
                 problem = nil
             }
@@ -558,6 +560,7 @@ struct Response: Decodable {
         for row in menu.items where row.action == #selector(start(_:)) { row.isEnabled = !setting && !exporting }
         copyEntry?.isHidden = reviewable == nil
         copyEntry?.isEnabled = !exporting
+        copyEntry?.representedObject = reviewable?.reviewInput
         lastEntry?.isHidden = reviewable == nil
         lastEntry?.isEnabled = !exporting
         lastEntry?.subtitle = nil
@@ -607,7 +610,7 @@ struct Response: Decodable {
             copy.isAlternate = true
             copy.keyEquivalentModifierMask = .option
             copy.target = self
-            copy.representedObject = row
+            copy.representedObject = row.reviewInput
         }
         list.delegate = self
         recentEntry?.toolTip = label("⌥ 키를 누르면 원본 검토 요청을 복사합니다","Hold ⌥ to copy an original review request")
@@ -618,7 +621,10 @@ struct Response: Decodable {
 
     @objc private func selectRecent(_ sender:NSMenuItem) {
         guard let row = sender.representedObject as? Recent else { return }
-        if row.durationMs != nil { reviewFile(row.id); return }
+        if row.durationMs != nil {
+            if let input = row.reviewInput { reviewFile(input.id,expected:input) }
+            return
+        }
         guard phase == .idle && !exporting else { return }
         let save = NSSavePanel()
         save.title = label("재생 가능한 부분을 새 파일로 복구","Recover Playable Portion to a New File")
@@ -647,26 +653,35 @@ struct Response: Decodable {
     }
 
     @objc private func openLast() {
-        if let id = reviewable?.id { reviewFile(id) }
+        if let input = reviewable?.reviewInput { reviewFile(input.id,expected:input) }
     }
 
     @objc private func copyOriginal(_ sender:NSMenuItem) {
-        let chosen = (sender.representedObject as? Recent)?.id
-        guard let id = chosen ?? reviewable?.id, phase == .idle, !exporting else { return }
+        guard let input = sender.representedObject as? ReviewInput, phase == .idle, !exporting else { return }
         exporting = true
         describeLast()
         Task {
             defer { exporting = false; describeLast() }
-            do {
-                let entry = try await run(["inspect",id])
-                guard entry.id == id,
-                      canReview(idle:phase == .idle,observed:chosen ?? reviewable?.id,saved:entry.id), let path = entry.video else { return }
-                copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path,includesAudio:entry.microphone == true)
-            } catch { alert(error.localizedDescription) }
+            do { try await copyVerified(input) } catch { alert(error.localizedDescription) }
         }
     }
 
-    private func copyRequest(_ output:String, includesAudio:Bool, audioOnly:Bool = false) {
+    private func verify(_ input:ReviewInput, _ response:Response) throws {
+        guard canReview(idle:phase == .idle,observed:input,saved:response.reviewInput) else {
+            throw Failure(label("선택한 녹화를 확인할 수 없습니다. 최근 녹화에서 다시 선택하세요.",
+                                "Couldn’t verify the selected recording. Choose it again in Recent Recordings."))
+        }
+    }
+
+    func copyVerified(_ input:ReviewInput) async throws {
+        let entry = try await run(["inspect",input.id])
+        try verify(input,entry)
+        guard let path = entry.video else { throw Failure(label("녹화를 찾지 못했습니다.","Recording unavailable.")) }
+        try copyRequest(URL(fileURLWithPath:path).deletingLastPathComponent().path,
+                        includesAudio:entry.microphone == true,revision:input.revision)
+    }
+
+    private func copyRequest(_ output:String, includesAudio:Bool, audioOnly:Bool = false, revision:String? = nil) throws {
         let request:String
         if audioOnly {
             request = label(
@@ -674,13 +689,24 @@ struct Response: Decodable {
                 "Listen to this local audio file only. Keep it offline. Summarize feedback with timestamps and distinguish what cannot be verified without the screen or events.")
         } else {
             let task = includesAudio ? label("실제로 들리는 말과 전후 화면","audible feedback and surrounding frames") : label("화면 변화","visible changes on screen")
-            let review = label(
+            request = label(
                 "이 Mac에서 아래 자료만 검토해 줘. 외부로 전송하지 마. spka review로 구간마다 \(task)를 확인하고 문제별 시각과 spka open 명령을 알려 줘. 건너뛴 구간과 확인하지 못한 내용은 구분해 줘. 수정 후 같은 동작을 재현해 비교해 줘.",
                 "Review only this local input offline. Use spka review to check \(task) on each page. Cite times, spka open commands and any gaps. After a fix, reproduce the interaction and compare.")
-            request = review+"\n"+label("로컬 CLI 경로","Local CLI path")+" · "+cli.path
+        }
+        let input:String
+        if let revision {
+            let args = [cli.path,"review",output,"--if-revision",revision,"--all"]
+            let json = try JSONSerialization.data(withJSONObject:args,options:.withoutEscapingSlashes)
+            input = label("아래 인수에 --out과 새 비공개 폴더 경로를 추가하세요. 확인에 실패하면 중단하세요.",
+                          "Append --out and a new private directory to these arguments. Stop if verification fails.")
+                + "\n" + String(decoding:json,as:UTF8.self)
+        } else if audioOnly {
+            input = output
+        } else {
+            input = label("로컬 CLI 경로","Local CLI path")+" · "+cli.path+"\n"+output
         }
         pasteboard.clearContents()
-        if !pasteboard.setString(request+"\n"+output,forType:.string) {
+        if !pasteboard.setString(request+"\n"+input,forType:.string) {
             alert(label("복사하지 못했습니다.","Couldn’t copy the request."))
         }
     }
@@ -691,24 +717,25 @@ struct Response: Decodable {
               let output = result.output, output == choice.path, let audio = result.includesAudio else {
             throw Failure(label("저장 결과를 확인하지 못했습니다. 저장 위치를 확인하세요.","Couldn’t verify the saved excerpt. Check the destination."))
         }
-        if choice.copy { copyRequest(output,includesAudio:audio,audioOnly:choice.args[0] == "audio") }
+        if choice.copy { try copyRequest(output,includesAudio:audio,audioOnly:choice.args[0] == "audio") }
         return URL(fileURLWithPath:output)
     }
 
-    func timeline(_ id:String) async throws -> Response? {
+    func timeline(_ id:String, expected:ReviewInput? = nil) async throws -> Response? {
         let summary = try await run(["timeline",id])
+        if let expected { try verify(expected,summary) }
         guard canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return nil }
         return summary
     }
 
-    private func reviewFile(_ id:String) {
+    private func reviewFile(_ id:String, expected:ReviewInput? = nil) {
         guard phase == .idle && !exporting else { return }
         exporting = true
         describeLast()
         Task {
             defer { exporting = false; describeLast() }
             do {
-                guard let summary = try await timeline(id) else { return }
+                guard let summary = try await timeline(id,expected:expected) else { return }
                 try await present(summary)
             } catch { alert(error.localizedDescription) }
         }
@@ -752,7 +779,8 @@ struct Response: Decodable {
         render()
         Task {
             do {
-                _ = try await run(args)
+                let result = try await run(args)
+                if result.id == active?.id { observed = result.reviewInput }
             } catch {
                 observed = nil
                 problem = (error as? CaptureIssue) ?? (active == nil ? .failed : .interrupted)
@@ -783,8 +811,9 @@ struct Response: Decodable {
         render()
         Task {
             do {
-                _ = try await run(["stop",id])
+                let result = try await run(["stop",id])
                 if !owned && active?.id == id {
+                    if result.id == id { observed = result.reviewInput }
                     busy = false
                     update(nil)
                     refresh()

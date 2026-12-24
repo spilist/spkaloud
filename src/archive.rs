@@ -10,7 +10,7 @@ use std::{
 };
 
 #[derive(Default)]
-pub struct Revision(Sha256);
+struct Revision(Sha256);
 
 impl Revision {
     fn recording(movie: &fs::Metadata, manifest: &fs::Metadata) -> Result<Self> {
@@ -20,7 +20,7 @@ impl Revision {
         Ok(revision)
     }
 
-    pub fn include(&mut self, m: &fs::Metadata) -> Result<()> {
+    fn include(&mut self, m: &fs::Metadata) -> Result<()> {
         ensure!(m.is_file(), "Expected a regular input file");
         let stamp = [
             m.dev(),
@@ -35,7 +35,7 @@ impl Revision {
         Ok(())
     }
 
-    pub fn finish(self) -> String {
+    fn finish(self) -> String {
         format!("{:x}", self.0.finalize())
     }
 }
@@ -115,7 +115,7 @@ pub fn publish(dir: &Path, partial: &Path, log: &File, mut summary: Value) -> Re
 pub struct Recording {
     pub dir: PathBuf,
     pub summary: Value,
-    pub revision: Revision,
+    pub has_events: bool,
 }
 
 pub fn open(root: &Path, id: &str) -> Result<Recording> {
@@ -134,8 +134,8 @@ pub fn manifest(dir: PathBuf) -> Result<Recording> {
     let metadata = path
         .symlink_metadata()
         .context("Recording missing or incomplete")?;
-    let revision = Revision::recording(&file, &metadata)?;
-    let summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
+    let mut revision = Revision::recording(&file, &metadata)?;
+    let mut summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
     ensure!(
         crate::policy::complete(
             summary["durationMs"].as_u64().unwrap_or_default(),
@@ -144,10 +144,24 @@ pub fn manifest(dir: PathBuf) -> Result<Recording> {
         ),
         "Recording missing or incomplete"
     );
+    let events = dir
+        .join("events.jsonl")
+        .symlink_metadata()
+        .ok()
+        .filter(|log| {
+            log.is_file()
+                && summary["eventBytes"]
+                    .as_u64()
+                    .is_none_or(|n| n == log.len())
+        });
+    if let Some(log) = &events {
+        revision.include(log)?;
+    }
+    summary["inputRevision"] = revision.finish().into();
     Ok(Recording {
         dir,
         summary,
-        revision,
+        has_events: events.is_some(),
     })
 }
 
@@ -242,7 +256,7 @@ pub fn recent(root: &Path) -> Result<()> {
                 });
                 Some(
                     json!({"id":id,"durationMs":ms,"bytes":s["bytes"],"scope":s["scope"],
-                    "levels":levels,"previewMs":preview}),
+                    "levels":levels,"previewMs":preview,"inputRevision":s["inputRevision"]}),
                 )
             } else {
                 interrupted(root, &id).ok().map(|_| json!({"id":id}))

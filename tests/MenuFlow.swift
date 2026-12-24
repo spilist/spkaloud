@@ -123,11 +123,16 @@ import AVFoundation
             precondition(last.items[lastIndex].subtitle!.contains(details))
             await click(label("원본 검토 요청 복사","Copy Original Review Request"))
             await waitUntil { delegate.pasteboard.string(forType:.string) != nil }
-            precondition(delegate.pasteboard.string(forType:.string)?.hasSuffix("/"+selection.id) == true)
+            let original = delegate.pasteboard.string(forType:.string)!.split(separator:"\n").last!
+            let args = try! JSONDecoder().decode([String].self,from:Data(original.utf8))
+            let input = selection.reviewInput!
+            precondition(args.count == 6 && args[0].hasSuffix("/spka") && args[1] == "review")
+            precondition(args[2].hasSuffix("/"+selection.id) && args.suffix(3) == ["--if-revision",input.revision,"--all"])
+            precondition(history.items[index].submenu!.items[1].representedObject as? ReviewInput == input)
             delegate.pasteboard.clearContents()
             let preview = await selection.thumbnail(in:URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!))
             precondition(preview != nil)
-            let summary = try! await delegate.timeline(selection.id)!
+            let summary = try! await delegate.timeline(selection.id,expected:input)!
             let picker = RangePicker(summary)!
             let panel = picker.panel
             precondition(summary.bytes == selection.bytes && panel.subtitle == details)
@@ -202,11 +207,27 @@ import AVFoundation
             precondition(saved.path == destination && FileManager.default.fileExists(atPath:destination))
             let request = delegate.pasteboard.string(forType:.string)!
             precondition(request.contains(label("실제로 들리는 말","audible feedback")))
-            precondition(request.hasSuffix("\n"+destination) && !request.contains(selection.id))
+            precondition(request.hasSuffix("\n"+destination) && !request.contains(selection.id) && !request.contains(input.revision))
             let wav = destination+".wav"
             let sound = try! await delegate.save(picker.input,(["audio",selection.id,"100","500",wav],wav,true))
             let audioRequest = delegate.pasteboard.string(forType:.string)!
             precondition(sound.path == wav && audioRequest.hasSuffix("\n"+wav) && !audioRequest.contains("spka review"))
+            let originalLog = URL(fileURLWithPath:summary.eventLog!)
+            let savedLog = try! Data(contentsOf:originalLog)
+            try! savedLog.write(to:originalLog,options:.atomic)
+            let before = delegate.pasteboard.changeCount
+            do {
+                try await delegate.copyVerified(input)
+                preconditionFailure("A replacement was copied from a stale menu")
+            } catch is Failure {
+                precondition(delegate.pasteboard.changeCount == before)
+            } catch { preconditionFailure(error.localizedDescription) }
+            do {
+                _ = try await delegate.timeline(selection.id,expected:input)
+                preconditionFailure("A replacement was opened from a stale menu")
+            } catch is Failure {} catch { preconditionFailure(error.localizedDescription) }
+            let fresh = try! await delegate.timeline(selection.id)!.reviewInput!
+            precondition(fresh.id == input.id && fresh.revision != input.revision)
             try! await checkPlayback(delegate)
             delegate.pasteboard.releaseGlobally()
             let external = Process()
@@ -218,6 +239,9 @@ import AVFoundation
             _ = await find(label("앱…","Application…"))
             external.waitUntilExit()
             guard external.terminationStatus == 0 else { exit(5) }
+            let (stopped,stoppedIndex) = await find(label("원본 검토 요청 복사","Copy Original Review Request"))
+            let stoppedInput = stopped.items[stoppedIndex].representedObject as! ReviewInput
+            precondition(stoppedInput.id != input.id)
             await click(microphone)
             _ = await find(microphone,state:.off)
             print("Menu completed")
