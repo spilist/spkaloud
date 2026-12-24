@@ -202,7 +202,7 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     cliJson.version === cargoVersion,
     `cli.json version (${cliJson.version}) drifted from Cargo.toml (${cargoVersion}); run make site-assets`
   );
-  for (const feature of ["annotation-outcomes", "export-if-revision"]) {
+  for (const feature of ["annotation-outcomes", "export-if-revision", "compare-if-revision"]) {
     assert(cliJson.capabilities.includes(feature), `Missing ${feature} in cli.json`);
   }
   assert(cliJson.sample.inspect.inputRevision === "LOCAL_INPUT_REVISION", "Machine-specific input revision in cli.json");

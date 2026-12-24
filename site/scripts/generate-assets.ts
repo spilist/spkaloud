@@ -27,7 +27,7 @@ function save(name: string, ...args: string[]) {
 }
 
 function scrub(this: unknown, key: string, value: unknown) {
-  if (key === "inputRevision" || (Array.isArray(this) && this[Number(key) - 1] === "--if-revision")) return "LOCAL_INPUT_REVISION";
+  if (key.endsWith("Revision") || (Array.isArray(this) && this[Number(key) - 1] === "--if-revision")) return "LOCAL_INPUT_REVISION";
   return typeof value === "string" ? value.replaceAll(at("assets"), "./site/assets").replaceAll(root, ".") : value;
 }
 
@@ -104,7 +104,8 @@ writeFileSync(at("before-session/manifest.json"), `${JSON.stringify({
   microphone: false,
   bytes: statSync(at("before-session/recording.mp4")).size,
 })}\n`);
-const pair = ["compare", at("before-session"), at("after-session"), "--event", "closePreview", "--out"];
+const preview = json(spka, ["compare", at("before-session"), at("after-session"), "--event", "closePreview"]);
+const pair = preview.next.slice(0, -1);
 process.env.LC_ALL = "C";
 const comparison = save("compare.json", ...pair, join(demo, "compare"));
 process.env.LC_ALL = "ko_KR.UTF-8";

@@ -22,6 +22,7 @@ export const faults: Record<string, Record<string, Fault>> = {
   },
   Export: {
     ReviewedInput: ["chosen = None /\\ revision = observed", "chosen = None"],
+    StartedInput: ["revision = chosen", "revision[1] = chosen[1]"],
     UnchangedExcerpt: ["published = None /\\ revision = started", "published = None /\\ revision[2] = started[2]"],
     MatchingReceipt: ["receipt # None /\\ receipt = chosen", "receipt # None"],
   },

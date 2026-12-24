@@ -263,7 +263,7 @@ Find the moment
   spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
   spka review INPUT [--crop pick|X,Y,W,H] [--if-revision VALUE] [START END] [--at TIME] [--all] [[--flac] --out DIR]    One minute at a time
   spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [--if-revision VALUE] [START END] [--requests]
-  spka compare BEFORE AFTER [--event KIND | TIME_BEFORE TIME_AFTER] [--out NEW_FOLDER]
+  spka compare BEFORE AFTER [--if-revision BEFORE_REV AFTER_REV] [--event KIND | TIME_BEFORE TIME_AFTER] [--out NEW_FOLDER]
 
 Save only what you need
   spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav
