@@ -2,7 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { wantsMarkdown, markdownTarget, markdownNotFound } from "../worker/negotiate.ts";
+import { wantsMarkdown, markdownTarget, markdownNotFound, pagePath } from "../worker/negotiate.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, "../dist");
@@ -23,7 +23,7 @@ const MIME: Record<string, string> = {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://127.0.0.1");
-  let rel = decodeURIComponent(url.pathname);
+  let rel = pagePath(decodeURIComponent(url.pathname));
   const mdMode = wantsMarkdown(req.headers.accept);
   let canonicalLink: string | null = null;
 

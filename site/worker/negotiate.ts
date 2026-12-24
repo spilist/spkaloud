@@ -22,14 +22,19 @@ export function wantsMarkdown(acceptHeader: string | undefined = ""): boolean {
   return false;
 }
 
+export const indexRoutes: Record<string, string> = {
+  "/index.md": "/",
+  "/ko.md": "/ko/",
+  "/docs.md": "/docs/",
+  "/ko/docs.md": "/ko/docs/",
+};
+
+export function pagePath(pathname: string): string {
+  return pathname.endsWith("/.md") ? pathname.slice(0, -3) : indexRoutes[pathname] ?? pathname;
+}
+
 export function markdownTarget(pathname: string): string | null {
-  let clean = pathname;
-  if (clean.endsWith("/.md")) {
-    clean = clean.slice(0, -"/.md".length) || "/";
-  } else if (clean === "/ko.md") {
-    clean = "/ko";
-  }
-  clean = clean.replace(/\/+$/, "") || "/";
+  const clean = pathname.replace(/\/+$/, "") || "/";
   if (clean === "/") return "/llms.txt";
   if (clean === "/ko") return "/ko/llms.txt";
   if (clean === "/docs") return "/docs/index.md";

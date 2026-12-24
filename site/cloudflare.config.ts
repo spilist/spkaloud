@@ -1,4 +1,5 @@
 import { bindings, defineConfig } from "cf/config";
+import { indexRoutes } from "./worker/negotiate.ts";
 
 export default defineConfig({
   worker: {
@@ -12,7 +13,7 @@ export default defineConfig({
     assets: {
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
-      runWorkerFirst: ["/", "/.md", "/index.md", "/ko", "/ko/", "/ko.md", "/ko/.md", "/docs", "/docs/*", "/ko/docs", "/ko/docs/*"],
+      runWorkerFirst: ["/", "/.md", "/ko", "/ko/", "/ko/.md", "/docs", "/docs/*", "/ko/docs", "/ko/docs/*", ...Object.keys(indexRoutes)],
     },
   },
 });
