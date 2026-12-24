@@ -85,19 +85,9 @@ function checkExample() {
 
 async function checkVideo(video: HTMLVideoElement) {
   requirePage(video.paused && !video.autoplay && video.controls, "Unexpected playback on load");
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Video readiness ${video.readyState}/${video.networkState}, ${video.currentSrc}`)), 30_000);
-    video.onloadeddata = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    video.onerror = () => reject(new Error(`Video load failed for ${video.src}`));
-    video.preload = "auto";
-    video.muted = true;
-    video.load();
-    video.play().then(() => video.pause(), reject);
-  });
-  requirePage(video.videoWidth && video.duration > 0, "No decoded video frame");
+  video.preload = "metadata";
+  await until(() => video.readyState >= HTMLMediaElement.HAVE_METADATA, `Video did not load ${video.currentSrc || video.src}`);
+  requirePage(video.videoWidth && video.duration > 0, "Video has no picture or length");
 }
 
 async function checkCopy(lastLine: string, scope: ParentNode = document) {

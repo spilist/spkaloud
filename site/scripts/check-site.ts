@@ -5,6 +5,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { serve } from "./serve.ts";
+import config from "../cloudflare.config.ts";
 import worker from "../worker/index.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,11 +82,11 @@ function checkAssetsAndMedia(htmlFiles: string[]): void {
       try {
         const videoStream = execFileSync(
           ffprobe,
-          ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height", "-of", "csv=p=0", asset],
+          ["-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height,nb_read_frames", "-of", "csv=p=0", asset],
           { encoding: "utf8" }
         ).trim();
-        const [codec, w, h, pixFmt] = videoStream.split(",");
-        assert(codec === "h264" && pixFmt === "yuv420p" && Number(w) > 0 && Number(h) > 0, `Invalid MP4 stream in ${name}: ${videoStream}`);
+        const [codec, w, h, pixFmt, frames] = videoStream.split(",");
+        assert(codec === "h264" && pixFmt === "yuv420p" && Number(w) > 0 && Number(h) > 0 && Number(frames) > 0, `Invalid MP4 stream in ${name}: ${videoStream}`);
         const audioStreams = execFileSync(
           ffprobe,
           ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", asset],
@@ -283,6 +284,7 @@ async function checkCloudflareWorker(): Promise<void> {
     return new Response(fs.readFileSync(filePath), { status: 200, headers: { "Content-Type": ct } });
   };
   const invoke = (pathname: string, accept?: string) => {
+    assert(config.worker.assets.runWorkerFirst.some((path) => path.endsWith("*") ? pathname.startsWith(path.slice(0, -1)) : path === pathname), `Cloudflare serves ${pathname} without the Worker`);
     const request = new Request(`https://spkaloud.stdy.blog${pathname}`, {
       headers: accept ? { Accept: accept } : {},
     });
@@ -313,8 +315,12 @@ async function checkCloudflareWorker(): Promise<void> {
   const zoneRewritten = await invoke("/docs/cli/.md", "text/markdown");
   assert(zoneRewritten.status === 200 && (await zoneRewritten.text()).includes("# CLI Reference"), "Zone-rewritten /docs/cli/.md failed");
 
-  const rootRewritten = await invoke("/.md", "text/markdown");
-  assert(rootRewritten.status === 200 && (await rootRewritten.text()).includes("# spkaloud"), "Zone-rewritten /.md failed");
+  for (const path of ["/.md", "/index.md"]) {
+    const rootRewritten = await invoke(path, "text/markdown");
+    assert(rootRewritten.status === 200 && (await rootRewritten.text()).includes("# spkaloud"), `Zone-rewritten ${path} failed`);
+    const rootHtml = await invoke(path, "text/html;q=1.0, text/markdown;q=0.2");
+    assert(rootHtml.status === 200 && (rootHtml.headers.get("content-type") || "").includes("text/html"), `${path} ignored the HTML preference`);
+  }
 
   const mdPreferred = await invoke("/docs/cli/", "text/markdown;q=0.9, text/html;q=0.5");
   assert(
