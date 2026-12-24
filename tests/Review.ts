@@ -116,6 +116,22 @@ function checkPages() {
   assert.ok(!JSON.stringify(pages).includes("hidden payload"));
   assert.ok(!("userNotes" in compact));
   assert.ok(first.next.includes("--all"));
+  const revision = json(spka, ["inspect", input]).inputRevision;
+  const guard = ["--if-revision", revision];
+  assert.equal(first.source.inputRevision, revision);
+  assert.equal(json(spka, first.next).reused, true);
+  assert.deepEqual(json(spka, compact.requests), report);
+  assert.equal(output(spka, first.events), output(spka, ["events", input, ...first.contextMs.map(String)]));
+  const events = at("review/events.jsonl");
+  assert.equal(output(spka, ["events", input, ...guard]), output(spka, ["events", input]));
+  writeFileSync(events, text(events).replace("Shortcut", "Replaced"));
+  for (const link of [first.next, first.events, compact.requests]) {
+    assert.ok(rejects(spka, link).includes("Recording changed"));
+  }
+  assert.ok(rejects(spka, ["events", input, ...guard]).includes("Recording changed"));
+  assert.ok(rejects(spka, ["review", input, "--out", at("pages")]).includes("another recording"));
+  assert.ok(rejects(spka, ["review", input, ...guard, "--all", "--out", at("stale")]).includes("Recording changed"));
+  assert.ok(!existsSync(at("stale")));
   for (const page of pages) {
     const saved = JSON.parse(text(page.manifest));
     assert.ok(!("userNotes" in saved) && !("hostReport" in saved));

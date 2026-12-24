@@ -280,15 +280,14 @@ pub fn project_note(row: &mut Value, origin: u64, stop: u64) {
     }
 }
 
-pub fn events(root: &Path, id: &str, from: u64, to: u64) -> Result<()> {
-    let summary = read(root, id)?;
+pub fn events(summary: &Value, from: u64, to: u64) -> Result<()> {
     let mut out = BufWriter::new(std::io::stdout().lock());
-    visit(&summary, from, to, |mut row, _| {
+    visit(summary, from, to, |mut row, _| {
         project_note(&mut row, 0, to);
         Ok(writeln!(out, "{row}")?)
     })?;
     out.flush()?;
-    Ok(())
+    check_revision(summary, "reading events")
 }
 
 pub fn visit(
@@ -547,12 +546,17 @@ pub fn export(
     destination: &Path,
     expected: Option<&str>,
 ) -> Result<()> {
+    let summary = read_expected(root, id, expected)?;
+    write_excerpt(&summary, kind, from, to, destination)
+}
+
+pub fn read_expected(root: &Path, id: &str, expected: Option<&str>) -> Result<Value> {
     let summary = read(root, id)?;
     ensure!(
         expected.is_none_or(|key| summary["inputRevision"] == key),
-        "Recording changed. Reopen it before saving."
+        "Recording changed. Reopen it before continuing."
     );
-    write_excerpt(&summary, kind, from, to, destination)
+    Ok(summary)
 }
 
 fn write_excerpt(

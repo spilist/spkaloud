@@ -4,6 +4,8 @@ Each promise in a `.cfg` file has one deliberate fault in [ModelFaults.ts](../to
 
 Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The arrow verbs, rules, confusable names, reasons for each need and choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
+[Review.ts](../tests/Review.ts) replaces a note with the same number of bytes while keeping the movie unchanged. It checks that a continuation, a pinned event read and reuse of the output folder refuse the changed input. Revision checks use file metadata and do not lock the files.
+
 ## Promises for a person to judge
 
 A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or an invariant of a TLA+ model.
