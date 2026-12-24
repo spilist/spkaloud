@@ -9,7 +9,9 @@ Run from the repository root after the [setup](../docs/Development.md#set-up) or
 | `make site-assets` | Rebuild synthetic media, both offline reports and CLI samples on macOS. |
 | `make site` | Generate `site/dist` from the committed assets and source documents. |
 | `make site-serve` | Preview the built Worker and its assets at [localhost](http://127.0.0.1:4173). |
-| `make site-check` | Check types, links, example outputs, media and bilingual responses from that preview. On macOS this also drives WebKit at 320, 390, 860 and 1440 px. |
+| `make site-check` | Check types, links, example outputs, media and bilingual responses from that preview. Run the same browser scenarios from 320 to 1440 px. |
+
+On macOS the check uses the system WebKit. On Linux, run `pnpm --dir site exec playwright-core install --with-deps --only-shell webkit chromium` once. CI uses both browsers on Linux.
 
 The site check runs Oxlint and Stylelint, validates import boundaries and their patterns with rev-dep, then runs svelte-check with tsrs. The same TypeScript project covers the Svelte components, Worker, scripts and the repository’s TypeScript tests and tools.
 
