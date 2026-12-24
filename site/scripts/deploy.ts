@@ -43,8 +43,10 @@ for (let attempt = 1; ; attempt++) {
     if (output) process.stdout.write(output);
     break;
   } catch (error) {
-    if (Date.now() >= deadline) {
-      const failure = error as { stdout?: string; stderr?: string };
+    const failure = error as { stdout?: string; stderr?: string };
+    const output = `${failure.stdout ?? ""}\n${failure.stderr ?? ""}`;
+    const pending = /Unexpected release|Expected .* but received/.test(output);
+    if (!pending || Date.now() >= deadline) {
       if (failure.stdout) process.stdout.write(failure.stdout);
       if (failure.stderr) process.stderr.write(failure.stderr);
       throw error;
