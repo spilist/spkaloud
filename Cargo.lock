@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "spkaloud"
-version = "0.6.1"
+version = "0.7.0-dev"
 dependencies = [
  "anyhow",
  "libc",

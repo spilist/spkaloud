@@ -4,6 +4,14 @@ Each promise in a `.cfg` file has one deliberate fault in [ModelFaults.ts](../to
 
 Run `make check-generated` with Lean alone to compare generated sources and the [concept map](Concepts.md). Regenerate the map with `lean --run proofs/Route.lean map > docs/Concepts.md`. The `first` and `region` theorems cover selection order in the model. The correspondence check catches stale output. `listedConcepts` and `noDependencyCycle` refuse an arrow to an unlisted concept and a circular need. `smallestStandsAlone` checks that the smallest useful set needs nothing outside itself. The arrow verbs, rules, confusable names, reasons for each need and choice of useful set are human judgments. The descriptions were last read against the 0.6.0 sources. These checks cannot prove their wording or the behavior of a system picker.
 
+[Review.ts](../tests/Review.ts) replaces a note with the same number of bytes while keeping the movie unchanged. It checks that a continuation, a pinned event read and reuse of the output folder refuse the changed input. Revision checks use file metadata and do not lock the files.
+
+[Session.ts](../tests/Session.ts) checks that the recording process, the client
+asking it to stop, the recent list and a fresh inspection agree on the local input revision.
+The receipt uses the open files after the final renames. The manifest stores no
+revision of itself. File identity, size and timestamps are change indicators.
+They do not authenticate a recording.
+
 ## Promises for a person to judge
 
 A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or an invariant of a TLA+ model.
@@ -41,7 +49,7 @@ Together these cover the note's principle in the [concept map](Concepts.md): sav
 | Elapsed time is monotone and saturates before the start | [Timeline.lean](../proofs/Timeline.lean) emits Rust | Platform clocks and processing delays |
 | A region starts with a drag and must fit the display | [Route.lean](../proofs/Route.lean) and [Crop.lean](../proofs/Crop.lean) emit Swift | AppKit events, display changes and scaling |
 | Requested tracks must be present, pointer scope is checked, and only a live menu can stop | [Session.lean](../proofs/Session.lean) emits Swift | Device delivery, permissions and identity observations |
-| Immediate handoff requires the completed observed session. A prior original requires an explicit choice. An excerpt requires a pinned selection matching the export receipt | Lean emits the menu predicate. [MenuFlow.swift](../tests/MenuFlow.swift) checks success, refusal and restart with a private pasteboard. | An original request names a path. Its contents can change after copying. |
+| Immediate handoff requires the completed observed session. A prior original requires an explicit choice. Both keep the observed revision. An excerpt requires a matching export receipt. | `pinned` in Session.lean emits the menu predicate. `Probe` and `Choose` in [Export.tla](../proofs/Export.tla) model observation and rechecking. [MenuFlow.swift](../tests/MenuFlow.swift) replaces a selected log with identical bytes and checks refusal to open or copy it with a private pasteboard. | The recipient must run the copied command with its revision check. File metadata does not lock the files. |
 | A menu excerpt requires the observed input revision before encoding, before publication and on the receipt | [Export.tla](../proofs/Export.tla) and [Export.ts](../tests/Export.ts) cover replacement, staged output and a fresh selection. The menu fixture checks that rejection leaves the private clipboard untouched. | Metadata checks assume that changed files have distinct observed revisions. They do not authenticate contents or lock the input. |
 | Command scope, media validity, interval membership, nested cuts, event offsets and a bounded interval containing the requested instant | Session.lean emits Rust. Adjacent intervals are disjoint and rebased events fit the selected range. | Native media codecs have their own timing precision. |
 | Joining touching or overlapping sound bins and gaps preserves their union within the request | Lean proves `joinedWindows` for a pair. Using the second endpoint in place of the maximum in a temporary copy broke the proof for nested ranges. Rust tests partial edges, threshold, missing readings, final bins, overlapping gaps and unlocated gaps. The menu fixture jumps with a narrower export selection. | The proof assumes ordered valid bins. It does not establish microphone delivery or speech. |

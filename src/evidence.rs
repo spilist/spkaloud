@@ -544,8 +544,22 @@ pub fn around(root: &Path, id: &str, at: u64, args: &[&str], crop: Option<&str>)
     Ok(())
 }
 
-pub fn requests(root: &Path, id: &str, range: &[&str]) -> Result<()> {
-    let s = review::read(root, id)?;
+fn revision<'a>(args: &'a [&'a str]) -> (Option<&'a str>, &'a [&'a str]) {
+    match args {
+        ["--if-revision", key, rest @ ..] => (Some(*key), rest),
+        _ => (None, args),
+    }
+}
+
+pub fn events(root: &Path, id: &str, args: &[&str]) -> Result<()> {
+    let (expected, args) = revision(args);
+    let s = review::read_expected(root, id, expected)?;
+    let range = match args {
+        [range @ .., "--requests"] => range,
+        [] => return review::events(&s, 0, u64::MAX),
+        [from, to] => return review::events(&s, review::time(from)?, review::time(to)?),
+        _ => anyhow::bail!("Expected START END or no bounds"),
+    };
     let (lo, hi) = bounds(range, duration(&s)?)?;
     ensure!(s["eventLog"].is_string(), "No event log for this input");
     let mut log = Requests::default();
@@ -553,6 +567,7 @@ pub fn requests(root: &Path, id: &str, range: &[&str]) -> Result<()> {
         log.record(&row, ms);
         Ok(())
     })?;
+    review::check_revision(&s, "reading requests")?;
     println!("{}", log.report(lo, hi));
     Ok(())
 }
@@ -737,13 +752,12 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn source(s: &Value) -> Result<Value> {
-    let video = Path::new(s["video"].as_str().context("Missing video")?);
-    let mut result = json!({"revision":crate::archive::revision([video])?,"crop":s["reviewCrop"]});
+fn source(s: &Value) -> Value {
+    let mut result = json!({"inputRevision":s["inputRevision"],"crop":s["reviewCrop"]});
     if s["id"].as_str().is_some_and(crate::archive::valid_id) {
         result["id"] = s["id"].clone();
     }
-    Ok(result)
+    result
 }
 
 fn bind(dir: &Path, source: &Value) -> Result<()> {
@@ -810,7 +824,7 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
     Ok(())
 }
 
-fn guide(page: &mut Value, compact: bool, batch: bool) {
+fn guide(page: &mut Value, revision: &Value, compact: bool, batch: bool) {
     let windows = page["windows"].as_array().unwrap();
     let mut listen = Vec::<[u64; 2]>::new();
     for window in windows {
@@ -854,6 +868,8 @@ fn guide(page: &mut Value, compact: bool, batch: bool) {
         page["requests"] = json!([
             "events",
             page["id"],
+            "--if-revision",
+            revision,
             page["rangeMs"][0].to_string(),
             page["rangeMs"][1].to_string(),
             "--requests"
@@ -913,6 +929,7 @@ impl Plan {
 }
 
 pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<()> {
+    let (expected, args) = revision(args);
     let (args, output, flac) = match args {
         [rest @ .., "--flac", "--out", dir] => (rest, Some(Path::new(dir)), true),
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir)), false),
@@ -927,7 +944,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         [rest @ .., "--at", ms] => (rest, Some(review::time(ms)?)),
         _ => (args, None),
     };
-    let mut s = review::read(root, id)?;
+    let mut s = review::read_expected(root, id, expected)?;
     let end = duration(&s)?;
     let (lo, hi) = bounds(range, end)?;
     let mut cursor = at.unwrap_or(lo);
@@ -939,13 +956,15 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
     let mut plan = Plan::read(&s, cursor, lo, hi, all)?;
     let gaps = capture_gaps(&s, lo, hi);
     let mut renderer = review::Renderer::default();
-    let pinned = source(&s)?;
+    let pinned = source(&s);
     if let Some(dir) = output {
         bind(dir, &pinned)?;
     }
     loop {
         let (from, next, to) = policy::page(cursor, lo, hi);
         let mut command = vec![
+            json!("--if-revision"),
+            s["inputRevision"].clone(),
             json!(lo.to_string()),
             json!(hi.to_string()),
             json!("--at"),
@@ -990,7 +1009,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             if reused {
                 restore(&dest, &mut page, bins)
                     .context("Cannot reuse this page. Preserve it and choose a new directory")?;
-                ensure!(source(&s)? == page["source"], "Movie changed during review");
+                review::check_revision(&s, "reusing a page")?;
             } else {
                 review::stage(&dest, |tmp| {
                     let mut bins = bins;
@@ -1008,10 +1027,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
                         fs::remove_file(file)?;
                     }
                     page["windows"] = bins.into();
-                    ensure!(
-                        source(&s)? == page["source"],
-                        "Movie changed during extraction"
-                    );
+                    review::check_revision(&s, "extracting a page")?;
                     page["sha256"] = seal(tmp, &page)?;
                     fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;
                     Ok(tmp.to_owned())
@@ -1029,11 +1045,14 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             }
             command.extend([json!("--out"), json!(dir)]);
         } else {
+            review::check_revision(&s, "reviewing")?;
             page["windows"] = bins.into();
             page["export"] = review::visual(
                 &s,
                 "review",
                 json!([
+                    "--if-revision",
+                    s["inputRevision"],
                     lo.to_string(),
                     hi.to_string(),
                     "--at",
@@ -1044,7 +1063,14 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
             );
         }
         if s["eventLog"].is_string() {
-            page["events"] = json!(["events", s["id"], from.to_string(), to.to_string()]);
+            page["events"] = json!([
+                "events",
+                s["id"],
+                "--if-revision",
+                s["inputRevision"],
+                from.to_string(),
+                to.to_string()
+            ]);
         }
         let mut stamps: Vec<_> = page["windows"]
             .as_array()
@@ -1069,7 +1095,7 @@ pub fn page(root: &Path, id: &str, args: &[&str], crop: Option<&str>) -> Result<
         page["id"] = s["id"].clone();
         page["next"] =
             json!((next < hi).then(|| review::visual(&s, "review", Value::Array(command))));
-        guide(&mut page, all && output.is_some(), all);
+        guide(&mut page, &s["inputRevision"], all && output.is_some(), all);
         if let Some(notes) = plan.notes.remove(&cursor) {
             page["userNotes"] = notes.into();
         }

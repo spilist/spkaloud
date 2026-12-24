@@ -145,10 +145,7 @@ fn main() -> Result<()> {
             println!("{}", review::inspect(&root, id)?);
             Ok(())
         }
-        ["events", id, range @ .., "--requests"] => evidence::requests(&root, id, range),
-        ["events", id, from, to] => {
-            review::events(&root, id, review::time(from)?, review::time(to)?)
-        }
+        ["events", id, rest @ ..] => evidence::events(&root, id, rest),
         ["moments", id] | ["moments", id, _, _] => evidence::moments(&root, id, &args[2..]),
         ["timeline", id] => {
             println!("{}", evidence::timeline(&root, id, None)?);
@@ -176,9 +173,10 @@ fn main() -> Result<()> {
         }
         ["review"] | ["review", "--help"] => {
             println!(
-                "spka review INPUT [--crop pick|X,Y,W,H] [START END] [--at TIME] [--all] [[--flac] --out DIR]
+                "spka review INPUT [--crop pick|X,Y,W,H] [--if-revision VALUE] [START END] [--at TIME] [--all] [[--flac] --out DIR]
 Place --crop after INPUT for review, overview, around or frame. Drag on the recorded
 frame or supply left,top,width,height in 0–10000 units. Cropping changes images only.
+Use --if-revision with inputRevision from inspect to reject changed inputs.
 Preview one minute. --all streams one JSON line per page through the end of the range.
 Add --out for a sheet and review audio up to 16 kHz when available.
 Use --flac --out DIR for compatible readers. WAV is the default and covers short pages.
@@ -200,7 +198,6 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
         ["review", id, rest @ ..] => evidence::page(&root, id, rest, crop),
         ["around", id, at, rest @ ..] => evidence::around(&root, id, review::time(at)?, rest, crop),
         ["compare", before, after, ..] => evidence::compare(&root, before, after, &args[3..]),
-        ["events", id] => review::events(&root, id, 0, u64::MAX),
         ["overview", id, rest @ ..] if rest.len() <= 1 => {
             review::overview(&root, id, rest.first().copied(), crop)
         }
@@ -247,14 +244,15 @@ Record
 Find the moment
   spka inspect INPUT | open INPUT [TIME]
   spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
-  spka review INPUT [--crop pick|X,Y,W,H] [START END] [--at TIME] [--all] [[--flac] --out DIR]    One minute at a time
-  spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [START END] [--requests]
+  spka review INPUT [--crop pick|X,Y,W,H] [--if-revision VALUE] [START END] [--at TIME] [--all] [[--flac] --out DIR]    One minute at a time
+  spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [--if-revision VALUE] [START END] [--requests]
   spka compare BEFORE AFTER [--event KIND | TIME_BEFORE TIME_AFTER] [--out NEW_FOLDER]
 
 Save only what you need
   spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav
   spka clip INPUT START END NEW_FOLDER    Movie and available events, reusable as INPUT
   spka video|silent INPUT START END FILE.mp4    No events, silent also omits sound
+  For review and events, use --if-revision VALUE before the time range.
   For audio, clip, video or silent, append --if-revision VALUE from inspect's inputRevision to require the reviewed input.
 
 Manage

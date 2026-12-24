@@ -97,11 +97,20 @@ async function checkSavedNote() {
   rejects(cli, ["annotate", id]);
   writeFileSync(gate, "");
   rejects(cli, ["stop"]);
-  output(cli, ["stop", id]);
+  const stopped = json(cli, ["stop", id]);
   assert.equal(await exits.get(owner), 0);
   has(text(replies), '"annotation":"saved"', '"request":1', '"savedAnnotationMs":1250');
 
-  has(output(cli, ["inspect", "latest"]), id, '"peakDbFS":-18', '"host":1');
+  const inspected = json(cli, ["inspect", "latest"]);
+  assert.equal(inspected.id, id);
+  assert.equal(inspected.peakDbFS, -18);
+  assert.equal(inspected.events.host, 1);
+  assert.match(stopped.inputRevision, /^[0-9a-f]{64}$/);
+  assert.equal(inspected.inputRevision, stopped.inputRevision);
+  const recent = json(cli, ["recent"]).recent.find((row: { id: string }) => row.id === id);
+  assert.equal(recent.inputRevision, inspected.inputRevision);
+  assert.equal(rows(text(replies)).at(-1).inputRevision, stopped.inputRevision);
+  assert.ok(!("inputRevision" in JSON.parse(text(at(id, "manifest.json")))));
   has(output(cli, ["events", id, "0", "5000"]), "s2");
   assert.equal(lines(at(id, "events.jsonl")), 2);
   has(output(cli, ["moments", id]), "annotation", '"sampled":true');

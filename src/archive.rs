@@ -10,10 +10,17 @@ use std::{
 };
 
 #[derive(Default)]
-pub struct Revision(Sha256);
+struct Revision(Sha256);
 
 impl Revision {
-    pub fn include(&mut self, m: &fs::Metadata) -> Result<()> {
+    fn recording(movie: &fs::Metadata, manifest: &fs::Metadata) -> Result<Self> {
+        let mut revision = Self::default();
+        revision.include(movie)?;
+        revision.include(manifest)?;
+        Ok(revision)
+    }
+
+    fn include(&mut self, m: &fs::Metadata) -> Result<()> {
         ensure!(m.is_file(), "Expected a regular input file");
         let stamp = [
             m.dev(),
@@ -28,7 +35,7 @@ impl Revision {
         Ok(())
     }
 
-    pub fn finish(self) -> String {
+    fn finish(self) -> String {
         format!("{:x}", self.0.finalize())
     }
 }
@@ -83,7 +90,7 @@ pub fn publish_new(pending: &Path, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn publish(dir: &Path, partial: &Path, mut summary: Value) -> Result<Value> {
+pub fn publish(dir: &Path, partial: &Path, log: &File, mut summary: Value) -> Result<Value> {
     let media = File::open(partial)?;
     media.sync_all()?;
     let bytes = media.metadata()?.len();
@@ -99,13 +106,16 @@ pub fn publish(dir: &Path, partial: &Path, mut summary: Value) -> Result<Value> 
     file.sync_all()?;
     fs::rename(partial, dir.join("recording.mp4"))?;
     fs::rename(temp, dir.join("manifest.json"))?;
+    let mut revision = Revision::recording(&media.metadata()?, &file.metadata()?)?;
+    revision.include(&log.metadata()?)?;
+    summary["inputRevision"] = revision.finish().into();
     Ok(receipt(summary))
 }
 
 pub struct Recording {
     pub dir: PathBuf,
     pub summary: Value,
-    pub revision: Revision,
+    pub has_events: bool,
 }
 
 pub fn open(root: &Path, id: &str) -> Result<Recording> {
@@ -120,14 +130,12 @@ pub fn open(root: &Path, id: &str) -> Result<Recording> {
 
 pub fn manifest(dir: PathBuf) -> Result<Recording> {
     let path = dir.join("manifest.json");
-    let mut revision = Revision::default();
     let file = dir.join("recording.mp4").symlink_metadata()?;
-    revision.include(&file)?;
     let metadata = path
         .symlink_metadata()
         .context("Recording missing or incomplete")?;
-    revision.include(&metadata)?;
-    let summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
+    let mut revision = Revision::recording(&file, &metadata)?;
+    let mut summary: Value = serde_json::from_reader(BufReader::new(File::open(path)?))?;
     ensure!(
         crate::policy::complete(
             summary["durationMs"].as_u64().unwrap_or_default(),
@@ -136,10 +144,24 @@ pub fn manifest(dir: PathBuf) -> Result<Recording> {
         ),
         "Recording missing or incomplete"
     );
+    let events = dir
+        .join("events.jsonl")
+        .symlink_metadata()
+        .ok()
+        .filter(|log| {
+            log.is_file()
+                && summary["eventBytes"]
+                    .as_u64()
+                    .is_none_or(|n| n == log.len())
+        });
+    if let Some(log) = &events {
+        revision.include(log)?;
+    }
+    summary["inputRevision"] = revision.finish().into();
     Ok(Recording {
         dir,
         summary,
-        revision,
+        has_events: events.is_some(),
     })
 }
 
@@ -234,7 +256,7 @@ pub fn recent(root: &Path) -> Result<()> {
                 });
                 Some(
                     json!({"id":id,"durationMs":ms,"bytes":s["bytes"],"scope":s["scope"],
-                    "levels":levels,"previewMs":preview}),
+                    "levels":levels,"previewMs":preview,"inputRevision":s["inputRevision"]}),
                 )
             } else {
                 interrupted(root, &id).ok().map(|_| json!({"id":id}))
@@ -255,14 +277,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("spka-archive-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let partial = dir.join("recording.partial.mp4");
+        let log = File::create_new(dir.join("events.jsonl")).unwrap();
         fs::write(&partial, []).unwrap();
-        assert!(publish(&dir, &partial, json!({"durationMs":1})).is_err());
+        assert!(publish(&dir, &partial, &log, json!({"durationMs":1})).is_err());
         fs::write(&partial, b"movie").unwrap();
         for duration in [json!(0), json!(-1), json!("1"), Value::Null] {
-            assert!(publish(&dir, &partial, json!({"durationMs":duration})).is_err());
+            assert!(publish(&dir, &partial, &log, json!({"durationMs":duration})).is_err());
         }
         assert!(partial.exists() && !dir.join("manifest.json").exists());
-        publish(&dir, &partial, json!({"durationMs":1})).unwrap();
+        publish(&dir, &partial, &log, json!({"durationMs":1})).unwrap();
         assert!(manifest(dir.clone()).is_ok());
         for (duration, bytes) in [(1, 4), (1, 6), (0, 5), (1, 0)] {
             let summary = json!({"durationMs":duration,"bytes":bytes});

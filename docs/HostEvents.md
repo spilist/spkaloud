@@ -38,9 +38,17 @@ It fingerprints the CLI and helper bytes together. It cannot authenticate
 the publisher or prevent replacement during a call.
 
 After publication, run `inspect SESSION_ID` on that executable. Match the
-ID, byte count and duration against the receipt. Give the local reviewer
+ID, byte count, duration and `inputRevision` against the final receipt.
+Both the recording process and `stop` report that same local revision. Older
+receipts can lack it. In that case, save the first inspected revision for
+future checks. If the revision changes, the earlier inspection no longer
+applies. A copy can have a different revision even when its bytes are identical.
+Give the local reviewer
 the returned `reviewCommand` argument array plus `["--out", PRIVATE_DIRECTORY]`.
-Execute the array directly. It names the absolute executable and input even
+When the executable reports `review-if-revision`, insert
+`["--if-revision", inputRevision]` before `--all` using the inspected value.
+For the full event log use `events INPUT --if-revision VALUE` with the same value.
+Discard partial output on failure. Execute the array directly. It names the absolute executable and input even
 if the next shell has a different PATH or home. A movie alone stays a movie.
 Keep these paths private. If the executable changed, recheck the capabilities
 and the pinned input before proceeding. Never retry with `latest`.

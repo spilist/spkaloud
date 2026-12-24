@@ -20,6 +20,7 @@ function replaceDuringRead() {
   const { spawnSync } = process.getBuiltinModule("node:child_process");
   const { renameSync, utimesSync } = process.getBuiltinModule("node:fs");
   const [operation, path] = process.argv.slice(2);
+  if (operation === "review") utimesSync(`${process.env.SPKA_HOME}/input/events.jsonl`, 946684800, 946684800);
   const { status } = spawnSync(process.env.SPKA_MEDIA!, process.argv.slice(2), { stdio: "inherit" });
   if (status !== 0) process.exit(status ?? 1);
   if (operation === "probe") renameSync(`${process.env.SPKA_HOME}/replacement`, path);
@@ -52,6 +53,10 @@ function checkChanges() {
   copyFileSync(cli, staged);
   chmodSync(staged, 0o700);
   writeFileSync(at("spka-capture"), `#!${process.execPath}\n(${replaceDuringRead})();\n`, { mode: 0o700 });
+  const pages = at("pages");
+  refuse(staged, ["review", input, "--if-revision", revision(input), "--all", "--out", pages],
+    "Recording changed while extracting a page");
+  assert.deepEqual(readdirSync(pages), ["source.json"]);
   refuse(staged, save(revision(input)), "Recording changed while saving");
   const current = revision(input);
   assert.equal(json(cli, save(current)).inputRevision, current);

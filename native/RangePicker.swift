@@ -32,6 +32,8 @@ import UniformTypeIdentifiers
 
 struct Recent: Decodable {
     let id:String
+    let inputRevision:String?
+    var reviewInput:ReviewInput? { ReviewInput(id,inputRevision) }
     let durationMs:Int?
     let bytes:Int64?
     let scope:String?
