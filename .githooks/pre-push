@@ -1,2 +1,6 @@
 #!/bin/sh
-exec make -j4 lint rust-check check-generated check-focus
+if test -z "$RELEASE_CHECKED" && grep -q '^[^ ]* [^ ]* refs/tags/v'; then
+  echo "Publish a version with make release, which checks what people will install." >&2
+  exit 1
+fi
+exec make -j4 lint rust-check check-generated check-focus </dev/null

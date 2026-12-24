@@ -156,6 +156,12 @@ measure: check
 nose.toml: Makefile
 	@awk '$$1=="diff" && $$2=="-u" && $$4 ~ /^target\// { path[++n]=$$3 } END { print "[query]\nexclude = ["; for (i=1;i<=n;i++) printf "  \"%s\"%s\n",path[i],(i<n?",":""); print "]" }' $< > $@
 
+.PHONY: release-check release
+release-check:
+	node tools/Release.ts
+release:
+	node tools/Release.ts "$(TITLE)" "$(NOTES)"
+
 .PHONY: public-check
 public-check:
 	@set -eu; repo=$$(gh repo view --json nameWithOwner --jq .nameWithOwner); \

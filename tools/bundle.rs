@@ -6,6 +6,8 @@ use std::{
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Path, PathBuf},
     process::{Command, Output, exit},
+    thread::sleep,
+    time::{Duration, Instant},
 };
 
 const RENAME_SWAP: u32 = 2;
@@ -174,6 +176,7 @@ fn sign(app: &Path, id: &str, identity: &str, mode: &str, entitlements: &Path) -
         )?;
     }
     let programs = app.join("Contents/MacOS");
+    let session = (identity != "-").then(login_session).flatten();
     for (path, name) in [
         (programs.join("spka"), Some("cli")),
         (programs.join("spka-capture"), Some("capture")),
@@ -197,11 +200,75 @@ fn sign(app: &Path, id: &str, identity: &str, mode: &str, entitlements: &Path) -
         if let Some(name) = name {
             command.args(["-i", &format!("{id}.{name}")]);
         }
-        run(command.arg(path)).map_err(|error| format!(
-            "{error}\nSigning failed. The existing app was left untouched. If Keychain needs approval, run make in an interactive Mac terminal."
+        command.arg(path);
+        match &session {
+            Some(domain) => run_in_session(domain, &command),
+            None => run(&mut command).map(drop),
+        }
+        .map_err(|error| format!(
+            "{error}\nSigning failed. The existing app was left untouched. Log in to the Mac desktop and approve codesign if Keychain asks."
         ))?;
     }
     run(Command::new(programs.join("spka")).args(["--version", "--json"])).map(drop)
+}
+
+fn login_session() -> Option<String> {
+    let domain = format!("gui/{}", unsafe { libc::getuid() });
+    let background = run(Command::new("launchctl").arg("managername"))
+        .is_ok_and(|name| name.trim() == "Background");
+    (background && run(Command::new("launchctl").args(["print", &domain])).is_ok())
+        .then_some(domain)
+}
+
+fn run_in_session(domain: &str, command: &Command) -> Result {
+    let stage = Stage::new(&env::temp_dir(), "spkaloud.sign")?;
+    let label = format!("com.spilist.spkaloud.sign.{}", std::process::id());
+    let service = format!("{domain}/{label}");
+    let (job, log) = (stage.0.join("job.plist"), stage.0.join("log"));
+    let folder = env::current_dir().map_err(|e| e.to_string())?;
+    let arguments: Vec<_> = std::iter::once(command.get_program())
+        .chain(command.get_args())
+        .map(|part| part.to_string_lossy())
+        .collect();
+    let description = serde_json::json!({
+        "Label": label,
+        "ProgramArguments": arguments,
+        "WorkingDirectory": folder,
+        "RunAtLoad": true,
+        "StandardErrorPath": log,
+    });
+    fs::write(&job, description.to_string()).map_err(|e| e.to_string())?;
+    plutil(&job, &["-convert", "xml1"])?;
+    run(Command::new("launchctl")
+        .args(["bootstrap", domain])
+        .arg(&job))?;
+    let result = wait_for_exit(&service);
+    run(Command::new("launchctl").args(["bootout", &service]))?;
+    match result? {
+        0 => Ok(()),
+        _ => Err(format!(
+            "{}{command:?} failed in the login session",
+            fs::read_to_string(log).unwrap_or_default()
+        )),
+    }
+}
+
+fn exit_code(status: &str) -> Option<i32> {
+    status
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("last exit code = "))
+        .and_then(|code| code.split(':').next()?.parse().ok())
+}
+
+fn wait_for_exit(service: &str) -> Result<i32> {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(120) {
+        if let Some(code) = exit_code(&run(Command::new("launchctl").args(["print", service]))?) {
+            return Ok(code);
+        }
+        sleep(Duration::from_millis(50));
+    }
+    Err("Signing timed out. Look for a Keychain prompt on the Mac.".into())
 }
 
 fn accepts(old: &Path, new: &Path) -> bool {
@@ -339,4 +406,12 @@ fn chooses_only_one_signing_identity() {
     assert!(can_distribute(&"ab".repeat(20), &[distribution]));
     assert!(!can_distribute(&"ab".repeat(20), &[development]));
     assert!(!can_distribute("-", &[]));
+}
+
+#[test]
+fn a_running_job_has_no_exit_code() {
+    assert_eq!(exit_code("  last exit code = (never exited)"), None);
+    assert_eq!(exit_code("  state = running"), None);
+    assert_eq!(exit_code("  runs = 1\n  last exit code = 0"), Some(0));
+    assert_eq!(exit_code("  last exit code = 78: EX_CONFIG"), Some(78));
 }

@@ -32,7 +32,7 @@ Model checks need Java and `tla2tools.jar` in `target/`. `make check` builds [aw
 
 When changing launch or permissions, quit the idle development menu, then run `open -b com.spilist.spkaloud.dev`. Verify the same executable path with `ps -p "$(pgrep -x spkaloud)" -o comm=` and check the flags in the menu again. Keep benchmark binaries outside launchable app bundles. A temporary interactive app must have its own bundle ID. Remove it after measurement.
 
-`make app`, `make run` and `make install` automatically select an Apple Development identity. Exactly one valid identity signs the menu, CLI and capture helper. With none, the default is ad hoc. Multiple identities or a failed lookup require explicit selection. Set `SIGN_IDENTITY` to a specific certificate fingerprint to disambiguate or to `-` to opt out. All executables are signed and verified in a temporary bundle before updating the app. A signing failure leaves the current app untouched. If Keychain requires approval, run the build in a local interactive terminal. Plain bundle and Homebrew builds default to ad hoc.
+`make app`, `make run` and `make install` automatically select an Apple Development identity. Exactly one valid identity signs the menu, CLI and capture helper. With none, the default is ad hoc. Multiple identities or a failed lookup require explicit selection. Set `SIGN_IDENTITY` to a specific certificate fingerprint to disambiguate or to `-` to opt out. All executables are signed and verified in a temporary bundle before updating the app. A signing failure leaves the current app untouched. From a background session such as tmux or an agent, the build signs through the logged-in desktop session, so someone must be logged in. Approve codesign there if Keychain asks. Plain bundle and Homebrew builds default to ad hoc.
 
 For local upgrades, verify the installed bundle before swapping it. The new and previous apps, CLI tools and capture helpers must each satisfy the corresponding designated requirement in both directions. An ad hoc predecessor allows a first transition to certificate signing. In a temporary prefix, a locked keychain prevented signing and left the existing bundle intact. An explicitly ad hoc upgrade worked for an ad hoc predecessor. A signed development copy accepted a second copy of the same build and rejected an ad hoc replacement. This verifies matching and failure handling, not consent after an update. A change of signing identity can require fresh macOS approval. The Input Monitoring toggle alone cannot verify access for the running build. Check the menu and the active session's `input` field in `spka status`. The installed, development and Homebrew copies may have different permissions.
 
@@ -42,7 +42,7 @@ After quitting the development menu, run `open "$PWD/target/local/spkaloud Dev.a
 
 ## Before the next release
 
-1. Verify a certificate-signed upgrade on a Mac. Keep old and new identifiers stable. Check consent separately from the menu and a host. See [local builds](#local-builds).
+1. Commit the version, then run `make release-check`. It runs every check, including the models, and fails if one is skipped. It also builds a clean clone with only Rust and Swift, as Homebrew does, and upgrades a copy of the installed app with your certificate. Check consent separately from the menu and a host. See [local builds](#local-builds).
 2. With explicit permission, try a short, non-sensitive session. Cancel a note, save another on an earlier frame and end recording. Reopen the pinned input in a fresh shell and verify the exact crop, words, time and sound. Record only the result in project documentation.
 3. Check the experience from a clean installation using the public synthetic example. Follow [release review](#release-review) before publishing. A development build uses a pre-release suffix in Cargo, the CLI and menu. Keep the formula pinned to the published tag until release. Update Cargo.toml, Cargo.lock, the formula and both READMEs together for a stable version.
 
@@ -52,7 +52,7 @@ Describe one way a user could fail even if every command succeeds. Follow the en
 
 1. Review both READMEs, menu, CLI, media and repository description together. Keep contributor documentation in English. Keep customer-specific setup in its host project.
 2. Run the documented sample with the built CLI. Listen and compare the two frames to the events. Never commit private recordings or logs.
-3. Publish only when requested. After pushing, run `make public-check` with authenticated GitHub CLI to compare main and the About text to the first bold line of the English README.
+3. Publish only when requested, with `make release TITLE='…' NOTES=file`. It repeats `make release-check`, then pushes main and the tag together, creates the GitHub release and compares the published main and About text with the README. Do not tag or publish by hand, because that skips the checks.
 4. Read both rendered READMEs, open all media and try the sample from a clean checkout. Test the published tap separately from a local build. Report synthetic and physical checks separately.
 
 `make site-check` checks the example against Cargo and a local CLI when available. It also checks both README release links and the stable Cargo version against the Homebrew tag.
