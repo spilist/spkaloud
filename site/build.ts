@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as esbuild, type Plugin } from "esbuild";
@@ -12,6 +13,9 @@ const ROOT = path.resolve(__dirname, "..");
 const SITE = __dirname;
 const DIST = path.join(SITE, "dist");
 const CACHE = path.join(SITE, ".cache");
+let mainStyleHref = "/styles/main.css";
+let islandsStyleHref = "/styles/islands.css";
+let appScriptSrc = "/client/app.js";
 const STABLE_VERSION = readVersion("Formula/spkaloud.rb", /tag:\s*"v(\d+\.\d+\.\d+)"/);
 
 const BRAND_SVG = `<svg class="brand-mark" viewBox="0 0 20 18" fill="none" aria-hidden="true">
@@ -433,8 +437,8 @@ function renderLayout(props: LayoutProps): string {
   <meta name="twitter:title" content="${escapeHtml(title)}">
   <meta name="twitter:description" content="${escapeHtml(description)}">
   <meta name="twitter:image" content="${SITE_URL}/media/${lang === "ko" ? "og-ko.png" : "og-en.png"}">
-  <link rel="stylesheet" href="/styles/main.css">
-  <link rel="stylesheet" href="/styles/islands.css">
+  <link rel="stylesheet" href="${mainStyleHref}">
+  <link rel="stylesheet" href="${islandsStyleHref}">
 </head>
 <body>
   <a class="skip-link" href="#main">${escapeHtml(t.skip)}</a>
@@ -477,7 +481,7 @@ function renderLayout(props: LayoutProps): string {
       </div>
     </div>
   </footer>
-  <script type="module" src="/client/app.js"></script>
+  <script type="module" src="${appScriptSrc}"></script>
 </body>
 </html>
 `;
@@ -777,6 +781,18 @@ async function main(): Promise<void> {
   copyDir(path.join(SITE, "assets/media"), path.join(DIST, "media"));
   copyDir(path.join(SITE, "assets/demo"), path.join(DIST, "demo"));
 
+  const fingerprint = (rel: string) => crypto.createHash("sha256").update(fs.readFileSync(path.join(DIST, rel))).digest("hex").slice(0, 12);
+  const mainHash = fingerprint("styles/main.css");
+  const islandsHash = fingerprint("styles/islands.css");
+  const appHash = fingerprint("client/app.js");
+  fs.mkdirSync(path.join(DIST, "assets"), { recursive: true });
+  fs.copyFileSync(path.join(DIST, "styles/main.css"), path.join(DIST, "assets", `main.${mainHash}.css`));
+  fs.copyFileSync(path.join(DIST, "styles/islands.css"), path.join(DIST, "assets", `islands.${islandsHash}.css`));
+  fs.cpSync(path.join(DIST, "client"), path.join(DIST, "assets", `client-${appHash}`), { recursive: true });
+  mainStyleHref = `/assets/main.${mainHash}.css`;
+  islandsStyleHref = `/assets/islands.${islandsHash}.css`;
+  appScriptSrc = `/assets/client-${appHash}/app.js`;
+
   writeOut("favicon.svg", FAVICON_SVG);
   writeOut("SKILL.md", repoDocs.skill);
   writeOut("docs/cli.json", JSON.stringify(cliDoc, null, 2) + "\n");
@@ -860,6 +876,9 @@ async function main(): Promise<void> {
 /ko/llms-full.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
 
 /media/*
   Cache-Control: public, max-age=86400
