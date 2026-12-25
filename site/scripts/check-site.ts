@@ -304,7 +304,9 @@ async function checkWorker(base: string, version?: string) {
     } else {
       const home = await visit(base + "/", { method: "HEAD" });
       assert(home.status === 200, "Home page returned " + home.status);
-      version = home.headers.get("x-spkaloud-version") ?? undefined;
+      const observed = home.headers.get("x-spkaloud-version");
+      assert(observed, "Home page returned no release version");
+      version = observed;
     }
   }
   const md = "text/markdown";
