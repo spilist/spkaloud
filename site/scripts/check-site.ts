@@ -1,6 +1,7 @@
 import { buildSync } from "esbuild";
 import { deepStrictEqual } from "node:assert/strict";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { execFile, execFileSync, fork } from "node:child_process";
 import { once } from "node:events";
@@ -177,6 +178,17 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     assert(/class="hero-meta-inline".*href="#measurements".*2\.2 MB/.test(landing), "Storage missing from the first screen");
     const styles = fs.readFileSync(path.join(DIST, "styles/main.css"), "utf8");
     assert(/\.hero-meta-inline a\s*\{[^}]*text-decoration:\s*underline/.test(styles), "Storage inline link needs a non-color cue");
+    const assets = [...landing.matchAll(/\/assets\/(?:main\.[a-f0-9]{12}\.css|islands\.[a-f0-9]{12}\.css|client-[a-f0-9]{12}\/app\.js)/g)].map(match => match[0]);
+    assert(new Set(assets).size === 3, "Landing assets are not fingerprinted");
+    for (const asset of assets) {
+      const file = path.join(DIST, asset);
+      assert(fs.existsSync(file), `Missing fingerprinted asset ${asset}`);
+      const hash = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 12);
+      assert(asset.includes(hash), `Fingerprint mismatch for ${asset}`);
+    }
+    const headers = fs.readFileSync(path.join(DIST, "_headers"), "utf8");
+    assert(/\/assets\/\*\s*\n\s*Cache-Control: public, max-age=31536000, immutable/.test(headers), "Fingerprinted assets need immutable caching");
+    assert(!/\/(?:styles|client)\/[^\n]*\n\s*Cache-Control: public, max-age=31536000, immutable/.test(headers), "Mutable aliases must keep revalidation");
     assert(landing.includes("spka menu") && landing.includes("brew install"), "Missing start command on landing page");
     assert(landing.includes(locale ? "/demo/compare/comparison.ko.html" : "/demo/compare/comparison.html"), "Wrong report language");
     for (const guide of ["", "install/", "recording/", "reviewing/"]) {
