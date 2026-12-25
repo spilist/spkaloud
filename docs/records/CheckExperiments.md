@@ -112,6 +112,8 @@ The README sample ran in both locales with 0.6.0. Trimming from `00:01.550` chan
 
 On 2026-12-25, `make site-deploy` uploaded version `cd378f4d-e8e3-4885-ad80-f94819ee51d5` at `a0d1c1f` and its immediate public check saw an older version header on `/demo/after-2200.png`. Seconds later the same response carried the new version, and repeating `check-site.ts --deployed` with the same build passed without another upload. The deployed check now retries observed older-version responses under one shared one-minute deadline, including the home probe, so asset propagation does not report a false failure while a missing header, unexpected status, lasting split or another check failure still stops verification.
 
+On 2026-12-25, `make site-deploy` uploaded version `6a270f2c-3a14-4d5b-bc12-3e8b1afdfe77` at `d19af4b` after publishing the frame export revision clarification. The local site check passed before upload and the immediate deployed check matched the build. Only the English architecture page and the llms bundle changed.
+
 The 0.6.0-dev app bundle at 928ed61 totaled 2,204,938 bytes with ad hoc signing. [Alternating trials](../Measurements.md#development-build) cover 20 pairs of complete synthetic sessions and eight sessions shared between the two builds' CLIs. The initial browser script shrank from 118,949 bytes at 50426d2 to 2,815 bytes in the guide build, both minified before transport compression. CLI and host pages load a further 1,725 bytes. The home example and the offline report both switch without JavaScript.
 
 ## Installations and releases
