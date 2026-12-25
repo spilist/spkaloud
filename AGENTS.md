@@ -1,4 +1,4 @@
-Read [the goal](docs/Goal.md) and the [principles](docs/Principles.md) before starting work and after compaction. If `.local/Handoff.md` exists, read it for this machine and recheck what it says.
+Read [the goal](docs/Goal.md), [core operating principles](docs/Principles.md), and [design meta-patterns](<docs/Design Meta-Patterns.md>) before starting work and after compaction. If `.local/Handoff.md` exists, read it for this machine and recheck what it says.
 
 - [Development](docs/Development.md): set up, check, commit, install and release.
 - [Architecture](docs/Architecture.md): find which code owns a decision.
