@@ -8,4 +8,4 @@ Documents tell the next reader what to do now. Each fact has one owner, and othe
 
 `make docs` runs a pinned [awiki](https://github.com/corca-ai/awiki) with these [rules](../awiki.toml). It rejects an H1, a page that does not start with a paragraph, a page without links and a link to a missing file. [Docs.ts](../tools/Docs.ts) adds a date outside `docs/records/` and a link to a missing heading. Neither tool judges whether a sentence is true or current.
 
-Edit [Route.lean](../proofs/Route.lean) to change the [concept map](Concepts.md).
+Use the [core operating principles](Principles.md) and [design meta-patterns](<Design Meta-Patterns.md>) to judge and remove work. Edit [Route.lean](../proofs/Route.lean) to change the [concept map](Concepts.md).
