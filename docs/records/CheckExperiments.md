@@ -114,6 +114,8 @@ On 2026-12-25, `make site-deploy` uploaded version `cd378f4d-e8e3-4885-ad80-f948
 
 On 2026-12-25, `make site-deploy` uploaded version `6a270f2c-3a14-4d5b-bc12-3e8b1afdfe77` at `d19af4b` after publishing the frame export revision clarification. The local site check passed before upload and the immediate deployed check matched the build. Only the English architecture page and the llms bundle changed.
 
+Later on 2026-12-25, `make site-deploy` uploaded version `5ce51228-1e61-431a-9cc3-6f224a533e20` at `19353ca` after the staged frame sync clarification. The local check and immediate deployed check matched the build again, with the same three architecture and llms files updated.
+
 The 0.6.0-dev app bundle at 928ed61 totaled 2,204,938 bytes with ad hoc signing. [Alternating trials](../Measurements.md#development-build) cover 20 pairs of complete synthetic sessions and eight sessions shared between the two builds' CLIs. The initial browser script shrank from 118,949 bytes at 50426d2 to 2,815 bytes in the guide build, both minified before transport compression. CLI and host pages load a further 1,725 bytes. The home example and the offline report both switch without JavaScript.
 
 ## Installations and releases
