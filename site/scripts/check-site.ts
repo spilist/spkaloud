@@ -186,9 +186,7 @@ async function checkStaticAndFalsifiability(): Promise<void> {
       const hash = crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 12);
       assert(asset.includes(hash), `Fingerprint mismatch for ${asset}`);
     }
-    const headers = fs.readFileSync(path.join(DIST, "_headers"), "utf8");
-    assert(/\/assets\/\*\s*\n\s*Cache-Control: public, max-age=31536000, immutable/.test(headers), "Fingerprinted assets need immutable caching");
-    assert(!/\/(?:styles|client)\/[^\n]*\n\s*Cache-Control: public, max-age=31536000, immutable/.test(headers), "Mutable aliases must keep revalidation");
+
     assert(landing.includes("spka menu") && landing.includes("brew install"), "Missing start command on landing page");
     assert(landing.includes(locale ? "/demo/compare/comparison.ko.html" : "/demo/compare/comparison.html"), "Wrong report language");
     for (const guide of ["", "install/", "recording/", "reviewing/"]) {
@@ -353,6 +351,12 @@ async function checkWorker(base: string, version?: string) {
   async function compare(route: string, file: string, accept: string, type: string) {
     const response = await request(route, accept, type);
     if (type === md) assert(response.headers.get("link") === "<" + file + '>; rel="canonical"', "Wrong canonical link at " + route);
+    const cache = response.headers.get("cache-control") ?? "";
+    if (file.startsWith("/assets/")) {
+      assert(cache.includes("max-age=31536000") && cache.includes("immutable"), "Missing immutable cache at " + route);
+    } else if (file.startsWith("/styles/") || file.startsWith("/client/")) {
+      assert(!cache.includes("immutable"), "Mutable alias cached as immutable at " + route);
+    }
     assert(fs.readFileSync(path.join(DIST, file)).equals(Buffer.from(await response.arrayBuffer())), route + " should serve " + file);
   }
   const files = walk(DIST).filter(file => path.basename(file) !== "_headers");
