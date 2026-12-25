@@ -70,6 +70,7 @@ check: lint rust-check check-generated check-focus check-model bundle
 	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
 	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
 	$(MAKE) -j3 check-review check-export check-bundle
+	node tests/SiteVersion.ts
 	node tests/Session.ts
 	node tests/Cleanup.ts 'mic --display main' tests/Session.ts
 

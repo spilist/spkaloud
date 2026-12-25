@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import config from "../cloudflare.config.ts";
 
 const site = resolve(import.meta.dirname, "..");
@@ -33,25 +32,4 @@ const current = active();
 assert.notEqual(current.id, previous.id);
 assert.equal(current.annotations["workers/tag"], revision);
 console.log("Checking", current.id, "for", revision);
-const deadline = Date.now() + 60_000;
-for (let attempt = 1; ; attempt++) {
-  try {
-    const output = execFileSync(process.execPath, [join(import.meta.dirname, "check-site.ts"), "--deployed", current.id], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    if (output) process.stdout.write(output);
-    break;
-  } catch (error) {
-    const failure = error as { stdout?: string; stderr?: string };
-    const output = `${failure.stdout ?? ""}\n${failure.stderr ?? ""}`;
-    const pending = /Unexpected release|Expected .* but received/.test(output);
-    if (!pending || Date.now() >= deadline) {
-      if (failure.stdout) process.stdout.write(failure.stdout);
-      if (failure.stderr) process.stderr.write(failure.stderr);
-      throw error;
-    }
-    console.log(`Deployed version not visible everywhere yet; checking again (${attempt}).`);
-    await delay(2_000);
-  }
-}
+execFileSync(process.execPath, [join(import.meta.dirname, "check-site.ts"), "--deployed", current.id], { stdio: "inherit" });
