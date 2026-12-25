@@ -10,7 +10,7 @@
     <details name="commands" open={index === 0}>
       <summary id={`tab-${tab.id}`}>{tab.label}</summary>
       <div class="code-block-wrap">
-        <pre><code class="language-sh">{tab.code}</code></pre>
+        <pre class="wrap-code"><code class="language-sh">{tab.code}</code></pre>
         <button type="button" class="copy-btn" data-copy-code aria-live="polite" data-copied={t.copied}>{t.copy}</button>
       </div>
     </details>
@@ -21,4 +21,5 @@
   details { border-bottom: 1px solid var(--border); }
   summary { font-weight: 550; padding: .7rem 0; }
   .code-block-wrap { margin-top: .25rem; }
+  .wrap-code { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
 </style>
