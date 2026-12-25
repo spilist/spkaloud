@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import config from "../cloudflare.config.ts";
+import { versioned } from "./versioned.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "../..");
@@ -294,26 +295,33 @@ async function visit(url: string, init: RequestInit) {
 }
 
 async function checkWorker(base: string, version?: string) {
+  const deadline = Date.now() + 60_000;
   if (base === deployed) {
-    for (let attempt = 0; ; attempt++) {
+    if (version) {
+      const home = await versioned(() => visit(base + "/", { method: "HEAD" }), 200, version, deadline);
+      assert(home.status === 200, "Home page returned " + home.status);
+      assert(home.headers.get("x-spkaloud-version") === version, "Unexpected release at /");
+    } else {
       const home = await visit(base + "/", { method: "HEAD" });
       assert(home.status === 200, "Home page returned " + home.status);
-      const current = home.headers.get("x-spkaloud-version");
-      version ??= current ?? undefined;
-      if (current && current === version) break;
-      assert(attempt < 6, "Expected " + version + " but received " + (current || "no version"));
-      await delay(500 * 2 ** attempt);
+      const observed = home.headers.get("x-spkaloud-version");
+      assert(observed, "Home page returned no release version");
+      version = observed;
     }
   }
   const md = "text/markdown";
   const request = async (route: string, accept: string, type: string, status = 200, extra = {}) => {
     const headers = { Accept: accept, ...extra };
     const label = route + " (" + accept + ")";
-    let response = await visit(base + route, { headers });
-    if (response.status === 307 && !route.endsWith("/")) {
-      assert(new URL(response.headers.get("location")!, base).href === base + route + "/", "Unexpected redirect at " + label);
-      response = await visit(base + route + "/", { headers });
-    }
+    const follow = async () => {
+      let response = await visit(base + route, { headers });
+      if (response.status === 307 && !route.endsWith("/")) {
+        assert(new URL(response.headers.get("location")!, base).href === base + route + "/", "Unexpected redirect at " + label);
+        response = await visit(base + route + "/", { headers });
+      }
+      return response;
+    };
+    const response = await versioned(follow, status, version, deadline);
     assert(response.status === status, label + " returned " + response.status);
     if (version) assert(response.headers.get("x-spkaloud-version") === version, "Unexpected release at " + label);
     const mime = response.headers.get("content-type") || "";
