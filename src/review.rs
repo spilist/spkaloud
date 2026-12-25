@@ -382,6 +382,7 @@ pub fn image(summary: &Value, dest: &str, render: impl FnOnce(&Path) -> Result<(
     stage(Path::new(dest), |dir| {
         let file = dir.join("image.png");
         render(&file)?;
+        File::open(&file)?.sync_all()?;
         check_revision(summary, "saving an image")?;
         Ok(file)
     })
