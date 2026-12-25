@@ -42,13 +42,17 @@ id: no-typescript-comments
 language: typescript
 severity: error
 message: Source comments are not allowed. Use a name, a test or a document.
-rule: {kind: comment}
+rule:
+  kind: comment
+  not: {regex: '^(//|/[*])\s*(?:@ts-(?:expect-error|ignore|nocheck|check)|eslint-disable(?:-next-line)?|oxlint-disable(?:-next-line)?|svelte-ignore|@vite-ignore)(?:\s|$|\*/)|^///\s*<reference\b'}
 ---
 id: no-javascript-comments
 language: javascript
 severity: error
 message: Source comments are not allowed. Use a name, a test or a document.
-rule: {kind: comment}
+rule:
+  kind: comment
+  not: {regex: '^(//|/[*])\s*(?:@ts-(?:expect-error|ignore|nocheck|check)|eslint-disable(?:-next-line)?|oxlint-disable(?:-next-line)?|svelte-ignore|@vite-ignore)(?:\s|$|\*/)|^///\s*<reference\b'}
 ---
 id: no-css-comments
 language: css
