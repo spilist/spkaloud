@@ -1198,11 +1198,17 @@ mod tests {
                 0,
             ),
             (
+                vec![sent, applied, ("change.confirmed", None)],
+                "applied",
+                1,
+            ),
+            (
                 vec![sent, ("change.applied", None), confirmed],
                 "unverified",
                 1,
             ),
             (vec![sent, ("change.applied", Some(&long))], "unverified", 1),
+            (vec![sent, ("change.applied", Some("v 1"))], "unverified", 1),
             (vec![sent, sent, applied, confirmed], "ambiguous", 0),
         ] {
             assert_eq!(read(&events), (status.to_owned(), unlinked), "{events:?}");
