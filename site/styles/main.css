@@ -324,7 +324,7 @@ kbd {
   gap: 0.65rem;
 }
 .hero-meta-inline { font-size: .87rem; color: var(--ink-secondary); }
-.hero-meta-inline a { white-space: nowrap; }
+.hero-meta-inline a { white-space: nowrap; text-decoration: underline; text-underline-offset: .16em; }
 
 .section-bar {
   display: flex;

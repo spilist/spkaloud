@@ -257,7 +257,7 @@ function renderMarkdown(
       const code = buf.join("\n");
       const langAttr = langName ? ` class="language-${escapeHtml(langName)}"` : "";
       html.push(
-        `<div class="code-block-wrap"><pre><code${langAttr}>${escapeHtml(code)}</code></pre><button type="button" class="copy-btn" data-copy-code aria-live="polite" data-copied="${escapeHtml(copiedLabel)}">${escapeHtml(copyLabel)}</button></div>`
+        `<div class="code-block-wrap"><pre tabindex="0"><code${langAttr}>${escapeHtml(code)}</code></pre><button type="button" class="copy-btn" data-copy-code aria-live="polite" data-copied="${escapeHtml(copiedLabel)}">${escapeHtml(copyLabel)}</button></div>`
       );
       continue;
     }
@@ -334,7 +334,7 @@ function renderMarkdown(
         i++;
       }
       const code = buf.join("\n").trimEnd();
-      html.push(`<pre><code>${escapeHtml(code)}</code></pre>`);
+      html.push(`<pre tabindex="0"><code>${escapeHtml(code)}</code></pre>`);
       continue;
     }
 
@@ -526,7 +526,7 @@ function renderLanding(lang: Locale, storage: DocRecord, renderIsland: IslandRen
         <a href="${docsHome}install/">${lang === "ko" ? "준비 사항과 권한 설정" : "Requirements and permissions"} →</a>
       </div>
       <div class="code-block-wrap install-block">
-        <pre aria-label="${escapeHtml(t.install.label)}"><code>${escapeHtml(INSTALL_CMD)}</code></pre>
+        <pre tabindex="0" aria-label="${escapeHtml(t.install.label)}"><code>${escapeHtml(INSTALL_CMD)}</code></pre>
         <button type="button" class="copy-btn" data-copy-code aria-live="polite" data-copied="${escapeHtml(t.copied)}">${escapeHtml(t.copy)}</button>
       </div>
     </div>

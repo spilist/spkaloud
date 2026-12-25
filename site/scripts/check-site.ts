@@ -175,11 +175,17 @@ async function checkStaticAndFalsifiability(): Promise<void> {
       assert(!page.includes("data-island="), "Developer interaction loaded on home or storage page");
     }
     assert(/class="hero-meta-inline".*href="#measurements".*2\.2 MB/.test(landing), "Storage missing from the first screen");
+    const styles = fs.readFileSync(path.join(DIST, "styles/main.css"), "utf8");
+    assert(/\.hero-meta-inline a\s*\{[^}]*text-decoration:\s*underline/.test(styles), "Storage inline link needs a non-color cue");
     assert(landing.includes("spka menu") && landing.includes("brew install"), "Missing start command on landing page");
     assert(landing.includes(locale ? "/demo/compare/comparison.ko.html" : "/demo/compare/comparison.html"), "Wrong report language");
     for (const guide of ["", "install/", "recording/", "reviewing/"]) {
       const article = fs.readFileSync(path.join(DIST, locale, "docs", guide, "index.html"), "utf8");
       assert(!/data-island=|class="rail-card"|Lean 4|TLA\+|1958 ms/.test(article), `Technical data in ${locale} ${guide}`);
+    }
+    for (const guide of ["", "install/", "recording/", "reviewing/", "cli/", "host-events/", "agent-skill/"]) {
+      const article = fs.readFileSync(path.join(DIST, locale, "docs", guide, "index.html"), "utf8");
+      for (const pre of article.matchAll(/<pre\b([^>]*)>/g)) assert(pre[1].includes('class="wrap-code')||pre[1].includes('tabindex="0"'), `Scrollable code in ${locale} ${guide} needs keyboard focus`);
     }
     const cliGuide = fs.readFileSync(path.join(DIST, locale, "docs/cli.md"), "utf8");
     const sample = cliGuide.match(/\(\n  export SPKA_HOME[^]*?\n\)/)?.[0];
