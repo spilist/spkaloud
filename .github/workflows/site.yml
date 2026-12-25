@@ -5,7 +5,12 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "docs/**"
+      - "docs/Architecture.md"
+      - "docs/HostEvents.md"
+      - "docs/media/**"
+      - "docs/sample/**"
+      - "README.md"
+      - "README.ko.md"
       - "skills/**"
       - "Cargo.toml"
       - "Makefile"
@@ -13,7 +18,12 @@ on:
   pull_request:
     paths:
       - "site/**"
-      - "docs/**"
+      - "docs/Architecture.md"
+      - "docs/HostEvents.md"
+      - "docs/media/**"
+      - "docs/sample/**"
+      - "README.md"
+      - "README.ko.md"
       - "skills/**"
       - "Cargo.toml"
       - "Makefile"
