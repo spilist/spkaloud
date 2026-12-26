@@ -109,6 +109,7 @@ struct SoundProgress {
     private var failure:NSObjectProtocol?
     private var observer:Any?
     private var seeking:Task<Void,Never>?
+    private var needsSeek = false
     private var loading:Task<Void,Never>?
     private var progress:Task<Void,Never>?
     private var audio:AVPlayerItemTrack?
@@ -221,6 +222,10 @@ struct SoundProgress {
         return now.isNumeric ? Int(now.value) : nil
     }
 
+    private var clockStopped:Bool {
+        player.timeControlStatus == .playing && item.timebase?.rate == 0
+    }
+
     private func sample() -> Int? {
         guard playing, seeking == nil, let now = time else { return nil }
         let moving = player.timeControlStatus == .playing
@@ -246,6 +251,7 @@ struct SoundProgress {
         guard issue != .movie else { updated?(); return }
         pause(updateCursor:false)
         seeking?.cancel()
+        needsSeek = false
         item.forwardPlaybackEndTime = .invalid
         let target = CMTime(value:Int64(track.cursor),timescale:1000)
         seeking = Task { [weak self,player] in
@@ -253,7 +259,8 @@ struct SoundProgress {
             let finished = await player.seek(to:target,toleranceBefore:.zero,toleranceAfter:.zero)
             guard !Task.isCancelled, let self else { return }
             seeking = nil
-            delay = nil
+            needsSeek = !finished
+            delay = finished ? nil : .stalled
             if !finished { playing = false }
             if playing { startWhenReady() }
             updated?()
@@ -281,8 +288,7 @@ struct SoundProgress {
                 try? await Task.sleep(for:.seconds(3))
                 guard !Task.isCancelled, let self, playing else { return }
                 let current = time
-                if let current, current == position, player.timeControlStatus == .playing,
-                   item.timebase?.rate == 0 {
+                if let current, current == position, clockStopped {
                     pause(updateCursor:false)
                     delay = .stalled
                     updated?()
@@ -298,6 +304,7 @@ struct SoundProgress {
         delay = nil
         if let ms { track.select(ms) }
         else if !track.selection.contains(track.cursor) || track.cursor == track.end-1 { track.select(track.start) }
+        else if needsSeek { seek() }
         playing = true
         startWhenReady()
         updated?()
@@ -308,6 +315,7 @@ struct SoundProgress {
         progress = nil
         delay = nil
         if let now = sample(), updateCursor { track.cursor = min(track.duration-1,max(0,now)) }
+        if playing { needsSeek = seeking != nil || clockStopped }
         player.pause()
         previous = nil
         playing = false

@@ -15,6 +15,7 @@ export const faults: Record<string, Record<string, Fault>> = {
     NothingBeforeStart: ['Save == /\\ phase = "live"', 'Save == /\\ phase \\in {"prepared","live"}'],
   },
   Playback: {
+    NoEarlyResume: ["~wanted /\\ ~needsSeek", "~wanted"],
     PlaysOnIntent: ["wanted' = TRUE /\\ started' = ~seeking", "wanted' = TRUE /\\ started' = TRUE"],
     FailureStops: ["failed' = TRUE /\\ wanted' = FALSE", "failed' = TRUE /\\ wanted' = wanted"],
     NoCreditWhileSilent: ["muted' = ~muted /\\ previous' = None", "muted' = ~muted /\\ previous' = previous"],
