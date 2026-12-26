@@ -792,7 +792,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         (
             review::time(x)?,
             review::time(y)?,
-            "explicit times".to_string(),
+            crate::comparison::EXPLICIT_TIMES.to_owned(),
         )
     } else {
         let candidates = anchors([&before, &after], args.get(1).copied())?;

@@ -45,6 +45,16 @@ function checkComparison() {
   }).join(" ");
   const later = "before/2300.png 00:02.300 after/1800.png 00:01.800";
   requirePage(pair() === later, "Wrong default comparison");
+  for (const [index, offset] of ["+0.342", "+0.380"].entries()) {
+    const figure = visible(".pair > figure")[index];
+    requirePage(find("span", figure).textContent?.startsWith(offset), "Wrong time since the event");
+    const source = find<HTMLImageElement>("img", figure).src;
+    find("button.preview", figure).click();
+    const viewer = find(".viewer:popover-open", figure);
+    requirePage(find<HTMLImageElement>("img", viewer).src === source, "Enlarged a different frame");
+    find("button", viewer).click();
+    requirePage(!viewer.matches(":popover-open") && pair() === later, "Closing the frame lost the comparison");
+  }
   find("label:has(#at)").click();
   requirePage(pair() === "before/1958.png 00:01.958 after/1420.png 00:01.420", "Wrong action frames or positions");
   find("label:has(#later)").click();

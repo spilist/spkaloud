@@ -1,6 +1,8 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
+pub const EXPLICIT_TIMES: &str = "explicit times";
+
 fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -70,9 +72,23 @@ impl<'a> Recording<'a> {
         )
     }
 
-    fn frame(&self, kind: &str, ms: u64, language: Language) -> String {
+    fn frame(&self, ms: u64, language: Language) -> String {
+        let delta = crate::timeline::elapsed(self.at, ms);
+        let (kind, offset) = if delta == 0 {
+            ("at", String::new())
+        } else {
+            (
+                "later",
+                format!(
+                    "+{}.{:03}{} · ",
+                    delta / 1000,
+                    delta % 1000,
+                    language.text("s", "초")
+                ),
+            )
+        };
         let caption = format!(
-            "{} {}",
+            "{offset}{} {}",
             language.text("Position", "녹화 시점"),
             position(ms)
         );
@@ -189,7 +205,7 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
         Recording::read("after", text("After", "수정 후"), after)?,
     ];
     let paired = recordings.iter().all(|recording| recording.later.is_some());
-    let explicit = alignment == "explicit times";
+    let explicit = alignment == EXPLICIT_TIMES;
     let event = if explicit {
         String::new()
     } else {
@@ -200,17 +216,26 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
         )
     };
     let controls = if paired {
-        let action = if explicit {
-            text("Selected moment", "선택한 시점")
+        let (action, later, at_checked, later_checked) = if explicit {
+            (
+                text("Selected moment", "선택한 시점"),
+                text("Later", "이후 화면"),
+                " checked",
+                "",
+            )
         } else {
-            text("At the action", "동작 순간")
+            (
+                text("At the action", "동작 순간"),
+                text("Just after", "직후 화면"),
+                "",
+                " checked",
+            )
         };
-        let later = text("Just after", "직후 화면");
         let legend = text("Show both recordings", "두 녹화의 비교 시점");
         format!(
             r#"<fieldset aria-label="{legend}">
-<label><input type="radio" name="moment" id="at">{action}</label>
-<label><input type="radio" name="moment" id="later" checked>{later}</label>
+<label><input type="radio" name="moment" id="at"{at_checked}>{action}</label>
+<label><input type="radio" name="moment" id="later"{later_checked}>{later}</label>
 </fieldset>"#
         )
     } else {
@@ -221,9 +246,9 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
     let has_audio = recordings.iter().any(|r| r.evidence["audio"].is_string());
     let mut clips = String::new();
     for recording in recordings {
-        frames.push_str(&recording.frame("at", recording.at, language));
+        frames.push_str(&recording.frame(recording.at, language));
         if paired && let Some(later) = recording.later {
-            frames.push_str(&recording.frame("later", later, language));
+            frames.push_str(&recording.frame(later, language));
         }
         if has_audio {
             clips.push_str(&recording.audio(language)?);
@@ -268,6 +293,31 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn published_examples_match_the_offline_report_for_the_same_evidence() -> Result<()> {
+        let root = std::path::Path::new("site/assets/demo/compare");
+        let read = |name: &str| -> Result<Value> {
+            Ok(serde_json::from_slice(&std::fs::read(root.join(name))?)?)
+        };
+        let pair = read("comparison.json")?;
+        let before = read("before/evidence.json")?;
+        let after = read("after/evidence.json")?;
+        assert_eq!(pair["beforeMs"], before["ms"]);
+        assert_eq!(pair["afterMs"], after["ms"]);
+        let event = pair["alignment"].as_str().context("Missing demo event")?;
+        for (file, language) in [
+            ("comparison.html", Language::English),
+            ("comparison.ko.html", Language::Korean),
+        ] {
+            let page = render(&before, &after, event, language)?;
+            ensure!(
+                std::fs::read_to_string(root.join(file))? == page,
+                "{file} is stale. Run make site-assets"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn positions_are_exact_cli_seek_targets() {
         for ms in [
             0,
@@ -298,10 +348,14 @@ mod tests {
         assert_eq!(page.matches("id=\"before-1999.png\" popover").count(), 1);
         assert_eq!(page.matches("popovertarget=\"before-1999.png\"").count(), 2);
         assert!(!page.contains("class=\"later\""));
-        let page = render(&first, &first, "explicit times", Language::Korean).unwrap();
-        assert!(page.contains("선택한 시점"));
+        let held =
+            json!({"fromMs":0, "toMs":6000, "ms":1000, "frames":["0.png","1000.png","5000.png"]});
+        let page = render(&first, &held, EXPLICIT_TIMES, Language::Korean).unwrap();
+        assert!(page.contains(r#"id="at" checked>선택한 시점"#));
+        assert!(page.contains(r#"id="later">이후 화면"#));
         assert!(!page.contains("공통 동작"));
-        assert_eq!(page.matches("녹화 시점 00:01.999</span>").count(), 2);
+        assert!(page.contains("+0.041초 · 녹화 시점 00:01.999</span>"));
+        assert!(page.contains("+4.000초 · 녹화 시점 00:05.000</span>"));
         assert_eq!(page.matches("class=\"later\"").count(), 2);
         assert!(!page.contains("1958 ms"));
     }
