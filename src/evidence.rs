@@ -1,4 +1,4 @@
-use crate::{policy, review};
+use crate::{policy, review, timeline::Occurrence};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -664,18 +664,6 @@ impl EventTimes {
         }
     }
 
-    fn merge(&mut self, other: &Self) {
-        self.count += other.count;
-        self.earliest.extend_from_slice(&other.earliest);
-        self.earliest.sort_unstable();
-        self.earliest.dedup();
-        self.earliest.truncate(MAX_CANDIDATE_TIMES);
-    }
-
-    fn unique(&self) -> Option<u64> {
-        (self.count == 1).then(|| self.earliest[0])
-    }
-
     fn summary(&self) -> String {
         let mut samples = self.earliest.iter().map(u64::to_string).collect::<Vec<_>>();
         if self.count > samples.len() {
@@ -685,44 +673,65 @@ impl EventTimes {
     }
 }
 
-type Anchors = BTreeMap<(String, String), EventTimes>;
-
-fn anchors(s: &Value, requested: Option<&str>) -> Result<Anchors> {
-    let mut result = Anchors::new();
-    actions(s, 0, duration(s)?, |row, ms| {
-        if review::is_host(row)
-            && let Some(kind) = row["kind"].as_str()
-            && requested.is_none_or(|name| name == kind)
-        {
-            result
-                .entry((kind.to_owned(), row["data"].to_string()))
-                .or_default()
-                .add(ms)
-        }
-    })?;
-    Ok(result)
-}
-
 #[derive(Default)]
 struct CandidateKind {
-    before: EventTimes,
-    after: EventTimes,
+    times: [EventTimes; 2],
+    payloads: BTreeMap<String, [Occurrence; 2]>,
     exact_payload_groups: usize,
 }
 
-fn candidate_summary(before: &Anchors, after: &Anchors) -> String {
-    let mut kinds = BTreeMap::<&str, CandidateKind>::new();
-    for (key, times) in before {
-        let entry = kinds.entry(&key.0).or_default();
-        entry.before.merge(times);
-        if after.contains_key(key) {
-            entry.exact_payload_groups += 1;
+impl CandidateKind {
+    fn observe(&mut self, side: usize, index: usize, payload: String, ms: u64) {
+        self.times[side].add(ms);
+        if side == index {
+            self.payloads.entry(payload).or_default()[side].observe(ms);
+        } else if let Some(pair) = self.payloads.get_mut(&payload) {
+            if matches!(pair[side], Occurrence::Missing) {
+                self.exact_payload_groups += 1;
+            }
+            pair[side].observe(ms);
         }
     }
-    for ((kind, _), times) in after {
-        kinds.entry(kind).or_default().after.merge(times);
+}
+
+type Anchors = BTreeMap<String, CandidateKind>;
+
+fn anchors(sources: [&Value; 2], requested: Option<&str>) -> Result<Anchors> {
+    let mut result = Anchors::new();
+    let sizes = sources.map(|s| s["eventBytes"].as_u64());
+    let index = usize::from(sizes[0] > sizes[1]);
+    for side in [index, 1 - index] {
+        let s = sources[side];
+        actions(s, 0, duration(s)?, |row, ms| {
+            if review::is_host(row)
+                && let Some(kind) = row["kind"].as_str()
+                && requested.is_none_or(|name| name == kind)
+            {
+                result.entry(kind.to_owned()).or_default().observe(
+                    side,
+                    index,
+                    row["data"].to_string(),
+                    ms,
+                );
+            }
+        })?;
     }
-    let mut kinds = kinds.into_iter().collect::<Vec<_>>();
+    Ok(result)
+}
+
+fn unique_anchor(anchors: &Anchors) -> Option<(u64, u64, &str)> {
+    let mut matches = anchors.iter().flat_map(|(kind, group)| {
+        group.payloads.values().filter_map(move |pair| match *pair {
+            [Occurrence::Once(x), Occurrence::Once(y)] => Some((x, y, kind.as_str())),
+            _ => None,
+        })
+    });
+    let first = matches.next()?;
+    matches.next().is_none().then_some(first)
+}
+
+fn candidate_summary(anchors: &Anchors) -> String {
+    let mut kinds = anchors.iter().collect::<Vec<_>>();
     kinds.sort_by(|(left_kind, left), (right_kind, right)| {
         right
             .exact_payload_groups
@@ -734,8 +743,8 @@ fn candidate_summary(before: &Anchors, after: &Anchors) -> String {
         parts.push(format!(
             "{} (ms) · before {} · after {} · matching payloads {}",
             kind.escape_debug(),
-            candidate.before.summary(),
-            candidate.after.summary(),
+            candidate.times[0].summary(),
+            candidate.times[1].summary(),
             candidate.exact_payload_groups
         ));
     }
@@ -786,23 +795,14 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             "explicit times".to_string(),
         )
     } else {
-        let requested = args.get(1).copied();
-        let other = anchors(&after, requested)?;
-        let original = anchors(&before, requested)?;
-        let matches = original
-            .iter()
-            .filter_map(|(kind, times)| {
-                Some((times.unique()?, other.get(kind)?.unique()?, &kind.0))
-            })
-            .take(2)
-            .collect::<Vec<_>>();
-        ensure!(
-            matches.len() == 1,
-            "Choose one event with the same kind and payload occurring once in each recording. Use --event KIND or pass TIME_BEFORE TIME_AFTER. Review each timeline independently. {}",
-            candidate_summary(&original, &other)
-        );
-        let (x, y, kind) = matches[0];
-        (x, y, kind.clone())
+        let candidates = anchors([&before, &after], args.get(1).copied())?;
+        let Some((x, y, kind)) = unique_anchor(&candidates) else {
+            anyhow::bail!(
+                "Choose one event with the same kind and payload occurring once in each recording. Use --event KIND or pass TIME_BEFORE TIME_AFTER. Review each timeline independently. {}",
+                candidate_summary(&candidates)
+            )
+        };
+        (x, y, kind.to_owned())
     };
     let check_pair = || {
         review::check_revision(&before, "comparing")?;
@@ -1202,54 +1202,57 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
-
-    fn moments(values: impl IntoIterator<Item = u64>) -> EventTimes {
-        let mut times = EventTimes::default();
-        for value in values {
-            times.add(value);
-        }
-        times
-    }
 
     #[test]
     fn repeated_timestamps_never_authorize_a_pair_and_samples_ignore_payload_order() {
-        let repeated = moments([1, 1]);
-        assert_eq!(repeated.unique(), None);
-        assert_eq!(repeated.summary(), "2 at [1, +1 more]");
-        let before = BTreeMap::from([
-            (("slide".into(), "a".into()), moments((7..10007).rev())),
-            (("slide".into(), "z".into()), moments([5, 1, 3, 2, 4, 6])),
-        ]);
+        let mut anchors = Anchors::new();
+        let slide = anchors.entry("slide".to_owned()).or_default();
+        for ms in (7..10007).rev() {
+            slide.observe(0, 0, "a".into(), ms);
+        }
+        for ms in [5, 1, 3, 2, 4, 6] {
+            slide.observe(0, 0, "z".into(), ms);
+        }
         assert_eq!(
-            candidate_summary(&before, &Anchors::new()),
+            candidate_summary(&anchors),
             "slide (ms) · before 10006 at [1, 2, 3, 4, 5, 6, +10000 more] · after 0 at [] · matching payloads 0"
         );
+        for index in 0..2 {
+            let mut anchors = Anchors::new();
+            let group = anchors.entry("same".into()).or_default();
+            group.observe(index, index, "a".into(), 11);
+            group.observe(1 - index, index, "a".into(), 19);
+            assert_eq!(
+                unique_anchor(&anchors),
+                Some(if index == 0 {
+                    (11, 19, "same")
+                } else {
+                    (19, 11, "same")
+                })
+            );
+            anchors
+                .get_mut("same")
+                .unwrap()
+                .observe(1 - index, index, "a".into(), 19);
+            assert_eq!(unique_anchor(&anchors), None);
+            assert_eq!(
+                anchors["same"].times[1 - index].summary(),
+                "2 at [19, +1 more]"
+            );
+        }
     }
 
     #[test]
     fn candidate_summary_is_bounded_and_does_not_expose_payloads() {
-        let mut before = BTreeMap::new();
-        let mut after = BTreeMap::new();
+        let mut kinds = Anchors::new();
         for index in 0..13 {
-            before.insert(
-                (
-                    format!("slide-{index}"),
-                    format!("{{\"private\":\"before-{index}\"}}"),
-                ),
-                moments([index * 100]),
-            );
-            after.insert(
-                (
-                    format!("slide-{index}"),
-                    format!("{{\"private\":\"after-{index}\"}}"),
-                ),
-                moments([index * 200]),
-            );
+            let group = kinds.entry(format!("slide-{index}")).or_default();
+            group.observe(0, 0, format!("private-before-{index}"), index * 100);
+            group.observe(1, 0, format!("private-after-{index}"), index * 200);
+            assert_eq!(group.payloads.len(), 1);
         }
-        let summary = candidate_summary(&before, &after);
+        let summary = candidate_summary(&kinds);
         assert!(summary.len() <= MAX_CANDIDATE_SUMMARY_BYTES);
         assert!(!summary.contains("private"));
         assert!(summary.contains("matching payloads 0"));
@@ -1258,18 +1261,20 @@ mod tests {
 
     #[test]
     fn candidate_summary_counts_repeated_and_changed_payloads_separately() {
-        let before = BTreeMap::from([
-            (("slide".to_owned(), "same".to_owned()), moments([10, 20])),
-            (("slide".to_owned(), "old".to_owned()), moments([30])),
-        ]);
-        let after = BTreeMap::from([
-            (("slide".to_owned(), "same".to_owned()), moments([11, 21])),
-            (("slide".to_owned(), "new".to_owned()), moments([31])),
-        ]);
-        let summary = candidate_summary(&before, &after);
-        assert!(summary.contains(
-            "slide (ms) · before 3 at [10, 20, 30] · after 3 at [11, 21, 31] · matching payloads 1"
-        ));
+        for index in 0..2 {
+            let mut kinds = Anchors::new();
+            let slide = kinds.entry("slide".into()).or_default();
+            for side in [index, 1 - index] {
+                for ms in [10, 20] {
+                    slide.observe(side, index, "same".into(), ms + side as u64)
+                }
+                slide.observe(side, index, side.to_string(), 30 + side as u64);
+            }
+            assert_eq!(unique_anchor(&kinds), None);
+            assert!(candidate_summary(&kinds).contains(
+                "slide (ms) · before 3 at [10, 20, 30] · after 3 at [11, 21, 31] · matching payloads 1"
+            ));
+        }
     }
 
     #[test]
