@@ -131,6 +131,8 @@ The action occurs at `00:01.958` on both sides. For real runs pass the two
 resolved IDs. If the event data differs or repeats, pass two observed times.
 Matching identifies a time only.
 
+If automatic matching is ambiguous, `compare` prints bounded event-kind counts and independent before/after time samples. It does not print event payloads, pair times by position or treat a changed payload as a match. Inspect the recordings and pass explicit times when the action is known.
+
 With `compare-if-revision`, put `--if-revision BEFORE_REV AFTER_REV` after
 the two inputs using each inspection’s `inputRevision`. To save a preview,
 run its `next` arguments with a new directory in place of `NEW_DIR`.

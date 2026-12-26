@@ -659,6 +659,109 @@ fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, Strin
     Ok(result)
 }
 
+const MAX_CANDIDATE_KINDS: usize = 12;
+const MAX_CANDIDATE_TIMES: usize = 6;
+const MAX_CANDIDATE_SUMMARY_BYTES: usize = 1600;
+
+#[derive(Default)]
+struct CandidateKind {
+    before_count: usize,
+    after_count: usize,
+    before_times: Vec<u64>,
+    after_times: Vec<u64>,
+    exact_payload_groups: usize,
+}
+
+fn candidate_summary(
+    before: &BTreeMap<(String, String), Vec<u64>>,
+    after: &BTreeMap<(String, String), Vec<u64>>,
+) -> String {
+    let mut kinds = BTreeMap::<String, CandidateKind>::new();
+    for ((kind, data), times) in before {
+        let entry = kinds.entry(kind.clone()).or_default();
+        entry.before_count += times.len();
+        let remaining = MAX_CANDIDATE_TIMES.saturating_sub(entry.before_times.len());
+        entry
+            .before_times
+            .extend(times.iter().take(remaining).copied());
+        if after.contains_key(&(kind.clone(), data.clone())) {
+            entry.exact_payload_groups += 1;
+        }
+    }
+    for ((kind, _), times) in after {
+        let entry = kinds.entry(kind.clone()).or_default();
+        entry.after_count += times.len();
+        let remaining = MAX_CANDIDATE_TIMES.saturating_sub(entry.after_times.len());
+        entry
+            .after_times
+            .extend(times.iter().take(remaining).copied());
+    }
+    let mut kinds = kinds.into_iter().collect::<Vec<_>>();
+    for (_, candidate) in &mut kinds {
+        candidate.before_times.sort_unstable();
+        candidate.after_times.sort_unstable();
+    }
+    kinds.sort_by(|(left_kind, left), (right_kind, right)| {
+        right
+            .exact_payload_groups
+            .cmp(&left.exact_payload_groups)
+            .then_with(|| left_kind.cmp(right_kind))
+    });
+    let mut parts = Vec::new();
+    for (kind, candidate) in kinds.iter().take(MAX_CANDIDATE_KINDS) {
+        let before_times = candidate
+            .before_times
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let after_times = candidate
+            .after_times
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let before_more = candidate
+            .before_count
+            .saturating_sub(candidate.before_times.len());
+        let after_more = candidate
+            .after_count
+            .saturating_sub(candidate.after_times.len());
+        let before_suffix = (before_more > 0).then(|| format!(", +{before_more} more"));
+        let after_suffix = (after_more > 0).then(|| format!(", +{after_more} more"));
+        parts.push(format!(
+            "{kind}: before {} at [{}{}]; after {} at [{}{}]; exact payload groups {}",
+            candidate.before_count,
+            before_times,
+            before_suffix.as_deref().unwrap_or_default(),
+            candidate.after_count,
+            after_times,
+            after_suffix.as_deref().unwrap_or_default(),
+            candidate.exact_payload_groups
+        ));
+    }
+    if kinds.len() > MAX_CANDIDATE_KINDS {
+        parts.push(format!(
+            "+{} more event kinds",
+            kinds.len() - MAX_CANDIDATE_KINDS
+        ));
+    }
+    let mut summary = if parts.is_empty() {
+        "none".to_owned()
+    } else {
+        parts.join(" | ")
+    };
+    if summary.len() > MAX_CANDIDATE_SUMMARY_BYTES {
+        let mut boundary = MAX_CANDIDATE_SUMMARY_BYTES;
+        while !summary.is_char_boundary(boundary) {
+            boundary -= 1;
+        }
+        summary.truncate(boundary);
+        summary.push_str("...");
+    }
+    summary
+}
+
 pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     let (args, output) = match args {
         [rest @ .., "--out", dir] => (rest, Some(Path::new(dir))),
@@ -687,31 +790,6 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         let requested = args.get(1).copied();
         let other = anchors(&after, requested)?;
         let original = anchors(&before, requested)?;
-        let candidates = |map: &BTreeMap<_, Vec<u64>>| {
-            let mut times = map.values().flatten().copied().collect::<Vec<_>>();
-            times.sort_unstable();
-            times.truncate(8);
-            times
-        };
-        let shared = || {
-            let mut by_kind = BTreeMap::<&str, (Vec<u64>, Vec<u64>)>::new();
-            for ((kind, data), before_times) in &original {
-                let Some(after_times) = other.get(&(kind.clone(), data.clone())) else {
-                    continue;
-                };
-                let entry = by_kind.entry(kind).or_default();
-                entry.0.extend(before_times.iter().copied());
-                entry.1.extend(after_times.iter().copied());
-            }
-            by_kind
-                .into_iter()
-                .map(|(kind, (mut before_times, mut after_times))| {
-                    before_times.sort_unstable();
-                    after_times.sort_unstable();
-                    format!("{kind} before {:?} after {:?}", before_times, after_times)
-                })
-                .collect::<Vec<_>>()
-        };
         let matches = original
             .iter()
             .filter_map(|(kind, times)| {
@@ -724,10 +802,8 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             .collect::<Vec<_>>();
         ensure!(
             matches.len() == 1,
-            "Need one shared unique event and payload. Shared candidates by event kind: {:?}. First candidate times (ms) before {:?}, after {:?}. Inspect and pass TIME_BEFORE TIME_AFTER or narrow with --event KIND",
-            shared(),
-            candidates(&original),
-            candidates(&other)
+            "Need one shared unique event and payload. Candidate event kinds are independent: their before/after times are not pairs, and a same-kind event with changed payload is not aligned automatically. Candidate summary: {}. Inspect and pass TIME_BEFORE TIME_AFTER or narrow with --event KIND",
+            candidate_summary(&original, &other)
         );
         let (x, y, kind) = matches[0];
         (x, y, kind.clone())
@@ -1130,7 +1206,52 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
+
+    #[test]
+    fn candidate_summary_is_bounded_and_does_not_expose_payloads() {
+        let mut before = BTreeMap::new();
+        let mut after = BTreeMap::new();
+        for index in 0..13 {
+            before.insert(
+                (
+                    format!("slide-{index}"),
+                    format!("{{\"private\":\"before-{index}\"}}"),
+                ),
+                vec![index * 100],
+            );
+            after.insert(
+                (
+                    format!("slide-{index}"),
+                    format!("{{\"private\":\"after-{index}\"}}"),
+                ),
+                vec![index * 200],
+            );
+        }
+        let summary = candidate_summary(&before, &after);
+        assert!(summary.len() <= MAX_CANDIDATE_SUMMARY_BYTES + 3);
+        assert!(!summary.contains("private"));
+        assert!(summary.contains("exact payload groups 0"));
+        assert!(summary.contains("more event kinds"));
+    }
+
+    #[test]
+    fn candidate_summary_counts_repeated_and_changed_payloads_separately() {
+        let before = BTreeMap::from([
+            (("slide".to_owned(), "same".to_owned()), vec![10, 20]),
+            (("slide".to_owned(), "old".to_owned()), vec![30]),
+        ]);
+        let after = BTreeMap::from([
+            (("slide".to_owned(), "same".to_owned()), vec![11, 21]),
+            (("slide".to_owned(), "new".to_owned()), vec![31]),
+        ]);
+        let summary = candidate_summary(&before, &after);
+        assert!(summary.contains(
+            "slide: before 3 at [10, 20, 30]; after 3 at [11, 21, 31]; exact payload groups 1"
+        ));
+    }
 
     #[test]
     fn sound_uses_only_whole_authorized_bins_and_stops_at_unknown_samples() {

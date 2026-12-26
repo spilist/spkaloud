@@ -49,7 +49,7 @@ details .pair { margin-top: .75rem; }
 .more { margin: .6rem 0; gap: .7rem; }
 .more figcaption { margin-top: .25rem; }
 @media (max-width: 640px) {
-  .pair { grid-template-columns: minmax(0, 1fr); }
+  .pair, .more { grid-template-columns: minmax(0, 1fr); }
   img { max-height: 34svh; }
   .clip > strong { display: block; margin-bottom: .4rem; }
   fieldset { width: 100%; }
