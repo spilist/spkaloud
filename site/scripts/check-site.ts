@@ -76,7 +76,7 @@ function checkAssetsAndMedia(htmlFiles: string[]): void {
   const shippedRefs =
     htmlFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n") +
     "\n" +
-    walk(path.join(DIST, "client")).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+    walk(path.join(DIST, "assets")).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(f, "utf8")).join("\n");
   const ffprobe = fs.existsSync("/opt/homebrew/bin/ffprobe") ? "/opt/homebrew/bin/ffprobe" : "ffprobe";
   for (const asset of mediaAssets) {
     const name = path.basename(asset);
@@ -117,9 +117,6 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     "index.html",
     "ko/index.html",
     "404.html",
-    "client/app.js",
-    "styles/main.css",
-    "styles/islands.css",
     "docs/index.html",
     "ko/docs/index.html",
     "docs/cli.md",
@@ -176,8 +173,9 @@ async function checkStaticAndFalsifiability(): Promise<void> {
       assert(!page.includes("data-island="), "Developer interaction loaded on home or storage page");
     }
     assert(/class="hero-meta-inline".*href="#measurements".*2\.2 MB/.test(landing), "Storage missing from the first screen");
-    const styles = fs.readFileSync(path.join(DIST, "styles/main.css"), "utf8");
+    const styles = fs.readFileSync(path.join(SITE, "styles/main.css"), "utf8");
     assert(/\.hero-meta-inline a\s*\{[^}]*text-decoration:\s*underline/.test(styles), "Storage inline link needs a non-color cue");
+    assert(!fs.existsSync(path.join(DIST, "styles")) && !fs.existsSync(path.join(DIST, "client")), "Legacy mutable asset aliases must not be emitted");
     const assets = [...landing.matchAll(/\/assets\/(?:main\.[a-f0-9]{12}\.css|islands\.[a-f0-9]{12}\.css|client-[a-f0-9]{12}\/app\.js)/g)].map(match => match[0]);
     assert(new Set(assets).size === 3, "Landing assets are not fingerprinted");
     for (const asset of assets) {
@@ -354,8 +352,6 @@ async function checkWorker(base: string, version?: string) {
     const cache = response.headers.get("cache-control") ?? "";
     if (file.startsWith("/assets/")) {
       assert(cache.includes("max-age=31536000") && cache.includes("immutable"), "Missing immutable cache at " + route);
-    } else if (file.startsWith("/styles/") || file.startsWith("/client/")) {
-      assert(!cache.includes("immutable"), "Mutable alias cached as immutable at " + route);
     }
     assert(fs.readFileSync(path.join(DIST, file)).equals(Buffer.from(await response.arrayBuffer())), route + " should serve " + file);
   }

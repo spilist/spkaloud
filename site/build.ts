@@ -46,7 +46,7 @@ function sveltePlugin(cssChunks: string[]): Plugin {
   };
 }
 
-async function compileSvelteBundles(): Promise<IslandRenderer> {
+async function compileSvelteBundles(): Promise<{ renderIsland: IslandRenderer; islandsCss: string }> {
   fs.mkdirSync(CACHE, { recursive: true });
   const ssrOut = path.join(CACHE, "ssr.mjs");
   const cssChunks: string[] = [];
@@ -63,10 +63,12 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
     plugins: [sveltePlugin(cssChunks)],
   });
 
+  const clientOut = path.join(CACHE, "client");
+  fs.rmSync(clientOut, { recursive: true, force: true });
   await esbuild({
     absWorkingDir: ROOT,
     entryPoints: [path.join(SITE, "client/app.ts")],
-    outdir: path.join(DIST, "client"),
+    outdir: clientOut,
     splitting: true,
     bundle: true,
     minify: true,
@@ -76,12 +78,10 @@ async function compileSvelteBundles(): Promise<IslandRenderer> {
     conditions: ["browser", "production"],
   });
 
-  writeOut("styles/islands.css", cssChunks.sort().join("\n"));
-
   const mod = (await import(`${pathToFileURL(ssrOut).href}?t=${Date.now()}`)) as {
     renderIsland: IslandRenderer;
   };
-  return mod.renderIsland;
+  return { renderIsland: mod.renderIsland, islandsCss: cssChunks.sort().join("\n") };
 }
 
 function readVersion(file: string, pattern: RegExp): string {
@@ -774,21 +774,23 @@ async function main(): Promise<void> {
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
 
-  const renderIsland = await compileSvelteBundles();
+  const { renderIsland, islandsCss } = await compileSvelteBundles();
 
-  copyDir(path.join(SITE, "styles"), path.join(DIST, "styles"));
   copyDir(path.join(ROOT, "docs/media"), path.join(DIST, "media"));
   copyDir(path.join(SITE, "assets/media"), path.join(DIST, "media"));
   copyDir(path.join(SITE, "assets/demo"), path.join(DIST, "demo"));
 
-  const fingerprint = (rel: string) => crypto.createHash("sha256").update(fs.readFileSync(path.join(DIST, rel))).digest("hex").slice(0, 12);
-  const mainHash = fingerprint("styles/main.css");
-  const islandsHash = fingerprint("styles/islands.css");
-  const appHash = fingerprint("client/app.js");
+  const digest = (data: Buffer | string) => crypto.createHash("sha256").update(data).digest("hex").slice(0, 12);
+  const mainCss = fs.readFileSync(path.join(SITE, "styles/main.css"));
+  const islandsBytes = Buffer.from(islandsCss, "utf8");
+  const mainHash = digest(mainCss);
+  const islandsHash = digest(islandsBytes);
+  const clientOut = path.join(CACHE, "client");
+  const appHash = digest(fs.readFileSync(path.join(clientOut, "app.js")));
   fs.mkdirSync(path.join(DIST, "assets"), { recursive: true });
-  fs.copyFileSync(path.join(DIST, "styles/main.css"), path.join(DIST, "assets", `main.${mainHash}.css`));
-  fs.copyFileSync(path.join(DIST, "styles/islands.css"), path.join(DIST, "assets", `islands.${islandsHash}.css`));
-  fs.cpSync(path.join(DIST, "client"), path.join(DIST, "assets", `client-${appHash}`), { recursive: true });
+  fs.writeFileSync(path.join(DIST, "assets", `main.${mainHash}.css`), mainCss);
+  fs.writeFileSync(path.join(DIST, "assets", `islands.${islandsHash}.css`), islandsBytes);
+  fs.cpSync(clientOut, path.join(DIST, "assets", `client-${appHash}`), { recursive: true });
   mainStyleHref = `/assets/main.${mainHash}.css`;
   islandsStyleHref = `/assets/islands.${islandsHash}.css`;
   appScriptSrc = `/assets/client-${appHash}/app.js`;
