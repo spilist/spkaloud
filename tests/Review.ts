@@ -179,7 +179,7 @@ function checkComparisons() {
   rejects(spka, ["compare", "latest", "latest", "1958", "9999", "--out", at("broken")]);
   assert.ok(!existsSync(at("broken")));
   const ambiguous = rejects(spka, ["compare", "latest", "latest", "--out", at("ambiguous")]);
-  has(ambiguous, "Candidate event kinds are independent:", "closePreview: before 1 at [1958]; after 1 at [1958]; exact payload groups 1");
+  has(ambiguous, "Review each timeline independently.", "closePreview (ms) · before 1 at [1958] · after 1 at [1958] · matching payloads 1");
   assert.ok(!existsSync(at("ambiguous")));
 }
 

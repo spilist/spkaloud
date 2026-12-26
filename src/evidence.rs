@@ -643,8 +643,52 @@ impl Requests {
     }
 }
 
-fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, String), Vec<u64>>> {
-    let mut result = BTreeMap::<(String, String), Vec<u64>>::new();
+const MAX_CANDIDATE_KINDS: usize = 12;
+const MAX_CANDIDATE_TIMES: usize = 6;
+const MAX_CANDIDATE_SUMMARY_BYTES: usize = 1600;
+
+#[derive(Default)]
+struct EventTimes {
+    count: usize,
+    earliest: Vec<u64>,
+}
+
+impl EventTimes {
+    fn add(&mut self, ms: u64) {
+        self.count += 1;
+        if let Err(i) = self.earliest.binary_search(&ms)
+            && i < MAX_CANDIDATE_TIMES
+        {
+            self.earliest.insert(i, ms);
+            self.earliest.truncate(MAX_CANDIDATE_TIMES);
+        }
+    }
+
+    fn merge(&mut self, other: &Self) {
+        self.count += other.count;
+        self.earliest.extend_from_slice(&other.earliest);
+        self.earliest.sort_unstable();
+        self.earliest.dedup();
+        self.earliest.truncate(MAX_CANDIDATE_TIMES);
+    }
+
+    fn unique(&self) -> Option<u64> {
+        (self.count == 1).then(|| self.earliest[0])
+    }
+
+    fn summary(&self) -> String {
+        let mut samples = self.earliest.iter().map(u64::to_string).collect::<Vec<_>>();
+        if self.count > samples.len() {
+            samples.push(format!("+{} more", self.count - samples.len()));
+        }
+        format!("{} at [{}]", self.count, samples.join(", "))
+    }
+}
+
+type Anchors = BTreeMap<(String, String), EventTimes>;
+
+fn anchors(s: &Value, requested: Option<&str>) -> Result<Anchors> {
+    let mut result = Anchors::new();
     actions(s, 0, duration(s)?, |row, ms| {
         if review::is_host(row)
             && let Some(kind) = row["kind"].as_str()
@@ -653,54 +697,32 @@ fn anchors(s: &Value, requested: Option<&str>) -> Result<BTreeMap<(String, Strin
             result
                 .entry((kind.to_owned(), row["data"].to_string()))
                 .or_default()
-                .push(ms)
+                .add(ms)
         }
     })?;
     Ok(result)
 }
 
-const MAX_CANDIDATE_KINDS: usize = 12;
-const MAX_CANDIDATE_TIMES: usize = 6;
-const MAX_CANDIDATE_SUMMARY_BYTES: usize = 1600;
-
 #[derive(Default)]
 struct CandidateKind {
-    before_count: usize,
-    after_count: usize,
-    before_times: Vec<u64>,
-    after_times: Vec<u64>,
+    before: EventTimes,
+    after: EventTimes,
     exact_payload_groups: usize,
 }
 
-fn candidate_summary(
-    before: &BTreeMap<(String, String), Vec<u64>>,
-    after: &BTreeMap<(String, String), Vec<u64>>,
-) -> String {
-    let mut kinds = BTreeMap::<String, CandidateKind>::new();
-    for ((kind, data), times) in before {
-        let entry = kinds.entry(kind.clone()).or_default();
-        entry.before_count += times.len();
-        let remaining = MAX_CANDIDATE_TIMES.saturating_sub(entry.before_times.len());
-        entry
-            .before_times
-            .extend(times.iter().take(remaining).copied());
-        if after.contains_key(&(kind.clone(), data.clone())) {
+fn candidate_summary(before: &Anchors, after: &Anchors) -> String {
+    let mut kinds = BTreeMap::<&str, CandidateKind>::new();
+    for (key, times) in before {
+        let entry = kinds.entry(&key.0).or_default();
+        entry.before.merge(times);
+        if after.contains_key(key) {
             entry.exact_payload_groups += 1;
         }
     }
     for ((kind, _), times) in after {
-        let entry = kinds.entry(kind.clone()).or_default();
-        entry.after_count += times.len();
-        let remaining = MAX_CANDIDATE_TIMES.saturating_sub(entry.after_times.len());
-        entry
-            .after_times
-            .extend(times.iter().take(remaining).copied());
+        kinds.entry(kind).or_default().after.merge(times);
     }
     let mut kinds = kinds.into_iter().collect::<Vec<_>>();
-    for (_, candidate) in &mut kinds {
-        candidate.before_times.sort_unstable();
-        candidate.after_times.sort_unstable();
-    }
     kinds.sort_by(|(left_kind, left), (right_kind, right)| {
         right
             .exact_payload_groups
@@ -709,34 +731,11 @@ fn candidate_summary(
     });
     let mut parts = Vec::new();
     for (kind, candidate) in kinds.iter().take(MAX_CANDIDATE_KINDS) {
-        let before_times = candidate
-            .before_times
-            .iter()
-            .map(u64::to_string)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let after_times = candidate
-            .after_times
-            .iter()
-            .map(u64::to_string)
-            .collect::<Vec<_>>()
-            .join(", ");
-        let before_more = candidate
-            .before_count
-            .saturating_sub(candidate.before_times.len());
-        let after_more = candidate
-            .after_count
-            .saturating_sub(candidate.after_times.len());
-        let before_suffix = (before_more > 0).then(|| format!(", +{before_more} more"));
-        let after_suffix = (after_more > 0).then(|| format!(", +{after_more} more"));
         parts.push(format!(
-            "{kind}: before {} at [{}{}]; after {} at [{}{}]; exact payload groups {}",
-            candidate.before_count,
-            before_times,
-            before_suffix.as_deref().unwrap_or_default(),
-            candidate.after_count,
-            after_times,
-            after_suffix.as_deref().unwrap_or_default(),
+            "{} (ms) · before {} · after {} · matching payloads {}",
+            kind.escape_debug(),
+            candidate.before.summary(),
+            candidate.after.summary(),
             candidate.exact_payload_groups
         ));
     }
@@ -752,7 +751,7 @@ fn candidate_summary(
         parts.join(" | ")
     };
     if summary.len() > MAX_CANDIDATE_SUMMARY_BYTES {
-        let mut boundary = MAX_CANDIDATE_SUMMARY_BYTES;
+        let mut boundary = MAX_CANDIDATE_SUMMARY_BYTES - 3;
         while !summary.is_char_boundary(boundary) {
             boundary -= 1;
         }
@@ -793,16 +792,13 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         let matches = original
             .iter()
             .filter_map(|(kind, times)| {
-                let ([x], [y]) = (times.as_slice(), other.get(kind)?.as_slice()) else {
-                    return None;
-                };
-                Some((*x, *y, &kind.0))
+                Some((times.unique()?, other.get(kind)?.unique()?, &kind.0))
             })
             .take(2)
             .collect::<Vec<_>>();
         ensure!(
             matches.len() == 1,
-            "Need one shared unique event and payload. Candidate event kinds are independent: their before/after times are not pairs, and a same-kind event with changed payload is not aligned automatically. Candidate summary: {}. Inspect and pass TIME_BEFORE TIME_AFTER or narrow with --event KIND",
+            "Choose one event with the same kind and payload occurring once in each recording. Use --event KIND or pass TIME_BEFORE TIME_AFTER. Review each timeline independently. {}",
             candidate_summary(&original, &other)
         );
         let (x, y, kind) = matches[0];
@@ -1210,6 +1206,29 @@ mod tests {
 
     use super::*;
 
+    fn moments(values: impl IntoIterator<Item = u64>) -> EventTimes {
+        let mut times = EventTimes::default();
+        for value in values {
+            times.add(value);
+        }
+        times
+    }
+
+    #[test]
+    fn repeated_timestamps_never_authorize_a_pair_and_samples_ignore_payload_order() {
+        let repeated = moments([1, 1]);
+        assert_eq!(repeated.unique(), None);
+        assert_eq!(repeated.summary(), "2 at [1, +1 more]");
+        let before = BTreeMap::from([
+            (("slide".into(), "a".into()), moments((7..10007).rev())),
+            (("slide".into(), "z".into()), moments([5, 1, 3, 2, 4, 6])),
+        ]);
+        assert_eq!(
+            candidate_summary(&before, &Anchors::new()),
+            "slide (ms) · before 10006 at [1, 2, 3, 4, 5, 6, +10000 more] · after 0 at [] · matching payloads 0"
+        );
+    }
+
     #[test]
     fn candidate_summary_is_bounded_and_does_not_expose_payloads() {
         let mut before = BTreeMap::new();
@@ -1220,36 +1239,36 @@ mod tests {
                     format!("slide-{index}"),
                     format!("{{\"private\":\"before-{index}\"}}"),
                 ),
-                vec![index * 100],
+                moments([index * 100]),
             );
             after.insert(
                 (
                     format!("slide-{index}"),
                     format!("{{\"private\":\"after-{index}\"}}"),
                 ),
-                vec![index * 200],
+                moments([index * 200]),
             );
         }
         let summary = candidate_summary(&before, &after);
-        assert!(summary.len() <= MAX_CANDIDATE_SUMMARY_BYTES + 3);
+        assert!(summary.len() <= MAX_CANDIDATE_SUMMARY_BYTES);
         assert!(!summary.contains("private"));
-        assert!(summary.contains("exact payload groups 0"));
+        assert!(summary.contains("matching payloads 0"));
         assert!(summary.contains("more event kinds"));
     }
 
     #[test]
     fn candidate_summary_counts_repeated_and_changed_payloads_separately() {
         let before = BTreeMap::from([
-            (("slide".to_owned(), "same".to_owned()), vec![10, 20]),
-            (("slide".to_owned(), "old".to_owned()), vec![30]),
+            (("slide".to_owned(), "same".to_owned()), moments([10, 20])),
+            (("slide".to_owned(), "old".to_owned()), moments([30])),
         ]);
         let after = BTreeMap::from([
-            (("slide".to_owned(), "same".to_owned()), vec![11, 21]),
-            (("slide".to_owned(), "new".to_owned()), vec![31]),
+            (("slide".to_owned(), "same".to_owned()), moments([11, 21])),
+            (("slide".to_owned(), "new".to_owned()), moments([31])),
         ]);
         let summary = candidate_summary(&before, &after);
         assert!(summary.contains(
-            "slide: before 3 at [10, 20, 30]; after 3 at [11, 21, 31]; exact payload groups 1"
+            "slide (ms) · before 3 at [10, 20, 30] · after 3 at [11, 21, 31] · matching payloads 1"
         ));
     }
 
