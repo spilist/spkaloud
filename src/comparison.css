@@ -36,7 +36,26 @@ body:has(#later:checked) .at, body:has(#at:checked) .later { display: none; }
 figcaption { margin-bottom: .5rem; align-items: baseline; }
 strong { color: var(--ink); font-size: 1.05rem; }
 a { color: var(--link); }
-figure a { display: block; cursor: zoom-in; }
+button { color: inherit; font: inherit; cursor: pointer; }
+.preview { display: block; width: 100%; background: none; border: none; border-radius: .5rem; padding: 0; cursor: zoom-in; }
+.viewer {
+  width: calc(100% - 1rem);
+  height: calc(100% - 1rem);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+.viewer:popover-open { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.viewer::backdrop { background: rgb(0 0 0 / 70%); }
+.bar { display: flex; align-items: center; justify-content: space-between; padding: .5rem 1rem; gap: .5rem; }
+.bar button { min-height: 44px; padding: 0 .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); white-space: nowrap; }
+.pan { display: flex; overflow: auto; overscroll-behavior: contain; background: var(--soft); }
+.pan:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.pan img { flex: none; margin: auto; width: auto; height: auto; min-width: 100%; max-height: none; border: 0; border-radius: 0; }
 img { display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain; background: var(--soft); border: 1px solid var(--line); border-radius: .5rem; }
 .clip > strong { display: none; }
 .silent { grid-column: 1 / -1; }

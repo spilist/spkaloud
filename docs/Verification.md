@@ -6,6 +6,8 @@ Run `make check-generated` with Lean alone to compare generated sources and the 
 
 [Review.ts](../tests/Review.ts) changes a note without changing its size or the movie. Commands from the old review must refuse the new input. [Export.ts](../tests/Export.ts) replaces each side of a comparison between preview and save, then changes the first log while rendering the second side. In the [export model](../proofs/Export.tla), checking only one side at `Begin` breaks `StartedInput`, and checking only one at `Publish` breaks `UnchangedExcerpt`. The model treats the final checks and publication as one step. File metadata cannot lock either input.
 
+The comparison page uses native popovers so the selected time and audio stay in the report when someone inspects a frame. The [render test](../src/comparison.rs) checks the frame targets and the fallback when a later frame is missing. Verify focus, scrolling and Escape in the host browser with scripts disabled.
+
 [Session.ts](../tests/Session.ts) checks that the recording process, the client
 asking it to stop, the recent list and a fresh inspection agree on the local input revision.
 The receipt uses the open files after the final renames. The manifest stores no
