@@ -178,7 +178,8 @@ function checkComparisons() {
   assert.ok(statSync(at("explicit-pair/after/2200.png")).size);
   rejects(spka, ["compare", "latest", "latest", "1958", "9999", "--out", at("broken")]);
   assert.ok(!existsSync(at("broken")));
-  rejects(spka, ["compare", "latest", "latest", "--out", at("ambiguous")]);
+  const ambiguous = rejects(spka, ["compare", "latest", "latest", "--out", at("ambiguous")]);
+  has(ambiguous, "Shared candidates by event kind:", "closePreview before [1958] after [1958]");
   assert.ok(!existsSync(at("ambiguous")));
 }
 

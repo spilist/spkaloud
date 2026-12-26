@@ -693,6 +693,25 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             times.truncate(8);
             times
         };
+        let shared = || {
+            let mut by_kind = BTreeMap::<&str, (Vec<u64>, Vec<u64>)>::new();
+            for ((kind, data), before_times) in &original {
+                let Some(after_times) = other.get(&(kind.clone(), data.clone())) else {
+                    continue;
+                };
+                let entry = by_kind.entry(kind).or_default();
+                entry.0.extend(before_times.iter().copied());
+                entry.1.extend(after_times.iter().copied());
+            }
+            by_kind
+                .into_iter()
+                .map(|(kind, (mut before_times, mut after_times))| {
+                    before_times.sort_unstable();
+                    after_times.sort_unstable();
+                    format!("{kind} before {:?} after {:?}", before_times, after_times)
+                })
+                .collect::<Vec<_>>()
+        };
         let matches = original
             .iter()
             .filter_map(|(kind, times)| {
@@ -705,7 +724,8 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
             .collect::<Vec<_>>();
         ensure!(
             matches.len() == 1,
-            "Need one shared unique event and payload. First candidate times (ms) before {:?}, after {:?}. Inspect and pass TIME_BEFORE TIME_AFTER or narrow with --event KIND",
+            "Need one shared unique event and payload. Shared candidates by event kind: {:?}. First candidate times (ms) before {:?}, after {:?}. Inspect and pass TIME_BEFORE TIME_AFTER or narrow with --event KIND",
+            shared(),
             candidates(&original),
             candidates(&other)
         );
