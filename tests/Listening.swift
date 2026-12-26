@@ -45,7 +45,11 @@ extension MenuFlow {
             await waitUntil { picker.panel.isVisible }
             precondition(!NSApp.isActive && !picker.panel.isKeyWindow && picker.panel.alphaValue == 0)
             precondition(!menu.item.isVisible)
-            precondition((picker.picture.layer as? AVPlayerLayer)?.player.map { $0.volume > 0 && $0.volume < 0.001 } == true)
+            let player = (picker.picture.layer as! AVPlayerLayer).player!
+            precondition(player.volume > 0 && player.volume < 0.001)
+            @MainActor func activeAudio() -> Bool {
+                player.currentItem?.tracks.contains { $0.assetTrack?.mediaType == .audio && $0.isEnabled } == true
+            }
             let remaining = picker.button("playRemaining")
             let title = label("소리 ","Sound ")
             precondition(track.sound.ranges == [0..<1020,1400..<2000,3000..<5000])
@@ -73,16 +77,18 @@ extension MenuFlow {
             output(1)
             precondition(!remaining.isEnabled)
             precondition(picker.shows(label("미리보기도 무음","Muted preview")))
-            precondition((picker.picture.layer as? AVPlayerLayer)?.player?.isMuted == true)
+            precondition(player.isMuted)
             precondition(picker.arguments("silent.mp4").first == "silent")
             picker.toggle()
             await waitUntil { track.cursor >= 3650 }
             picker.toggle()
-            precondition(track.sound.played.isEmpty)
+            precondition(!activeAudio() && track.sound.played.isEmpty)
             output(0)
+            precondition(activeAudio() && !player.isMuted)
             remaining.performClick(nil)
             precondition(track.cursor == 500)
-            await waitUntil { !track.sound.played.isEmpty }
+            await waitUntil { !track.sound.played.isEmpty || picker.shows(label("재생이 멈췄습니다","Playback stalled")) }
+            precondition(!track.sound.played.isEmpty,"Audio clock did not advance. Check the output device before repeating the listening check.")
             picker.toggle()
             track.select(2100,1)
             let next = track.sound.next(in:track.selection)!

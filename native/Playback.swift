@@ -100,6 +100,7 @@ struct SoundProgress {
 
 @MainActor final class Playback {
     enum Issue { case movie, audio, timing }
+    enum Delay { case preparing, stalled }
     let player:AVPlayer
     private let item:AVPlayerItem
     private let track:Track
@@ -109,9 +110,12 @@ struct SoundProgress {
     private var observer:Any?
     private var seeking:Task<Void,Never>?
     private var loading:Task<Void,Never>?
+    private var progress:Task<Void,Never>?
     private var audio:AVPlayerItemTrack?
+    private var silenced = [AVPlayerItemTrack]()
     private var previous:Int?
     private(set) var playing = false
+    private(set) var delay:Delay?
     private(set) var issue:Issue?
     var updated:(()->Void)?
 
@@ -160,11 +164,27 @@ struct SoundProgress {
         return result
     }
 
+    private func previewAudioTrack() -> AVPlayerItemTrack? {
+        let tracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
+        silenced.removeAll { !tracks.contains($0) }
+        if player.isMuted {
+            for track in tracks where track.isEnabled {
+                if !silenced.contains(track) { silenced.append(track) }
+                track.isEnabled = false
+            }
+        } else {
+            for track in silenced { track.isEnabled = true }
+            silenced.removeAll()
+        }
+        return tracks.first { $0.isEnabled || silenced.contains($0) }
+    }
+
     private func checkTracks() {
         guard observer != nil, issue != .movie else { return }
         if item.status == .failed { fail(); return }
-        guard item.status == .readyToPlay, expectsAudio else { return }
-        let current = item.tracks.first { $0.isEnabled && $0.assetTrack?.mediaType == .audio }
+        guard item.status == .readyToPlay else { return }
+        let current = previewAudioTrack()
+        guard expectsAudio else { return }
         if let current, current === audio { return }
         previous = nil
         loading?.cancel()
@@ -217,7 +237,9 @@ struct SoundProgress {
         guard player.isMuted != muted else { return }
         _ = sample()
         player.isMuted = muted
+        delay = nil
         previous = nil
+        checkTracks()
     }
 
     private func seek() {
@@ -231,29 +253,60 @@ struct SoundProgress {
             let finished = await player.seek(to:target,toleranceBefore:.zero,toleranceAfter:.zero)
             guard !Task.isCancelled, let self else { return }
             seeking = nil
+            delay = nil
             if !finished { playing = false }
-            if playing { begin() }
+            if playing { startWhenReady() }
             updated?()
         }
         updated?()
     }
 
-    private func begin() {
+    private func startWhenReady() {
+        progress?.cancel()
+        if seeking != nil {
+            progress = Task { [weak self] in
+                try? await Task.sleep(for:.seconds(3))
+                guard !Task.isCancelled, let self, playing, seeking != nil else { return }
+                delay = .preparing
+                updated?()
+            }
+            return
+        }
         item.forwardPlaybackEndTime = CMTime(value:Int64(track.end),timescale:1000)
-        previous = canListen ? time : nil
+        var position = time
+        previous = canListen ? position : nil
         player.play()
+        progress = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for:.seconds(3))
+                guard !Task.isCancelled, let self, playing else { return }
+                let current = time
+                if let current, current == position, player.timeControlStatus == .playing,
+                   item.timebase?.rate == 0 {
+                    pause(updateCursor:false)
+                    delay = .stalled
+                    updated?()
+                    return
+                }
+                position = current
+            }
+        }
     }
 
     func play(at ms:Int? = nil) {
         guard issue != .movie else { return }
+        delay = nil
         if let ms { track.select(ms) }
         else if !track.selection.contains(track.cursor) || track.cursor == track.end-1 { track.select(track.start) }
         playing = true
-        if seeking == nil { begin() }
+        startWhenReady()
         updated?()
     }
 
     func pause(updateCursor:Bool = true) {
+        progress?.cancel()
+        progress = nil
+        delay = nil
         if let now = sample(), updateCursor { track.cursor = min(track.duration-1,max(0,now)) }
         player.pause()
         previous = nil
@@ -276,6 +329,7 @@ struct SoundProgress {
         loading?.cancel()
         loading = nil
         audio = nil
+        silenced.removeAll()
     }
 
     func close() {

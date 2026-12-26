@@ -1,5 +1,15 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## A playing status with a stationary clock
+
+Observed 2026-12-26 on a731846. A hidden fixture sought to 3,400 ms and never reached 3,650 ms. Its window had no keyboard focus. A separate AVPlayer on a synthetic gray movie with a silent AAC track reported ready and playing at rate 1, yet the item clock stayed at rate 0. Muting the player had the same result. A video without audio advanced, as did the original when its audio track was disabled. The cause of the stopped output clock remains unknown.
+
+Silent preview now disables the active audio tracks and restores those tracks when sound is selected. In this condition seven consecutive muted seeks had failed. All twelve repeats with the tracks disabled passed without crediting sound.
+
+Reenabling sound restored one track. The cursor held at 500 ms and the window offered Retry after three seconds. Switching straight to silent video took about twelve more seconds to complete a seek. The window showed Preparing playback during the wait. Pausing there kept the cursor at 2,000 ms after the seek finished. With no pause it advanced to 2,280 ms and credited no sound.
+
+The listening check still requires progress with an enabled audio track. A stopped clock fails it with a diagnostic. This experiment cannot establish what a person heard.
+
 ## A test window that took the keyboard
 
 Observed 2026-12-23. `make check` stopped once in `menu-flow` with `Trace/BPT trap: 5`. It passed when rerun.
