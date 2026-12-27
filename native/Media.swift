@@ -58,11 +58,8 @@ struct Media {
         let range = CMTimeRange(start:CMTime(value:start,timescale:1000),end:CMTime(value:end,timescale:1000))
         try check(start >= 0 && end > start,"Invalid time range")
         if kind == "audio" { _ = try await audio(range,file); return }
-        let composition = AVMutableComposition()
-        guard let source = try await asset.loadTracks(withMediaType:.video).first,
-              let video = composition.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid) else { throw Failure("Missing screen track") }
-        video.preferredTransform = try await source.load(.preferredTransform)
-        try video.insertTimeRange(range,of:source,at:.zero)
+        guard let source = try await asset.loadTracks(withMediaType:.video).first else { throw Failure("Missing screen track") }
+        let composition = try await videoComposition(source,range)
         let wav = file.deletingLastPathComponent().appendingPathComponent("selected.wav")
         let hasAudio = kind == "video"
         let selected = CMTimeRange(start:.zero,duration:range.duration)

@@ -14,7 +14,7 @@ Count only the unique `pageMs` intervals. Repeated pictures share a zero-based `
 
 For quick listening, choose **Sound** in the player to jump to a range, then press Space to loop the selection. **Unplayed sound** starts at the first remaining measured sound in the selection. Playback continues normally through quiet stretches. The time on the button rounds up to whole seconds. A sound menu entry describes its entire range, which may extend beyond the selection. **Recording gaps** jumps to missing input. Neither jump changes the export bounds.
 
-If you see **Check audio output**, check the Mac’s sound output and choose **Retry**. The player keeps the current position and selection. You can inspect the picture with **Silent Video**. Switch back to **Video + Sound** before saving if you need the audio.
+If you see **Check audio output**, check the Mac’s sound output and choose **Retry**. To keep reviewing the picture, choose **Silent Video** and press Space. The player keeps the current position and selection. To include the audio when you save, switch back to **Video + Sound**. Playback pauses when you switch back. Press Space when you are ready to listen.
 
 The blue line tracks forward playback with sound enabled in this player. The system volume, output device and listener’s attention are unknown. Seeking, muted playback and long observation gaps do not count. Reopen the last unchanged input in the running menu to resume work. Opening another input or quitting discards that position. `spka open INPUT TIME` opens a separate window at the requested time.
 

@@ -237,6 +237,8 @@ Press <kbd>⌃⌥S</kbd> or choose **Stop Recording**. Open **Show Recordings** 
 
 Choose a note to jump to it. Drag the handles around the part you need. Press <kbd>Space</kbd> to play the selection and use <kbd>←</kbd> or <kbd>→</kbd> to adjust by a tenth of a second.
 
+If you see **Check audio output**, check your Mac’s sound output and choose **Retry**. To review the picture in the meantime, choose **Silent Video** and press <kbd>Space</kbd>. To save with sound, switch back to **Video + Sound**. Press <kbd>Space</kbd> when you’re ready to listen.
+
 ## Save a clip {#share}
 
 Choose **Video + Sound**, **Silent Video** or **Audio Only**, then **Save…**. The original stays on your Mac. Play the saved clip once before sending it to check the picture and sound.
@@ -262,6 +264,8 @@ Record the same action after a fix. In the sample report, switch between **At th
         markdown: `## 장면 찾기
 
 메모를 선택하면 그 장면으로 이동합니다. 양쪽 손잡이로 필요한 구간을 고르세요. <kbd>스페이스</kbd>로 재생하고 <kbd>←</kbd> 또는 <kbd>→</kbd>로 0.1초씩 이동할 수 있습니다.
+
+**소리 출력을 확인하세요**가 뜨면 Mac의 소리 출력 장치를 확인하고 **재시도**를 누르세요. 화면부터 보려면 **무음 영상**을 고르고 <kbd>스페이스</kbd>를 누르세요. 소리까지 저장하려면 **영상과 소리**로 돌아오세요. 미리보기는 일시정지되므로 들을 준비가 되면 <kbd>스페이스</kbd>를 누르세요.
 
 ## 필요한 부분만 저장하기 {#share}
 

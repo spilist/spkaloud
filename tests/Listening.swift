@@ -81,17 +81,27 @@ extension MenuFlow {
             precondition(picker.arguments("silent.mp4").first == "silent")
             picker.toggle()
             await waitUntil { track.cursor >= 3650 }
-            picker.toggle()
             precondition(!activeAudio() && track.sound.played.isEmpty)
             output(0)
             precondition(activeAudio() && !player.isMuted)
+            precondition(picker.button("toggle").title == label("반복 재생","Loop") && player.rate == 0)
             remaining.performClick(nil)
             precondition(track.cursor == 500)
             await waitUntil {
                 !track.sound.played.isEmpty || picker.shows(label("소리 출력을 확인하세요","Check audio output"))
                     || picker.shows(label("재생이 멈췄습니다","Playback stalled"))
             }
-            precondition(!track.sound.played.isEmpty,"Audio clock did not advance. Check the output device before repeating the listening check.")
+            if track.sound.played.isEmpty {
+                precondition(track.cursor == 500 && track.selection == 500..<4500)
+                output(1)
+                picker.toggle()
+                await waitUntil { track.cursor >= 750 }
+                precondition(track.sound.played.isEmpty && !remaining.isEnabled)
+                output(0)
+                precondition(picker.button("toggle").title == label("반복 재생","Loop") && player.rate == 0)
+                picker.panel.performClose(nil)
+                return
+            }
             picker.toggle()
             track.select(2100,1)
             let next = track.sound.next(in:track.selection)!
@@ -122,6 +132,10 @@ extension MenuFlow {
         await actions.value
         precondition(closed == nil)
         let position = picker.position
+        if position.played.isEmpty {
+            FileHandle.standardError.write(Data("Silent preview recovered. Audio clock did not advance. Check the output device and repeat the listening check.\n".utf8))
+            exit(6)
+        }
         let reopened = RangePicker(try await menu.timeline(folder)!,resume:position)!
         precondition(reopened.arguments("out") == ["silent",folder,"3000","3700","out"])
         precondition(reopened.track.cursor == position.cursor && reopened.track.sound.played == position.played)

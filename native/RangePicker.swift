@@ -128,7 +128,7 @@ struct Recent: Decodable {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         picture.wantsLayer = true
-        picture.layer = AVPlayerLayer(player:playback.player)
+        picture.layer = playback.layer
         track.toolTip = label("두 손가락으로 확대 · 좌우 스크롤로 이동 · I와 O로 구간 설정","Pinch to zoom · Scroll sideways to pan · I and O set bounds")
         track.baseHint = track.toolTip
         picture.frame = NSRect(x:0,y:176,width:w,height:h)

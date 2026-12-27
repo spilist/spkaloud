@@ -101,7 +101,10 @@ struct SoundProgress {
 @MainActor final class Playback {
     enum Issue { case movie, audio, timing }
     enum Delay { case preparing, stalled, audioStalled }
-    let player:AVPlayer
+    let layer:AVPlayerLayer
+    private let original:AVPlayer
+    private var player:AVPlayer
+    private var isolateVideo = false
     private let item:AVPlayerItem
     private let track:Track
     private let expectsAudio:Bool
@@ -124,7 +127,9 @@ struct SoundProgress {
         self.track = track
         self.expectsAudio = expectsAudio
         item = AVPlayerItem(asset:localMovie(path))
-        player = AVPlayer(playerItem:item)
+        original = AVPlayer(playerItem:item)
+        player = original
+        layer = AVPlayerLayer(player:player)
         #if FIXTURE
         player.volume = 0.0001
         #endif
@@ -141,12 +146,36 @@ struct SoundProgress {
                 DispatchQueue.main.async { self?.checkTracks() }
             }
         ]
-        failure = NotificationCenter.default.addObserver(forName:AVPlayerItem.failedToPlayToEndTimeNotification,object:item,queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.fail() }
+        attach()
+    }
+
+    private func attach() {
+        failure = NotificationCenter.default.addObserver(forName:AVPlayerItem.failedToPlayToEndTimeNotification,object:player.currentItem,queue:.main) { [weak self, weak player] _ in
+            MainActor.assumeIsolated {
+                guard let self, player === self.player else { return }
+                self.fail()
+            }
         }
-        observer = player.addPeriodicTimeObserver(forInterval:CMTime(value:60,timescale:1000),queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.advance() }
+        observer = player.addPeriodicTimeObserver(forInterval:CMTime(value:60,timescale:1000),queue:.main) { [weak self, weak player] _ in
+            MainActor.assumeIsolated {
+                guard let self, player === self.player else { return }
+                self.advance()
+            }
         }
+    }
+
+    private func detach() {
+        if let observer { player.removeTimeObserver(observer) }
+        if let failure { NotificationCenter.default.removeObserver(failure) }
+        observer = nil
+        failure = nil
+    }
+
+    private func use(_ next:AVPlayer) {
+        let live = observer != nil
+        detach()
+        player = next
+        if live { attach() }
     }
 
     var canListen:Bool {
@@ -223,7 +252,7 @@ struct SoundProgress {
     }
 
     private var clockStopped:Bool {
-        player.timeControlStatus == .playing && item.timebase?.rate == 0
+        player.timeControlStatus == .playing && player.currentItem?.timebase?.rate == 0
     }
 
     private func sample() -> Int? {
@@ -240,11 +269,14 @@ struct SoundProgress {
     func preview(silent:Bool) {
         let muted = !includeAudio(declared:expectsAudio,silent:silent)
         guard player.isMuted != muted else { return }
-        _ = sample()
-        player.isMuted = muted
+        if !muted || clockStopped { pause() }
+        else { _ = sample() }
+        if !muted && player !== original { use(original) }
+        original.isMuted = muted
         delay = nil
         previous = nil
         checkTracks()
+        if isolateVideo { seek() }
     }
 
     private func seek() {
@@ -252,13 +284,24 @@ struct SoundProgress {
         pause(updateCursor:false)
         seeking?.cancel()
         needsSeek = false
-        item.forwardPlaybackEndTime = .invalid
+        player.currentItem?.forwardPlaybackEndTime = .invalid
         let target = CMTime(value:Int64(track.cursor),timescale:1000)
-        seeking = Task { [weak self,player] in
+        let video = isolateVideo && player === original && player.isMuted ? item.asset : nil
+        seeking = Task { [weak self] in
             guard !Task.isCancelled else { return }
+            if let video, let duration = try? await video.load(.duration),
+               let tracks = try? await video.loadTracks(withMediaType:.video), tracks.count == 1,
+               let composition = try? await videoComposition(tracks[0],CMTimeRange(start:.zero,duration:duration)),
+               !Task.isCancelled {
+                let silent = AVPlayer(playerItem:AVPlayerItem(asset:composition))
+                silent.isMuted = true
+                self?.use(silent)
+            }
+            guard !Task.isCancelled, let player = self?.player else { return }
             let finished = await player.seek(to:target,toleranceBefore:.zero,toleranceAfter:.zero)
             guard !Task.isCancelled, let self else { return }
             seeking = nil
+            if finished && layer.player !== player { layer.player = player }
             needsSeek = !finished
             delay = finished ? nil : .stalled
             if !finished { playing = false }
@@ -279,7 +322,7 @@ struct SoundProgress {
             }
             return
         }
-        item.forwardPlaybackEndTime = CMTime(value:Int64(track.end),timescale:1000)
+        player.currentItem?.forwardPlaybackEndTime = CMTime(value:Int64(track.end),timescale:1000)
         var position = time
         previous = canListen ? position : nil
         player.play()
@@ -315,7 +358,11 @@ struct SoundProgress {
         progress = nil
         delay = nil
         if let now = sample(), updateCursor { track.cursor = min(track.duration-1,max(0,now)) }
-        if playing { needsSeek = seeking != nil || clockStopped }
+        if playing {
+            let stopped = clockStopped
+            if stopped && canListen { isolateVideo = true }
+            needsSeek = seeking != nil || stopped
+        }
         player.pause()
         previous = nil
         playing = false
@@ -341,11 +388,8 @@ struct SoundProgress {
     }
 
     func close() {
-        if let observer { player.removeTimeObserver(observer) }
-        if let failure { NotificationCenter.default.removeObserver(failure) }
+        detach()
         watches.removeAll()
-        observer = nil
-        failure = nil
         stop()
     }
 }

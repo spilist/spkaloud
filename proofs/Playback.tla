@@ -1,7 +1,7 @@
 ---- MODULE Playback ----
 EXTENDS Naturals
-VARIABLES now, previous, wanted, started, seeking, needsSeek, late, muted, traversed, played, failed
-vars == <<now, previous, wanted, started, seeking, needsSeek, late, muted, traversed, played, failed>>
+VARIABLES now, previous, wanted, started, seeking, needsSeek, late, muted, requestedSound, traversed, played, failed
+vars == <<now, previous, wanted, started, seeking, needsSeek, late, muted, requestedSound, traversed, played, failed>>
 Times == 0..4
 Sound == {0, 1, 2}
 Available == {0, 2, 3}
@@ -9,7 +9,7 @@ None == 5
 Anchor(t) == IF muted THEN None ELSE t
 Init == /\ previous = None /\ wanted = FALSE /\ started = FALSE /\ seeking = FALSE /\ late = FALSE
         /\ muted = FALSE /\ now = 0 /\ traversed = {} /\ played = {} /\ failed = FALSE
-        /\ needsSeek = FALSE
+        /\ needsSeek = FALSE /\ requestedSound = FALSE
 Play == /\ ~wanted /\ ~needsSeek /\ wanted' = TRUE /\ started' = ~seeking
         /\ previous' = IF seeking THEN None ELSE Anchor(now)
         /\ UNCHANGED <<now, seeking, needsSeek, late, muted, traversed, played>>
@@ -30,7 +30,8 @@ Interrupted == /\ seeking /\ seeking' = FALSE /\ needsSeek' = TRUE
 Stale == /\ late /\ late' = FALSE /\ started' = started /\ UNCHANGED needsSeek
          /\ UNCHANGED <<now, previous, wanted, seeking, muted, traversed, played, failed>>
 Mute == /\ muted' = ~muted /\ previous' = None
-        /\ UNCHANGED <<now, wanted, started, seeking, needsSeek, late, traversed, played>>
+        /\ wanted' = (wanted /\ muted') /\ started' = (started /\ muted')
+        /\ UNCHANGED <<now, seeking, needsSeek, late, traversed, played>>
 Advance == /\ started /\ now < 4 /\ now' = now + 1
            /\ traversed' = IF muted THEN traversed ELSE traversed \cup {now}
            /\ UNCHANGED <<previous, wanted, started, seeking, needsSeek, late, muted, played>>
@@ -52,9 +53,11 @@ Reopen == \E same \in BOOLEAN :
             /\ played' = IF same THEN played ELSE {}
 Ready == /\ ~failed /\ UNCHANGED failed
          /\ Play \/ Pause \/ Seek \/ Finish \/ Interrupted \/ Mute \/ Advance \/ Sample
-Next == Ready \/ Stale \/ Fail \/ Reopen
+Next == /\ Ready \/ Stale \/ Fail \/ Reopen
+        /\ requestedSound' = (wanted' /\ ~muted' /\ (requestedSound \/ Play))
 Spec == Init /\ [][Next]_vars
 PlaysOnIntent == started = (wanted /\ ~seeking)
+SoundRequiresPlay == (wanted /\ ~muted) => requestedSound
 NoEarlyResume == needsSeek => ~wanted
 FailureStops == failed => (~wanted /\ ~seeking)
 NoCreditWhileSilent == (~started \/ muted) => previous = None

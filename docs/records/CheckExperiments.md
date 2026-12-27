@@ -1,5 +1,15 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Silent preview after an audio stall
+
+Observed 2026-12-28 against 338692a and its working tree. In a hidden AppKit fixture a five-second movie with silent AAC stopped at 540 ms in a 250–3,400 ms selection. After Retry appeared, choosing Silent Video and playing to at least 630 ms took 12,272 ms. Changing back to Video + Sound during playback left the control on Pause. A sample requested after 200 ms arrived 15 seconds later with the cursor back at the selection start.
+
+Disabling tracks earlier, omitting the seek, forcing a host clock while muted and making a second player on the same movie all left waits of about twelve seconds. A separate player on the video track alone reached 660 ms in 157 ms. Four rapid switches and a loop kept the selection and credited no sound. Returning to sound paused at 376 ms. The picture layer reported ready at all 246 samples taken 50 ms apart during recovery. Readiness cannot establish the displayed pixels.
+
+At 100 ms intervals, decoded RGB matched on all 145 available frames of three synthetic movies, including a rotated picture delayed by 400 ms. The composition rendered black at four leading and five trailing instants where the source had no frame. The preview uses the same composition operation as silent export for the full original timeline. Source media and export choices stay separate from playback.
+
+The closed Mac laptop had built-in speakers selected. The audio clock remained stopped and the listening check still failed. This does not establish a cause or what a listener would hear.
+
 ## A playing status with a stationary clock
 
 Observed 2026-12-26 on a731846. A hidden fixture sought to 3,400 ms and never reached 3,650 ms. Its window had no keyboard focus. A separate AVPlayer on a synthetic gray movie with a silent AAC track reported ready and playing at rate 1, yet the item clock stayed at rate 0. Muting the player had the same result. A video without audio advanced, as did the original when its audio track was disabled. The cause of the stopped output clock remains unknown.
