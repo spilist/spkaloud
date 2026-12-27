@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import type { ChildProcess, StdioOptions } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, join, relative, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -190,37 +190,6 @@ function checkActions() {
   rejects(cli, ["events", "latest"]);
 }
 
-function checkSoundGaps() {
-  const folder = at("player");
-  const movie = join(folder, "recording.mp4");
-  mkdirSync(folder);
-  const gray = (seconds: number) => ["-f", "lavfi", "-i", `color=gray:s=160x90:r=10:d=${seconds}`];
-  const silence = (seconds: number) => ["-f", "lavfi", "-i", `anullsrc=channel_layout=mono:sample_rate=16000:d=${seconds}`];
-  ffmpeg(...gray(181), ...silence(181), "-c:v", "libx264", "-c:a", "aac", movie);
-  ffmpeg("-i", movie, "-an", "-c:v", "copy", join(folder, "noaudio.mp4"));
-  ffmpeg(...gray(1), "-itsoffset", "0.25", ...silence(0.5), "-c:v", "libx264", "-c:a", "pcm_s16le", join(folder, "partial.mov"));
-
-  const write = (audio: object) => writeFileSync(join(folder, "manifest.json"),
-    JSON.stringify({ durationMs: 181000, bytes: statSync(movie).size, changes: [], microphone: true, peakDbFS: -3, audio }));
-  const moments = (from: number, to: number) => json(cli, ["moments", folder, String(from), String(to)]);
-  write({ gapMs: 600 });
-  const unknown = moments(0, 1000);
-  assert.equal(unknown.captureGapsMs, null);
-  assert.ok(unknown.recordingGapLocationUnknown);
-  write({ gapsMs: [[61000, 63000], [57000, 61500]] });
-  assert.deepEqual(rows(output(cli, ["review", folder, "--all"])).map((page) => page.captureGapsMs),
-    [[[57000, 62000]], [[58000, 63000]], [], []]);
-  write({ seconds: [-4, -3, -100, -4, -3, ...Array(176).fill(-100)], gapsMs: [[1020, 1400]], gapMs: 380 });
-  const wide = moments(1, 4500);
-  assert.deepEqual(wide.captureGapsMs, [[1020, 1400]]);
-  assert.deepEqual(wide.soundMs, [[1000, 1020], [1400, 2000], [3000, 4000]]);
-  assert.deepEqual(wide.moments.map((cue: { ms: number }) => cue.ms), [1000, 1400, 3000]);
-  const narrow = moments(1100, 1999);
-  assert.deepEqual(narrow.captureGapsMs, [[1100, 1400]]);
-  assert.equal(narrow.soundMs, null);
-  assert.deepEqual(narrow.moments, []);
-}
-
 async function checkFailure(first: string) {
   const silent = at(sessions().at(-1)!);
   const id = basename(silent);
@@ -252,7 +221,6 @@ checkMovie(first);
 await checkCancelledNote(first);
 checkCancelledStart();
 checkActions();
-checkSoundGaps();
 console.log(output("target/test/menu-flow", []).trim());
 await checkFailure(first);
 console.log(output("target/test/menu-flow", [], { REOPEN: "1", MIC_DENIED: "1", NO_PERMISSION: "1" }).trim());

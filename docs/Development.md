@@ -26,6 +26,8 @@ Write scripts in TypeScript, or in Rust when the app build needs them, because H
 
 Model checks need Java and download TLC once. `make check` builds [awiki](https://github.com/corca-ai/awiki), cargo-shear and cargo-deny into `target/tools` once.
 
+Run `make -j4 check-listening` to repeat just the hidden player check with synthetic media. It also runs last in `make check`. If the audio clock stops, the check tries silent preview and still reports failure. Check the Mac’s sound output and run the focused check again. A moving clock cannot establish that a person heard the audio.
+
 ## Local builds
 
 `make run` builds the menu and its sibling commands in `target/local`. The development menu has one launch path (`target/local/spkaloud Dev.app`) and a distinct bundle ID (`com.spilist.spkaloud.dev`). `make run` checks the live executable path. The version and development flags appear under Quit. Use `make run DEBUG=1` for aggregate diagnostics. The development bundle carries the flag across a Launch Services restart. Quit and run `make run` to clear it. A release bundle never receives that setting from Make.

@@ -62,17 +62,29 @@ target/release/spka-capture: $(CAPTURE) native/Info.plist
 	xcrun swiftc -Osize -parse-as-library -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker native/Info.plist -o $@
 	codesign -f -s - -i com.spilist.spkaloud.capture $@
 
-check: SIGN_IDENTITY = -
-check: lint rust-check check-generated check-focus check-model bundle
-	cargo test --locked
+target/test/spka-capture: $(CAPTURE) tests/Fixture.swift Makefile
 	mkdir -p target/test
+	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -o $@
+
+target/test/menu-flow: $(MENU) tests/MenuFlow.swift tests/Listening.swift Makefile
+	mkdir -p target/test
+	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -o $@
+
+.PHONY: test-binaries check-listening
+test-binaries: binaries target/test/spka-capture target/test/menu-flow
 	cp target/release/spka target/spkaloud.icns target/test/
-	xcrun swiftc -Osize -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(CAPTURE) tests/Fixture.swift -o target/test/spka-capture
-	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(MENU) tests/MenuFlow.swift tests/Listening.swift -o target/test/menu-flow
+
+check-listening: test-binaries
+	node tests/Listening.ts
+
+check: SIGN_IDENTITY = -
+check: lint rust-check check-generated check-focus check-model bundle test-binaries
+	cargo test --locked
 	$(MAKE) -j3 check-review check-export check-bundle
 	node tests/SiteVersion.ts
 	node tests/Session.ts
 	node tests/Cleanup.ts 'mic --display main' tests/Session.ts
+	node tests/Listening.ts
 
 .PHONY: check-review check-export check-bundle
 check-review:

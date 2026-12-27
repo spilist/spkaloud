@@ -50,6 +50,11 @@ import AVFoundation
         watchdog.schedule(deadline:.now()+180)
         watchdog.activate()
         Task {
+            if CommandLine.arguments.dropFirst().first == "--listening" {
+                try! await checkPlayback(delegate)
+                delegate.pasteboard.releaseGlobally()
+                exit(0)
+            }
             @MainActor func find(_ prefix:String, state:NSControl.StateValue? = nil) async -> (NSMenu,Int) {
                 while true {
                     if let menu = delegate.item.menu, let index = menu.items.firstIndex(where: { !$0.isHidden && $0.title.hasPrefix(prefix) && (state == nil || ($0.isEnabled && $0.state == state)) }) {
@@ -228,7 +233,6 @@ import AVFoundation
             } catch is Failure {} catch { preconditionFailure(error.localizedDescription) }
             let fresh = try! await delegate.timeline(selection.id)!.reviewInput!
             precondition(fresh.id == input.id && fresh.revision != input.revision)
-            try! await checkPlayback(delegate)
             delegate.pasteboard.releaseGlobally()
             let external = Process()
             external.executableURL = Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spka")
