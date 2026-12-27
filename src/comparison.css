@@ -11,12 +11,14 @@
   :root { --paper: #141516; --ink: #f4f4f5; --muted: #b7bcc4; --line: #3e4247; --soft: #292c30; --link: #8ab9ff; }
 }
 * { box-sizing: border-box; }
+html:lang(ko) { word-break: keep-all; }
 body {
   max-width: 88rem;
   margin: auto;
   padding: clamp(1rem, 3vw, 2.5rem);
   font: 1rem/1.5 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
   background: var(--paper);
   color: var(--ink);
 }
@@ -25,7 +27,7 @@ header { padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); margin-bo
 h1, p, figure, fieldset { margin: 0; }
 h1 { font-size: 1.45rem; letter-spacing: -.03em; }
 p, figcaption span, .clip, .more figcaption { font-size: .875rem; color: var(--muted); }
-bdi, code { color: var(--ink); overflow-wrap: anywhere; }
+bdi, code { color: var(--ink); }
 fieldset { display: flex; padding: .2rem; gap: .2rem; background: var(--soft); border: 0; border-radius: .65rem; min-width: 0; }
 label { position: relative; padding: .55rem .9rem; border-radius: .48rem; cursor: pointer; font-size: .92rem; font-weight: 600; }
 label:has(:checked) { background: var(--ink); color: var(--paper); }
@@ -39,6 +41,7 @@ a { color: var(--link); }
 button { color: inherit; font: inherit; cursor: pointer; }
 .preview { display: block; width: 100%; background: none; border: none; border-radius: .5rem; padding: 0; cursor: zoom-in; }
 .viewer {
+  container-type: inline-size;
   width: calc(100% - 1rem);
   height: calc(100% - 1rem);
   max-width: none;
@@ -49,10 +52,14 @@ button { color: inherit; font: inherit; cursor: pointer; }
   background: var(--paper);
   color: var(--ink);
 }
-.viewer:popover-open { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.viewer:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .viewer::backdrop { background: rgb(0 0 0 / 70%); }
-.bar { display: flex; align-items: center; justify-content: space-between; padding: .5rem 1rem; gap: .5rem; }
-.bar button { min-height: 44px; padding: 0 .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); white-space: nowrap; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; padding: .4rem clamp(.5rem, 4vw, 1rem); gap: .2rem .55rem; line-height: 1.35; }
+.bar span { font-size: .875rem; }
+@container (width < 28rem) {
+  .bar span { order: 1; flex-basis: 100%; }
+}
+.bar button { min-height: 44px; margin-left: auto; padding: 0 .6rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--soft); white-space: nowrap; }
 .pan { display: flex; overflow: auto; overscroll-behavior: contain; background: var(--soft); }
 .pan:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 .pan img { flex: none; margin: auto; width: auto; height: auto; min-width: 100%; max-height: none; border: 0; border-radius: 0; }

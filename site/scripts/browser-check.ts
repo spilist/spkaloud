@@ -52,6 +52,12 @@ function checkComparison() {
     find("button.preview", figure).click();
     const viewer = find(".viewer:popover-open", figure);
     requirePage(find<HTMLImageElement>("img", viewer).src === source, "Enlarged a different frame");
+    const root = document.documentElement;
+    const size = root.style.fontSize;
+    root.style.fontSize = "200%";
+    const close = find("button", viewer).getBoundingClientRect();
+    requirePage(close.right <= innerWidth && close.left >= 0 && viewer.scrollWidth <= viewer.clientWidth + 1, "Enlarged text pushed the controls outside the frame");
+    root.style.fontSize = size;
     find("button", viewer).click();
     requirePage(!viewer.matches(":popover-open") && pair() === later, "Closing the frame lost the comparison");
   }
