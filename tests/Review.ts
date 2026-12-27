@@ -129,6 +129,7 @@ function checkPages() {
   const sampled = json(spka, inspection.next);
   const guard = ["--if-revision", revision];
   assert.equal(first.source.inputRevision, revision);
+  const build = json(spka, ["--version", "--json"]).build;
   assert.equal(json(spka, first.next).reused, true);
   assert.deepEqual(json(spka, compact.requests), report);
   assert.equal(output(spka, first.events), output(spka, ["events", input, ...first.contextMs.map(String)]));
@@ -148,6 +149,7 @@ function checkPages() {
   assert.ok(!existsSync(at("stale")));
   for (const page of pages) {
     const saved = JSON.parse(text(page.manifest));
+    assert.equal(saved.rendererBuild, build);
     assert.ok(!("userNotes" in saved) && !("hostReport" in saved));
     for (const [key, values] of Object.entries(page.timeline)) {
       assert.deepEqual(values, saved.windows.map((window: any) => (key in window ? window[key] : window.frame[key]) ?? null));

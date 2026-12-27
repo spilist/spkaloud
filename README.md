@@ -167,7 +167,7 @@ Match each column in `timeline` to the same time window. Check `audioWithoutInde
 
 **Near a note?** Run `spka around "$ID" 03:25`. Each nearby note in `annotations` offers `exact` for the marked frame and `context` for up to a minute before and after the note. Replace `NEW_DIR` with a fresh folder. If interactions are off, a note about a shortcut is the person's account of it.
 
-Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). Changed page plans get a separate folder. A different movie or damaged page requires a fresh destination.
+Start with an empty output folder per recording. Use `source.id` from the receipt for library recordings. For other inputs, keep the original path privately. Repeat a command to verify and reuse a page (`reused: true`). A new page plan or a different CLI or rendering helper gets a separate page folder. The `rendererBuild` in `page.json` matches the `build` in `spka --version --json`. A different movie or damaged page requires a fresh destination.
 
 The `next` array contains arguments for spka. `coverage` distinguishes missing, damaged and available logs. A null action count means there is no measurement. `open` opens the entire input and waits for the window to close. Use a cut for a restricted handoff.
 

@@ -1064,9 +1064,13 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
     let gaps = capture_gaps(&s, lo, hi);
     let mut renderer = review::Renderer::default();
     let pinned = source(&s);
-    if let Some(dir) = output {
+    let output = if let Some(dir) = output {
+        let build = crate::runtime::Build::current()?;
         bind(dir, &pinned)?;
-    }
+        Some((dir, build))
+    } else {
+        None
+    };
     loop {
         let (from, next, to) = policy::page(cursor, lo, hi);
         let mut command = vec![
@@ -1094,7 +1098,8 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
             Some(bins) => bins,
             None => review::windows(&s, from, to)?,
         };
-        if let Some(dir) = output {
+        if let Some((dir, build)) = &output {
+            page["rendererBuild"] = json!(build.id);
             page["source"] = pinned.clone();
             page["format"] = "review-16k-4".into();
             page["sheet"] = "sheet.png".into();
@@ -1114,6 +1119,7 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
             if reused {
                 restore(&dest, &mut page, bins)
                     .context("Cannot reuse this page. Preserve it and choose a new directory")?;
+                build.check()?;
                 review::check_revision(&s, "reusing a page")?;
             } else {
                 review::stage(&dest, |tmp| {
@@ -1132,6 +1138,7 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
                         fs::remove_file(file)?;
                     }
                     page["windows"] = bins.into();
+                    build.check()?;
                     review::check_revision(&s, "extracting a page")?;
                     page["sha256"] = seal(tmp, &page)?;
                     fs::write(tmp.join("page.json"), serde_json::to_vec_pretty(&page)?)?;

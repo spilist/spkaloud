@@ -22,17 +22,53 @@ pub fn bundle(cli: &Path) -> Option<&Path> {
         .filter(|p| p.extension().is_some_and(|s| s == "app"))
 }
 
+pub struct Build {
+    pub id: String,
+    binaries: [PathBuf; 2],
+    stamp: String,
+}
+
+impl Build {
+    pub fn current() -> Result<Self> {
+        let cli = executable()?;
+        let helper = cli.with_file_name("spka-capture");
+        let meta = helper
+            .symlink_metadata()
+            .context("Install the complete spkaloud build")?;
+        ensure!(
+            meta.is_file() && meta.permissions().mode() & 0o111 != 0,
+            "Expected an executable capture helper from the same build"
+        );
+        let binaries = [cli, helper];
+        let stamp = crate::archive::revision(binaries.each_ref().map(PathBuf::as_path))?;
+        let mut build = Sha256::new();
+        for path in &binaries {
+            let mut hash = Sha256::new();
+            std::io::copy(&mut fs::File::open(path)?, &mut hash)?;
+            build.update(hash.finalize());
+        }
+        let build = Self {
+            id: format!("{:x}", build.finalize()),
+            binaries,
+            stamp,
+        };
+        build.check()?;
+        Ok(build)
+    }
+
+    pub fn check(&self) -> Result<()> {
+        ensure!(
+            crate::archive::revision(self.binaries.each_ref().map(PathBuf::as_path))? == self.stamp,
+            "The spkaloud build changed. Restart the command to use the new build"
+        );
+        Ok(())
+    }
+}
+
 pub fn describe(root: &Path) -> Result<()> {
-    let cli = executable()?;
-    let helper = cli.with_file_name("spka-capture");
-    let meta = helper
-        .symlink_metadata()
-        .context("Install the complete spkaloud build")?;
-    ensure!(
-        meta.is_file() && meta.permissions().mode() & 0o111 != 0,
-        "Expected an executable capture helper from the same build"
-    );
-    if let Some(app) = bundle(&cli) {
+    let build = Build::current()?;
+    let cli = &build.binaries[0];
+    if let Some(app) = bundle(cli) {
         ensure!(
             Command::new("/usr/bin/codesign")
                 .args(["--verify", "--deep", "--strict"])
@@ -42,18 +78,12 @@ pub fn describe(root: &Path) -> Result<()> {
             "Incomplete or modified installation"
         );
     }
-    let mut build = Sha256::new();
-    for path in [&cli, &helper] {
-        let mut hash = Sha256::new();
-        std::io::copy(&mut fs::File::open(path)?, &mut hash)?;
-        build.update(hash.finalize());
-    }
     let home = std::path::absolute(root)?;
     let info = json!({
         "version":env!("CARGO_PKG_VERSION"),
         "executable":cli,
         "home":home,
-        "build":format!("{:x}",build.finalize()),
+        "build":build.id,
         "capabilities":["stop-on-stdin-eof","saved-annotation-ms","annotation-outcomes","review-all","review-user-notes","export-if-revision","review-if-revision","compare-if-revision"]
     });
     println!("{info}");
