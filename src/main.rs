@@ -241,7 +241,7 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
             let at = review::time(ms)?;
             review::select(&mut s, at, crop)?;
             review::image(&s, dest, |file| {
-                review::frames(&s, &[(at, file.into())], None)
+                review::frames(&s, &[(at, file.into())], None, None)
             })
         }
         [] | ["--help"] => {

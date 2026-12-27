@@ -320,25 +320,17 @@ pub fn moments(s: Value, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn with_voice<T>(
-    s: &Value,
-    dir: &Path,
-    from: u64,
-    to: u64,
-    picture: impl FnOnce() -> Result<T>,
-) -> Result<T> {
-    if s["microphone"] != true {
-        return picture();
-    }
+fn parallel<A: Send, B>(
+    first: impl FnOnce() -> Result<A> + Send,
+    second: impl FnOnce() -> Result<B>,
+) -> Result<(A, B)> {
     std::thread::scope(|scope| {
-        let sound = std::thread::Builder::new().spawn_scoped(scope, || {
-            review::write_media(s, "audio", from, to, &dir.join("voice.wav"))
-        })?;
-        let result = picture();
-        sound
+        let worker = std::thread::Builder::new().spawn_scoped(scope, first)?;
+        let second = second();
+        let first = worker
             .join()
-            .map_err(|_| anyhow::anyhow!("Audio worker stopped"))??;
-        result
+            .map_err(|_| anyhow::anyhow!("Evidence worker stopped"))??;
+        Ok((first, second?))
     })
 }
 
@@ -477,9 +469,13 @@ fn context(
             } else {
                 rects.len()
             };
-            with_voice(s, dir, lo, hi, || {
-                review::frames(s, &targets, (n > 0).then_some((at, rects.as_slice())))
-            })?;
+            let voice = dir.join("voice.wav");
+            review::frames(
+                s,
+                &targets,
+                (n > 0).then_some((at, rects.as_slice())),
+                (s["microphone"] == true).then_some((lo, hi, voice.as_path())),
+            )?;
             if n > 0 {
                 evidence["regions"] = json!(
                     (1..=n)
@@ -789,8 +785,10 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         matches!(args, [] | [_, _]),
         "Expected --event KIND or TIME_BEFORE TIME_AFTER"
     );
-    let before = review::read_expected(root, a, expected_a).context("Before")?;
-    let after = review::read_expected(root, b, expected_b).context("After")?;
+    let (before, after) = parallel(
+        || review::read_expected(root, a, expected_a).context("Before"),
+        || review::read_expected(root, b, expected_b).context("After"),
+    )?;
     let (first, second, alignment, alignment_mode) = if let [x, y] = args
         && *x != "--event"
     {
@@ -814,6 +812,14 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         review::check_revision(&before, "comparing")?;
         review::check_revision(&after, "comparing")
     };
+    let contexts = |dir: Option<&Path>| {
+        let left = dir.map(|p| p.join("before"));
+        let right = dir.map(|p| p.join("after"));
+        parallel(
+            || context(&before, first, &[], policy::BEFORE, left.as_deref()),
+            || context(&after, second, &[], policy::AFTER, right.as_deref()),
+        )
+    };
     let mut result = json!({"alignment":alignment,"alignmentMode":alignment_mode,"beforeMs":first,"afterMs":second,
         "beforeRevision":before["inputRevision"],"afterRevision":after["inputRevision"]});
     if let Some(dest) = output {
@@ -821,14 +827,7 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         report["before"] = "before/evidence.json".into();
         report["after"] = "after/evidence.json".into();
         review::stage(dest, |tmp| {
-            let before = context(
-                &before,
-                first,
-                &[],
-                policy::BEFORE,
-                Some(&tmp.join("before")),
-            )?;
-            let after = context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
+            let (before, after) = contexts(Some(tmp))?;
             fs::write(
                 tmp.join("comparison.html"),
                 crate::comparison::page(&before, &after, &report)?,
@@ -843,8 +842,9 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         result["manifest"] = json!(dest.join("comparison.json"));
         result["page"] = json!(dest.join("comparison.html"));
     } else {
-        result["before"] = context(&before, first, &[], policy::BEFORE, None)?;
-        result["after"] = context(&after, second, &[], policy::AFTER, None)?;
+        let (left, right) = contexts(None)?;
+        result["before"] = left;
+        result["after"] = right;
         let mut next = vec![
             json!("compare"),
             before["id"].clone(),

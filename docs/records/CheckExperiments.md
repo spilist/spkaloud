@@ -1,5 +1,18 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Preparing both sides of a comparison
+
+Measured on 2026-12-28 against 875ec18. Two branches of `compare` now prepare their evidence concurrently under separate temporary names. Each helper extracts frames and audio together. A trial with separate audio helpers reached four child processes and 165 MiB of summed resident memory on two synthetic 1080p movies. The combined helpers reached two children and 118 MiB. The baseline reached two and 79 MiB. These are process samples including shared pages. They can miss short peaks.
+
+Five alternating warm runs per version used the same inputs and checked all 14 saved files byte for byte. Median times in milliseconds follow.
+
+| Inputs | Preview before | Preview after | Save before | Save after |
+| --- | ---: | ---: | ---: | ---: |
+| Five-second sample at closePreview on both sides | 300 | 172 | 812 | 454 |
+| Two eight-second 1080p movies at 2,950 and 4,420 ms | 538 | 364 | 1,830 | 1,104 |
+
+The original replacement test could now change the first log before its own check had run. Holding the second helper until the first evidence folder existed forced the late change. Removing only the pair check before publication made the test fail. A change after the final check still lies outside this guarantee.
+
 ## Silent preview after an audio stall
 
 Observed 2026-12-28 against 338692a and its working tree. In a hidden AppKit fixture a five-second movie with silent AAC stopped at 540 ms in a 250–3,400 ms selection. After Retry appeared, choosing Silent Video and playing to at least 630 ms took 12,272 ms. Changing back to Video + Sound during playback left the control on Pause. A sample requested after 200 ms arrived 15 seconds later with the cursor back at the selection start.

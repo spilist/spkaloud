@@ -6,6 +6,7 @@ use std::{
     io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
     path::Path,
     process::{Child, Stdio},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 pub const SIGNAL_DB: i64 = -50;
@@ -640,10 +641,12 @@ pub fn stage(
     prepare: impl FnOnce(&Path) -> Result<std::path::PathBuf>,
 ) -> Result<()> {
     ensure!(!destination.try_exists()?, "Choose a new destination");
+    static NEXT_STAGE: AtomicUsize = AtomicUsize::new(0);
+    let id = NEXT_STAGE.fetch_add(1, Ordering::Relaxed);
     let staging = destination
         .parent()
         .context("Invalid destination")?
-        .join(format!(".spka-{}", std::process::id()));
+        .join(format!(".spka-{}-{id}", std::process::id()));
     fs::create_dir(&staging)?;
     let result = prepare(&staging).and_then(|p| archive::publish_new(&p, destination));
     if staging.exists() {
@@ -663,6 +666,10 @@ pub fn write_media(summary: &Value, kind: &str, from: u64, to: u64, media: &Path
             .success(),
         "Export failed"
     );
+    sync_export(media)
+}
+
+fn sync_export(media: &Path) -> Result<()> {
     let file = File::open(media)?;
     ensure!(file.metadata()?.len() > 0, "Empty export");
     file.sync_all()?;
@@ -673,11 +680,17 @@ pub fn frames(
     summary: &Value,
     targets: &[(u64, std::path::PathBuf)],
     crop: Option<(u64, &[&Value])>,
+    audio: Option<(u64, u64, &Path)>,
 ) -> Result<()> {
     let duration = summary["durationMs"].as_u64().context("Invalid duration")?;
     let mut cmd = crate::native()?;
     cmd.arg("frame")
         .arg(summary["video"].as_str().context("Missing video")?);
+    if let Some((from, to, file)) = audio {
+        cmd.arg("--audio")
+            .args([from.to_string(), to.to_string()])
+            .arg(file);
+    }
     if summary["reviewCrop"].is_array() {
         cmd.arg("--focus").arg(summary["reviewCrop"].to_string());
     } else if let Some((ms, rect)) = crop {
@@ -690,6 +703,9 @@ pub fn frames(
         cmd.arg(ms.to_string()).arg(file);
     }
     ensure!(cmd.status()?.success(), "Frame extraction failed");
+    if let Some((_, _, file)) = audio {
+        sync_export(file)?;
+    }
     Ok(())
 }
 

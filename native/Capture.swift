@@ -169,18 +169,27 @@ struct Capture {
     }
 
     static func frames(_ args:[String]) async throws {
-        let source = frameGenerator(localMovie(args[1]))
-        let crop = args.count >= 7 && args[2] == "--crop"
-        let focus = args[2] == "--focus" ? try JSONDecoder().decode([Int].self,from:Data(args[3].utf8)) : nil
-        let begin = crop ? 5 : focus == nil ? 2 : 4
-        try check((args.count-begin).isMultiple(of:2),"Invalid frame list")
+        let media = Media(args[1])
+        guard args[2] == "--audio" else { return try await frames(media,Array(args.dropFirst(2))) }
+        guard args.count >= 8, let start = Int64(args[3]), let end = Int64(args[4]) else { throw Failure("Invalid audio interval") }
+        async let voice:Void = media.export("audio",start,end,URL(fileURLWithPath:args[5]))
+        try await frames(media,Array(args.dropFirst(6)))
+        try await voice
+    }
+
+    static func frames(_ media:Media,_ args:[String]) async throws {
+        let source = frameGenerator(media.asset)
+        let crop = args.count >= 5 && args[0] == "--crop"
+        let focus = args[0] == "--focus" ? try JSONDecoder().decode([Int].self,from:Data(args[1].utf8)) : nil
+        let begin = crop ? 3 : focus == nil ? 0 : 2
+        try check(args.count > begin && (args.count-begin).isMultiple(of:2),"Invalid frame list")
         for i in stride(from:begin,to:args.count,by:2) {
             guard let ms = Int64(args[i]), ms >= 0 else { throw Failure("Invalid frame time") }
             let (image, _) = try await source.image(at:CMTime(value:ms,timescale:1000))
             try autoreleasepool {
                 try writeFrame(Media.focused(image,focus),args[i+1])
-                if crop && args[i] == args[3] {
-                    let rects = try JSONDecoder().decode([[CGFloat]].self,from:Data(args[4].utf8))
+                if crop && args[i] == args[1] {
+                    let rects = try JSONDecoder().decode([[CGFloat]].self,from:Data(args[2].utf8))
                     let dir = URL(fileURLWithPath:args[i+1]).deletingLastPathComponent()
                     for (index,r) in rects.enumerated() {
                         guard r.count == 4, r.allSatisfy({ (0...1).contains($0) }) else { throw Failure("Invalid annotation") }

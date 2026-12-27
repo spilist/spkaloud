@@ -18,13 +18,21 @@ process.env.SPKA_MEDIA = resolve("target/release/spka-capture");
 
 function replaceDuringRead() {
   const { spawnSync } = process.getBuiltinModule("node:child_process");
-  const { renameSync, utimesSync } = process.getBuiltinModule("node:fs");
+  const { existsSync, renameSync, utimesSync } = process.getBuiltinModule("node:fs");
   const [operation, path] = process.argv.slice(2);
   if (operation === "review") utimesSync(`${process.env.SPKA_HOME}/input/events.jsonl`, 946684800, 946684800);
   const { status } = spawnSync(process.env.SPKA_MEDIA!, process.argv.slice(2), { stdio: "inherit" });
   if (status !== 0) process.exit(status ?? 1);
   if (process.env.SECOND_MOVIE) {
     if (operation === "frame" && path === process.env.SECOND_MOVIE) {
+      const { resolve } = process.getBuiltinModule("node:path");
+      const before = resolve(process.argv.at(-1)!, "../../before/evidence.json");
+      const deadline = Date.now() + 5000;
+      const signal = new Int32Array(new SharedArrayBuffer(4));
+      while (!existsSync(before)) {
+        if (Date.now() >= deadline) throw new Error("First side did not finish");
+        Atomics.wait(signal, 0, 0, 5);
+      }
       utimesSync(`${process.env.SPKA_HOME}/input/events.jsonl`, 946684901, 946684901);
     }
     return;
