@@ -166,7 +166,11 @@ function checkComparisons() {
   const selected = json(spka, ["compare", "latest", "latest", "--event", "closePreview"]);
   const { id, inputRevision } = json(spka, ["inspect", "latest"]);
   assert.deepEqual(selected.next, ["compare", id, id, "--if-revision", inputRevision, inputRevision, "--event", "closePreview", "--out", "NEW_DIR"]);
-  const pair = json(spka, [...selected.next.slice(0, -1), at("pair")]);
+  const pair = json(spka, [...selected.next.slice(0, -1), at("pair")], { LC_ALL: "C" });
+  const report = text(pair.page);
+  has(report, "same recording at the same time");
+  has(report, inputRevision);
+  assert.equal(JSON.parse(text(pair.manifest)).beforeRevision, inputRevision);
   for (const key of ["alignment", "beforeMs", "afterMs", "beforeRevision", "afterRevision"]) assert.equal(pair[key], selected[key]);
   for (const name of ["1958.png", "voice.wav"]) {
     assert.ok(readFileSync(at("pair/before", name)).equals(readFileSync(at("pair/after", name))));
@@ -174,6 +178,7 @@ function checkComparisons() {
   const explicit = output(spka, ["compare", "latest", "latest", "00:01.958", "00:02.200", "--out", at("explicit-pair")], { LC_ALL: "C" });
   has(explicit, "comparison.html");
   const page = text(at("explicit-pair/comparison.html"));
+  has(page, "different times in one recording");
   for (const part of ['src="before/1958.png"', 'src="after/2200.png"', 'src="after/voice.wav"', 'href="before/evidence.json"',
     "Position 00:02.300", "00:00.458 – 00:03.458"]) has(page, part);
   assert.ok(!page.includes(sample));

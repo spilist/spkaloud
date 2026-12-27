@@ -104,6 +104,7 @@ function checkAssetsAndMedia(htmlFiles: string[]): void {
 
   for (const report of ["comparison.html", "comparison.ko.html"]) {
     const html = fs.readFileSync(path.join(DIST, "demo/compare", report), "utf8");
+    assert(html.includes("SAMPLE_BEFORE") && html.includes("SAMPLE_AFTER") && !/[0-9a-f]{64}/i.test(html), `Unexpected recording identifier in ${report}`);
     assert(!html.includes("<audio") && !html.includes("<script"), `Expected a silent, script-free demo in ${report}`);
     assert(!/\d+ ms\b/.test(html), `Unlabeled milliseconds in ${report}`);
     for (const image of html.matchAll(/(?:src|href)="([^"]+)"/g)) {

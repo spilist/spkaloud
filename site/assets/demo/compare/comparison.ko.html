@@ -32,7 +32,7 @@ header { padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); margin-bo
 h1, p, figure, fieldset { margin: 0; }
 h1 { font-size: 1.45rem; letter-spacing: -.03em; }
 p, figcaption span, .clip, .more figcaption { font-size: .875rem; color: var(--muted); }
-bdi { color: var(--ink); overflow-wrap: anywhere; }
+bdi, code { color: var(--ink); overflow-wrap: anywhere; }
 fieldset { display: flex; padding: .2rem; gap: .2rem; background: var(--soft); border: 0; border-radius: .65rem; min-width: 0; }
 label { position: relative; padding: .55rem .9rem; border-radius: .48rem; cursor: pointer; font-size: .92rem; font-weight: 600; }
 label:has(:checked) { background: var(--ink); color: var(--paper); }
@@ -89,7 +89,8 @@ details .pair { margin-top: .75rem; }
 <label><input type="radio" name="moment" id="later" checked>직후 화면</label>
 </fieldset></header>
 <main>
-<p class="alignment">보고된 동작 <bdi>closePreview</bdi> · 두 녹화를 각각 확인하세요</p><p class="provenance" title="검사한 녹화의 입력 revision"><span>수정 전 <code title="0cc41ebaf0bc3261cfd679f5c7233ed9f174bd23a7dd31a6be6348f781ac3abf">0cc41ebaf0bc…</code></span> · <span>수정 후 <code title="2983531e46185530368ec629975b606cd76a492d9bfd775b5cd8d0c6bf084717">2983531e4618…</code></span></p><div class="pair"><figure class="at"><figcaption><strong>수정 전</strong><span>녹화 시점 00:01.958</span></figcaption><button class="preview" popovertarget="before-1958.png" aria-label="확대 · 수정 전 · 녹화 시점 00:01.958"><img src="before/1958.png" alt="수정 전 · 녹화 시점 00:01.958"></button>
+<p><bdi>closePreview</bdi> · 각 녹화에서 해당 시점의 화면을 확인하세요.</p>
+<div class="pair"><figure class="at"><figcaption><strong>수정 전</strong><span>녹화 시점 00:01.958</span></figcaption><button class="preview" popovertarget="before-1958.png" aria-label="확대 · 수정 전 · 녹화 시점 00:01.958"><img src="before/1958.png" alt="수정 전 · 녹화 시점 00:01.958"></button>
 <div class="viewer" id="before-1958.png" popover>
 <div class="bar"><strong>수정 전 · 녹화 시점 00:01.958</strong><button popovertarget="before-1958.png" popovertargetaction="hide">닫기</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="수정 전 · 녹화 시점 00:01.958"><img loading="lazy" src="before/1958.png" alt="수정 전 · 녹화 시점 00:01.958"></div>
@@ -114,7 +115,7 @@ details .pair { margin-top: .75rem; }
 <div class="viewer" id="before-2000.png" popover>
 <div class="bar"><strong>수정 전 · 00:02.000</strong><button popovertarget="before-2000.png" popovertargetaction="hide">닫기</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="수정 전 · 00:02.000"><img loading="lazy" src="before/2000.png" alt="수정 전 · 00:02.000"></div>
-</div><figcaption>00:02.000</figcaption></figure></div><a href="before/evidence.json">녹화 정보 (JSON)</a></section><section><strong>수정 후</strong><div class="more"><figure><button class="preview" popovertarget="after-1170.png" aria-label="확대 · 수정 후 · 00:01.170"><img src="after/1170.png" alt="수정 후 · 00:01.170"></button>
+</div><figcaption>00:02.000</figcaption></figure></div><a href="before/evidence.json">녹화 정보 (JSON)</a><p>녹화 식별값 <code>SAMPLE_BEFORE</code></p></section><section><strong>수정 후</strong><div class="more"><figure><button class="preview" popovertarget="after-1170.png" aria-label="확대 · 수정 후 · 00:01.170"><img src="after/1170.png" alt="수정 후 · 00:01.170"></button>
 <div class="viewer" id="after-1170.png" popover>
 <div class="bar"><strong>수정 후 · 00:01.170</strong><button popovertarget="after-1170.png" popovertargetaction="hide">닫기</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="수정 후 · 00:01.170"><img loading="lazy" src="after/1170.png" alt="수정 후 · 00:01.170"></div>
@@ -122,7 +123,7 @@ details .pair { margin-top: .75rem; }
 <div class="viewer" id="after-1500.png" popover>
 <div class="bar"><strong>수정 후 · 00:01.500</strong><button popovertarget="after-1500.png" popovertargetaction="hide">닫기</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="수정 후 · 00:01.500"><img loading="lazy" src="after/1500.png" alt="수정 후 · 00:01.500"></div>
-</div><figcaption>00:01.500</figcaption></figure></div><a href="after/evidence.json">녹화 정보 (JSON)</a></section></div></details>
+</div><figcaption>00:01.500</figcaption></figure></div><a href="after/evidence.json">녹화 정보 (JSON)</a><p>녹화 식별값 <code>SAMPLE_AFTER</code></p></section></div></details>
 </main>
 </body>
 </html>

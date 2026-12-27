@@ -25,7 +25,7 @@ header { padding-bottom: 1.2rem; border-bottom: 1px solid var(--line); margin-bo
 h1, p, figure, fieldset { margin: 0; }
 h1 { font-size: 1.45rem; letter-spacing: -.03em; }
 p, figcaption span, .clip, .more figcaption { font-size: .875rem; color: var(--muted); }
-bdi { color: var(--ink); overflow-wrap: anywhere; }
+bdi, code { color: var(--ink); overflow-wrap: anywhere; }
 fieldset { display: flex; padding: .2rem; gap: .2rem; background: var(--soft); border: 0; border-radius: .65rem; min-width: 0; }
 label { position: relative; padding: .55rem .9rem; border-radius: .48rem; cursor: pointer; font-size: .92rem; font-weight: 600; }
 label:has(:checked) { background: var(--ink); color: var(--paper); }

@@ -99,16 +99,6 @@ impl<'a> Recording<'a> {
         )
     }
 
-    fn revision(&self) -> Option<String> {
-        let revision = self.evidence["source"]["inputRevision"].as_str()?;
-        let short = revision.get(..12).unwrap_or(revision);
-        Some(format!(
-            r#"<code title="{}">{}…</code>"#,
-            escape_html(revision),
-            escape_html(short)
-        ))
-    }
-
     fn audio(&self, language: Language) -> Result<String> {
         let Self {
             dir,
@@ -141,7 +131,7 @@ impl<'a> Recording<'a> {
         ))
     }
 
-    fn details(&self, language: Language, paired: bool) -> Result<String> {
+    fn details(&self, language: Language, paired: bool, revision: &str) -> Result<String> {
         let Self {
             dir,
             label,
@@ -174,8 +164,10 @@ impl<'a> Recording<'a> {
             }
         }
         let data = language.text("Recording data (JSON)", "녹화 정보 (JSON)");
+        let source = language.text("Input revision", "녹화 식별값");
+        let revision = escape_html(revision);
         Ok(format!(
-            r#"<section><strong>{label}</strong><div class="more">{more}</div><a href="{dir}/evidence.json">{data}</a></section>"#
+            r#"<section><strong>{label}</strong><div class="more">{more}</div><a href="{dir}/evidence.json">{data}</a><p>{source} <code>{revision}</code></p></section>"#
         ))
     }
 }
@@ -195,7 +187,7 @@ impl Language {
     }
 }
 
-pub fn page(before: &Value, after: &Value, alignment: &str) -> Result<String> {
+pub fn page(before: &Value, after: &Value, report: &Value) -> Result<String> {
     let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .filter_map(|key| std::env::var(key).ok())
@@ -205,65 +197,43 @@ pub fn page(before: &Value, after: &Value, alignment: &str) -> Result<String> {
         Some("ko") => Language::Korean,
         _ => Language::English,
     };
-    render(before, after, alignment, language)
+    render(before, after, report, language)
 }
 
-fn render(before: &Value, after: &Value, alignment: &str, language: Language) -> Result<String> {
+fn render(before: &Value, after: &Value, report: &Value, language: Language) -> Result<String> {
     let text = |en, ko| language.text(en, ko);
     let recordings = [
         Recording::read("before", text("Before", "수정 전"), before)?,
         Recording::read("after", text("After", "수정 후"), after)?,
     ];
     let paired = recordings.iter().all(|recording| recording.later.is_some());
+    let alignment = report["alignment"].as_str().context("Missing alignment")?;
+    let first = report["beforeRevision"]
+        .as_str()
+        .context("Missing before revision")?;
+    let second = report["afterRevision"]
+        .as_str()
+        .context("Missing after revision")?;
     let explicit = alignment == EXPLICIT_TIMES;
-    let provenance = recordings
-        .iter()
-        .zip([text("Before", "수정 전"), text("After", "수정 후")])
-        .filter_map(|(recording, label)| {
-            recording
-                .revision()
-                .map(|revision| format!("<span>{label} {revision}</span>"))
-        })
-        .collect::<Vec<_>>();
-    let provenance = (!provenance.is_empty())
-        .then(|| {
-            format!(
-                r#"<p class="provenance" title="{}">{}</p>"#,
-                text(
-                    "Input revisions from the inspected recordings",
-                    "검사한 녹화의 입력 revision"
-                ),
-                provenance.join(" · ")
-            )
-        })
-        .unwrap_or_default();
-    let event = if provenance.is_empty() {
-        if explicit {
-            String::new()
-        } else {
-            format!(
-                r#"<p>{} <bdi>{}</bdi></p>"#,
-                text("Shared event", "공통 동작"),
-                escape_html(alignment)
-            )
-        }
-    } else if explicit {
-        format!(
-            r#"<p class="alignment">{}</p>"#,
-            text(
-                "Selected positions · inspect both recordings independently",
-                "선택한 시점 · 두 녹화를 각각 확인하세요"
-            )
+    let basis = if explicit {
+        text("Selected positions", "선택한 시점").to_owned()
+    } else {
+        format!("<bdi>{}</bdi>", escape_html(alignment))
+    };
+    let guidance = if first != second {
+        text(
+            "Check each recording at the selected time.",
+            "각 녹화에서 해당 시점의 화면을 확인하세요.",
+        )
+    } else if recordings[0].at == recordings[1].at {
+        text(
+            "Both sides show the same recording at the same time.",
+            "양쪽 모두 같은 녹화의 같은 시점입니다.",
         )
     } else {
-        format!(
-            r#"<p class="alignment">{} <bdi>{}</bdi> · {}</p>"#,
-            text("Reported event", "보고된 동작"),
-            escape_html(alignment),
-            text(
-                "inspect both recordings independently",
-                "두 녹화를 각각 확인하세요"
-            )
+        text(
+            "Both sides show different times in one recording.",
+            "같은 녹화에서 두 시점을 비교하고 있습니다.",
         )
     };
     let controls = if paired {
@@ -296,7 +266,7 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
     let mut context = String::new();
     let has_audio = recordings.iter().any(|r| r.evidence["audio"].is_string());
     let mut clips = String::new();
-    for recording in recordings {
+    for (recording, revision) in recordings.into_iter().zip([first, second]) {
         frames.push_str(&recording.frame(recording.at, language));
         if paired && let Some(later) = recording.later {
             frames.push_str(&recording.frame(later, language));
@@ -304,7 +274,7 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
         if has_audio {
             clips.push_str(&recording.audio(language)?);
         }
-        context.push_str(&recording.details(language, paired)?);
+        context.push_str(&recording.details(language, paired, revision)?);
     }
     if !has_audio {
         clips = format!(
@@ -329,7 +299,8 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
 <body>
 <header><h1>{title}</h1>{controls}</header>
 <main>
-{event}{provenance}<div class="pair">{frames}{clips}</div>
+<p>{basis} · {guidance}</p>
+<div class="pair">{frames}{clips}</div>
 <details><summary>{more}</summary><div class="pair">{context}</div></details>
 </main>
 </body>
@@ -350,10 +321,8 @@ mod tests {
             Ok(serde_json::from_slice(&std::fs::read(root.join(name))?)?)
         };
         let pair = read("comparison.json")?;
-        let mut before = read("before/evidence.json")?;
-        let mut after = read("after/evidence.json")?;
-        before["source"] = json!({"inputRevision":pair["beforeRevision"]});
-        after["source"] = json!({"inputRevision":pair["afterRevision"]});
+        let before = read("before/evidence.json")?;
+        let after = read("after/evidence.json")?;
         assert_eq!(pair["beforeMs"], before["ms"]);
         assert_eq!(pair["afterMs"], after["ms"]);
         let event = pair["alignment"].as_str().context("Missing demo event")?;
@@ -361,13 +330,13 @@ mod tests {
             ("comparison.html", Language::English),
             ("comparison.ko.html", Language::Korean),
         ] {
-            let page = render(&before, &after, event, language)?;
+            let page = render(&before, &after, &pair, language)?;
             ensure!(
                 std::fs::read_to_string(root.join(file))? == page,
                 "{file} is stale. Run make site-assets"
             );
-            assert!(page.contains("Reported event") || page.contains("보고된 동작"));
-            assert!(page.contains("Input revisions") || page.contains("입력 revision"));
+            assert!(page.contains(event));
+            assert!(page.contains("Input revision") || page.contains("녹화 식별값"));
         }
         Ok(())
     }
@@ -394,7 +363,10 @@ mod tests {
     fn later_frames_are_a_pair_and_missing_frames_do_not_shift_the_other_side() {
         let first = json!({"fromMs":0, "toMs":2000, "ms":1958, "frames":["1708.png","1958.png","1999.png"]});
         let last = json!({"fromMs":0, "toMs":100, "ms":99, "frames":["0.png","99.png"]});
-        let page = render(&first, &last, "<tag> & text", Language::English).unwrap();
+        let mut report =
+            json!({"beforeRevision":"<one>","afterRevision":"two","alignment":"<tag> & text"});
+        let page = render(&first, &last, &report, Language::English).unwrap();
+        assert!(page.contains("&lt;one&gt;"));
         assert!(page.contains("&lt;tag&gt; &amp; text"));
         assert!(!page.contains("<fieldset"));
         assert!(!page.contains("<script"));
@@ -405,7 +377,15 @@ mod tests {
         assert!(!page.contains("class=\"later\""));
         let held =
             json!({"fromMs":0, "toMs":6000, "ms":1000, "frames":["0.png","1000.png","5000.png"]});
-        let page = render(&first, &held, EXPLICIT_TIMES, Language::Korean).unwrap();
+        report["alignment"] = EXPLICIT_TIMES.into();
+        report["afterRevision"] = report["beforeRevision"].clone();
+        let page = render(&first, &held, &report, Language::Korean).unwrap();
+        assert!(page.contains("같은 녹화에서 두 시점"));
+        assert!(
+            render(&first, &first, &report, Language::English)
+                .unwrap()
+                .contains("same recording at the same time")
+        );
         assert!(page.contains(r#"id="at" checked>선택한 시점"#));
         assert!(page.contains(r#"id="later">이후 화면"#));
         assert!(!page.contains("공통 동작"));

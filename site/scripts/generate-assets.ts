@@ -112,6 +112,13 @@ process.env.LC_ALL = "ko_KR.UTF-8";
 save("compare.ko.json", ...pair, at("ko"));
 delete process.env.LC_ALL;
 copyFileSync(at("ko/comparison.html"), join(demo, "compare/comparison.ko.html"));
+assert.notEqual(preview.beforeRevision, preview.afterRevision);
+for (const name of ["comparison.json", "comparison.html", "comparison.ko.html"]) {
+  const path = join(demo, "compare", name);
+  writeFileSync(path, text(path)
+    .replaceAll(preview.beforeRevision, "SAMPLE_BEFORE")
+    .replaceAll(preview.afterRevision, "SAMPLE_AFTER"));
+}
 
 has(inspected, `"id":"${session}"`);
 has(events, '"closePreview"');
