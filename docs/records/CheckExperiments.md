@@ -14,6 +14,10 @@ The player now waits asynchronously at the displayed position if paused with a s
 
 The listening check still requires progress with an enabled audio track. A stopped clock fails it with a diagnostic. This experiment cannot establish what a person heard.
 
+On 2026-12-27 the listening check stopped again on d314f19. Outside the app, a gray MP4 with a silent AAC track stayed at zero while the same video without the track reached 3,113 ms. The default output device reported advancing sample times. Two additional players stayed at zero. One explicitly selected the same output. The other used PCM audio. The cause remains open.
+
+In a hidden panel the stalled player kept all 5,000 ms of synthetic sound unplayed. It now suggests checking audio output and offers Retry. The English and Korean prompts fit the status row. An interrupted seek and a stationary muted preview in separate fixtures still showed the general stall message. A moving silent preview advanced past three seconds without crediting sound.
+
 ## A test window that took the keyboard
 
 Observed 2026-12-23. `make check` stopped once in `menu-flow` with `Trace/BPT trap: 5`. It passed when rerun.

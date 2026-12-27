@@ -100,7 +100,7 @@ struct SoundProgress {
 
 @MainActor final class Playback {
     enum Issue { case movie, audio, timing }
-    enum Delay { case preparing, stalled }
+    enum Delay { case preparing, stalled, audioStalled }
     let player:AVPlayer
     private let item:AVPlayerItem
     private let track:Track
@@ -290,7 +290,7 @@ struct SoundProgress {
                 let current = time
                 if let current, current == position, clockStopped {
                     pause(updateCursor:false)
-                    delay = .stalled
+                    delay = canListen ? .audioStalled : .stalled
                     updated?()
                     return
                 }

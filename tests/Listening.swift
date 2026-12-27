@@ -87,7 +87,10 @@ extension MenuFlow {
             precondition(activeAudio() && !player.isMuted)
             remaining.performClick(nil)
             precondition(track.cursor == 500)
-            await waitUntil { !track.sound.played.isEmpty || picker.shows(label("재생이 멈췄습니다","Playback stalled")) }
+            await waitUntil {
+                !track.sound.played.isEmpty || picker.shows(label("소리 출력을 확인하세요","Check audio output"))
+                    || picker.shows(label("재생이 멈췄습니다","Playback stalled"))
+            }
             precondition(!track.sound.played.isEmpty,"Audio clock did not advance. Check the output device before repeating the listening check.")
             picker.toggle()
             track.select(2100,1)

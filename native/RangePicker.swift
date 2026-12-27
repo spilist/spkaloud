@@ -318,14 +318,16 @@ struct Recent: Decodable {
 
     private func refresh() {
         showNote()
+        let retry = playback.delay == .stalled || playback.delay == .audioStalled
         let title = playback.playing ? label("일시정지","Pause")
-            : playback.delay == .stalled ? label("재시도","Retry") : label("반복 재생","Loop")
+            : retry ? label("재시도","Retry") : label("반복 재생","Loop")
         if play.title != title { play.title = title }
         let problem = switch playback.issue {
         case .movie: label("재생할 수 없음","Playback failed")
         case .audio: label("소리 재생 불가","Audio unavailable")
         case .timing: label("소리 구간 확인 불가","Audio timing unknown")
         case nil where playback.delay == .preparing: label("재생 준비 중…","Preparing playback…")
+        case nil where playback.delay == .audioStalled: label("소리 출력을 확인하세요","Check audio output")
         case nil where playback.delay == .stalled: label("재생이 멈췄습니다","Playback stalled")
         case nil: missingAudio(track.selection)
         }
