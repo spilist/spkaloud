@@ -93,6 +93,19 @@ theorem nearPeakRatio (score peak : Nat) :
 def validWindow {N : Type} {B : Sort _} (both : B → B → B) (le lt : N → N → B)
     (lo hi duration : N) := both (lt lo hi) (le hi duration)
 
+theorem wholeMeterBin (lo hi a b duration : Nat) (length : a < b) (recorded : a < duration) :
+    lo ≤ a ∧ validWindow And (· ≤ ·) (· < ·) a (min b duration) hi ↔
+      ∀ ms, inInterval And (· ≤ ·) (· < ·) ms a b → ms < duration →
+        inInterval And (· ≤ ·) (· < ·) ms lo hi := by
+  unfold validWindow inInterval
+  constructor
+  · intro accepted ms inside existsInRecording
+    omega
+  · intro all
+    have first := all a (by omega) recorded
+    have last := all (min b duration - 1) (by omega) (by omega)
+    omega
+
 theorem joinedWindows (lo a b c d hi ms : Nat) (lower : lo ≤ a)
     (first : validWindow And (· ≤ ·) (· < ·) a b hi)
     (second : validWindow And (· ≤ ·) (· < ·) c d hi)
@@ -219,8 +232,20 @@ theorem resumePartition (cursor lo hi t : Nat) (a : lo ≤ cursor) (b : cursor <
 def contexts {N : Type} (sub add min slot : N → N → N) (start hi ms pad one : N) :=
   (slot start (sub ms pad), slot start (min (sub hi one) (add ms pad)))
 
+def slotIndex {N : Type} (sub div : N → N → N) (size start t : N) :=
+  div (sub t start) size
+
+theorem slotMembership (start hi width ms n : Nat) (positive : 0 < width)
+    (inside : inInterval And (· ≤ ·) (· < ·) ms start hi) :
+    slotIndex (· - ·) (· / ·) width start ms = n ↔
+      inInterval And (· ≤ ·) (· < ·) ms (start + n * width) (min hi (start + n * width + width)) := by
+  unfold inInterval at *
+  simp only [slotIndex]
+  rw [Nat.div_eq_iff positive]
+  omega
+
 def slotAt {N : Type} (add sub div mul : N → N → N) (size start t : N) :=
-  add start (mul (div (sub t start) size) size)
+  add start (mul (slotIndex sub div size start t) size)
 
 theorem pageMembership (lo start hi ms n : Nat) (a : lo ≤ start)
     (b : start < hi) (c : max lo (start - pagePad) ≤ ms) (d : ms < hi) :
@@ -228,7 +253,7 @@ theorem pageMembership (lo start hi ms n : Nat) (a : lo ≤ start)
     let (left, _, right) := page (· - ·) (· + ·) min max cursor lo hi pageSize pagePad
     let (first, last) := contexts (· - ·) (· + ·) min (slotAt (· + ·) (· - ·) (· / ·) (· * ·) pageSize) start hi ms pagePad 1
     (cursor < hi ∧ left ≤ ms ∧ ms < right) ↔ cursor = first ∨ cursor = last := by
-  simp only [contexts, slotAt, page, pageSize, pagePad] at *
+  simp only [contexts, slotAt, slotIndex, page, pageSize, pagePad] at *
   omega
 
 inductive Progress where
@@ -415,6 +440,10 @@ def main (args : List String) : IO Unit := do
       (fun a b => s!"{a} / {b}") (fun a b => s!"{a} * {b}") (toString pageSize) "start" "t"
     IO.println s!"    let slot = |t: u64| {slot};"
     IO.println ("    (\n        " ++ limits.1 ++ ",\n        " ++ limits.2 ++ ",\n    )\n}\n")
+    let index := slotIndex (fun a b : String => s!"{a}.saturating_sub({b})")
+      (fun a b => s!"{a} / {b}") "width" "start" "ms"
+    IO.println "pub fn slot_index(start: u64, width: u64, ms: u64) -> u64 {"
+    IO.println ("    " ++ index ++ "\n}\n")
     let near := nearPeak (fun a b : String => a ++ " >= " ++ b) (fun a b => a ++ " - " ++ b)
       (fun a => a ++ " / 5") "score" "peak"
     IO.println "pub fn near_peak(score: u64, peak: u64) -> bool {"

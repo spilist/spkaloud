@@ -394,7 +394,7 @@ pub fn overview(mut summary: Value, sheet: Option<&str>, crop: Option<&str>) -> 
     let mut bins = windows(&summary, 0, duration)?;
     if summary["eventLog"].is_string() {
         visit(&summary, 0, duration, |row, ms| {
-            add_event(&mut bins, &row, ms);
+            add_event(&mut bins, [0, duration], &row, ms);
             Ok(())
         })?;
     }
@@ -431,6 +431,25 @@ fn peak_time(changes: &[Value], start: u64, end: u64) -> Option<u64> {
         .map(|(ms, _)| ms)
 }
 
+pub fn meter_bins(
+    summary: &Value,
+    step: u64,
+    from: u64,
+    to: u64,
+) -> impl Iterator<Item = (u64, u64, Option<i64>)> {
+    let duration = summary["durationMs"].as_u64().unwrap_or(0);
+    let samples = summary["levels"].as_array().map_or(&[][..], Vec::as_slice);
+    samples
+        .iter()
+        .enumerate()
+        .skip(from.div_ceil(step) as usize)
+        .map_while(move |(i, sample)| {
+            let start = i as u64 * step;
+            let end = start.saturating_add(step).min(duration);
+            policy::valid_window(start, end, to).then(|| (start, end, sample.as_i64()))
+        })
+}
+
 pub fn windows(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
     let width = window_width(from, to);
     let log = summary["eventLog"].is_string();
@@ -441,19 +460,15 @@ pub fn windows(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
             let end = start.saturating_add(width).min(to);
             let mut row =
                 json!({"fromMs":start,"toMs":end,"actions":initial,"hostEvents":log.then_some(0),"annotationMs":[],"dragSamples":initial,"peakDbFS":null});
-            if let Some(levels) = summary["levels"].as_array() {
-                let range = start.div_ceil(1000) as usize
-                    ..end.div_ceil(1000).min(to / 1000).min(levels.len() as u64) as usize;
-                if let Some(samples) = levels.get(range) {
-                    row["peakDbFS"] = json!(samples.iter().filter_map(Value::as_i64).max());
-                    row["signalSeconds"] = json!(
-                        samples
-                            .iter()
-                            .filter_map(Value::as_i64)
-                            .filter(|db| *db >= SIGNAL_DB)
-                            .count()
-                    );
-                }
+            let readings = meter_bins(summary, 1000, start, to)
+                .take_while(|&(ms, _, _)| ms < end)
+                .filter_map(|(_, _, db)| db);
+            let (peak, signals) = readings.fold((None, 0), |(peak, count), db| {
+                (peak.max(Some(db)), count + u64::from(db >= SIGNAL_DB))
+            });
+            if let Some(peak) = peak {
+                row["peakDbFS"] = json!(peak);
+                row["signalSeconds"] = json!(signals);
             }
             if let Some(changes) = summary["changes"].as_array() {
                 let best = peak_time(changes, start, end);
@@ -468,7 +483,11 @@ pub fn windows(summary: &Value, from: u64, to: u64) -> Result<Vec<Value>> {
     Ok(bins)
 }
 
-pub fn add_event(bins: &mut [Value], row: &Value, ms: u64) {
+pub fn window_index([from, to]: [u64; 2], ms: u64) -> usize {
+    policy::slot_index(from, window_width(from, to), ms) as usize
+}
+
+pub fn add_event(bins: &mut [Value], bounds: [u64; 2], row: &Value, ms: u64) {
     let key = match row["kind"].as_str() {
         _ if is_host(row) => "hostEvents",
         Some("annotation") => "annotationMs",
@@ -476,7 +495,7 @@ pub fn add_event(bins: &mut [Value], row: &Value, ms: u64) {
         Some("drag") => "dragSamples",
         _ => "actions",
     };
-    let index = bins.partition_point(|bin| bin["toMs"].as_u64().unwrap() <= ms);
+    let index = window_index(bounds, ms);
     let bin = &mut bins[index];
     if policy::explicit_note(is_host(row), row["kind"] == "annotation") {
         bin["sampleMs"] = ms.into();
@@ -677,6 +696,28 @@ pub fn frames(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_window_lookup_matches_the_rendered_intervals() {
+        for bounds @ [from, to] in [
+            [0, 1],
+            [733, 1733],
+            [1, 62001],
+            [58000, 122000],
+            [118000, 122200],
+            [9, u64::MAX],
+        ] {
+            let windows = windows(&json!({"durationMs":to}), from, to).unwrap();
+            for (i, bin) in windows.iter().enumerate() {
+                for ms in [
+                    bin["fromMs"].as_u64().unwrap(),
+                    bin["toMs"].as_u64().unwrap() - 1,
+                ] {
+                    assert_eq!(window_index(bounds, ms), i);
+                }
+            }
+        }
+    }
 
     #[test]
     fn typed_times_stop_at_the_minute_the_millisecond_and_overflow() {

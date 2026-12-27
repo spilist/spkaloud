@@ -109,45 +109,50 @@ struct SoundMap {
     gaps: Option<Vec<[u64; 2]>>,
 }
 
-fn sound_map(
+fn sound_map(s: &Value, step: u64, lo: u64, hi: u64, onset: impl FnMut(u64)) -> Result<SoundMap> {
+    duration(s)?;
+    let gaps = capture_gaps(s, lo, hi);
+    let ranges = sound_ranges(
+        s,
+        step,
+        [lo, hi],
+        gaps.as_deref().unwrap_or_default(),
+        |_| true,
+        onset,
+    );
+    Ok(SoundMap { ranges, gaps })
+}
+
+fn sound_ranges(
     s: &Value,
     step: u64,
-    lo: u64,
-    hi: u64,
+    [lo, hi]: [u64; 2],
+    gaps: &[[u64; 2]],
+    include: impl Fn(u64) -> bool,
     mut onset: impl FnMut(u64),
-) -> Result<SoundMap> {
-    let duration = duration(s)?;
-    let samples = s["levels"].as_array().map_or(&[][..], Vec::as_slice);
-    let gaps = capture_gaps(s, lo, hi);
-    let available = uncovered(lo, hi, gaps.iter().flatten().map(|&[a, b]| (a, b)));
+) -> Option<Vec<[u64; 2]>> {
+    let available = uncovered(lo, hi, gaps.iter().map(|&[a, b]| (a, b)));
     let mut ranges = Vec::new();
     let mut measured = false;
     for [from, to] in available {
-        let first = (from / step).max(lo.div_ceil(step));
+        let first = lo.max(from / step * step);
         let mut strong = false;
-        for (index, sample) in samples.iter().enumerate().skip(first as usize) {
-            let start = index as u64 * step;
-            let end = start.saturating_add(step).min(duration);
-            if start >= to || !policy::valid_window(start, end, hi) {
+        for (start, end, peak) in review::meter_bins(s, step, first, hi) {
+            if start >= to {
                 break;
             }
-            let peak = sample.as_i64();
             measured |= peak.is_some();
-            let start = start.max(from);
-            if peak.is_some_and(|db| db >= review::SIGNAL_DB) {
-                append_range(&mut ranges, start, end.min(to));
+            if peak.is_some_and(|db| db >= review::SIGNAL_DB) && include(start) {
+                append_range(&mut ranges, start.max(from), end.min(to));
             }
             let audible = peak.is_some_and(|db| db >= -45);
             if audible && !strong {
-                onset(start);
+                onset(start.max(from));
             }
             strong = audible;
         }
     }
-    Ok(SoundMap {
-        ranges: measured.then_some(ranges),
-        gaps,
-    })
+    measured.then_some(ranges)
 }
 
 pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
@@ -929,16 +934,33 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
     Ok(())
 }
 
-fn guide(page: &mut Value, s: &Value, compact: bool, batch: bool) {
-    let windows = page["windows"].as_array().unwrap();
-    let mut listen = Vec::<[u64; 2]>::new();
-    for window in windows {
-        if window["audioWithoutIndexedChange"] == true {
-            let start = window["fromMs"].as_u64().unwrap();
-            let end = window["toMs"].as_u64().unwrap();
-            append_range(&mut listen, start, end);
-        }
+fn sound_over_still_windows(
+    s: &Value,
+    windows: &[Value],
+    gaps: &[[u64; 2]],
+) -> Option<Vec<[u64; 2]>> {
+    let flagged = |window: &Value| window["audioWithoutIndexedChange"] == true;
+    if !windows.iter().any(flagged) {
+        return None;
     }
+    let bounds = [
+        windows.first()?["fromMs"].as_u64()?,
+        windows.last()?["toMs"].as_u64()?,
+    ];
+    sound_ranges(
+        s,
+        1000,
+        bounds,
+        gaps,
+        |ms| flagged(&windows[review::window_index(bounds, ms)]),
+        |_| {},
+    )
+    .filter(|ranges| !ranges.is_empty())
+}
+
+fn guide(page: &mut Value, s: &Value, gaps: &[[u64; 2]], compact: bool, batch: bool) {
+    let windows = page["windows"].as_array().unwrap();
+    let listen = sound_over_still_windows(s, windows, gaps);
     let host = windows
         .iter()
         .any(|w| w["hostEvents"].as_u64().is_some_and(|n| n > 0));
@@ -966,7 +988,7 @@ fn guide(page: &mut Value, s: &Value, compact: bool, batch: bool) {
         page.as_object_mut().unwrap().remove("windows");
         page["timeline"] = timeline;
     }
-    if !listen.is_empty() {
+    if let Some(listen) = listen {
         page["audioWithoutIndexedChangeMs"] = json!(listen);
     }
     if host && !batch {
@@ -1019,7 +1041,7 @@ impl Plan {
                         e.insert(review::windows(s, left, right)?)
                     }
                 };
-                review::add_event(bins, &row, ms);
+                review::add_event(bins, [left, right], &row, ms);
                 if all && note(&row) && policy::in_interval(ms, cursor, next) {
                     plan.notes
                         .entry(cursor)
@@ -1079,9 +1101,10 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
             command.push("--all".into());
         }
         let mut page = json!({"crop":s["reviewCrop"],"coverage":review::coverage(&s),"rangeMs":[lo,hi],"pageMs":[cursor,next],"contextMs":[from,to],"remainingMs":hi-next,"nextAtMs":(next<hi).then_some(next)});
+        let mut missing = Vec::new();
         if let Some(gaps) = &gaps {
             let first = gaps.partition_point(|gap| gap[1] <= from);
-            let missing: Vec<_> = gaps[first..]
+            missing = gaps[first..]
                 .iter()
                 .take_while(|gap| gap[0] < to)
                 .map(|&[a, b]| [a.max(from), b.min(to)])
@@ -1193,7 +1216,7 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
         );
         page["id"] = s["id"].clone();
         page["next"] = json!((next < hi).then(|| review::command(&s, "review", command)));
-        guide(&mut page, &s, all && output.is_some(), all);
+        guide(&mut page, &s, &missing, all && output.is_some(), all);
         if let Some(notes) = plan.notes.remove(&cursor) {
             page["userNotes"] = notes.into();
         }
@@ -1284,6 +1307,39 @@ mod tests {
                 "slide (ms) · before 3 at [10, 20, 30] · after 3 at [11, 21, 31] · matching payloads 1"
             ));
         }
+    }
+
+    #[test]
+    fn page_audio_points_to_measured_time_across_windows_and_at_the_end() {
+        let mut levels = vec![json!(-112); 63];
+        levels[2] = Value::Null;
+        levels[5] = json!(-18);
+        levels[62] = json!(-50);
+        let s = json!({"durationMs":62200,"levels":levels,"changes":[],"gapsMs":[[5200,5400]]});
+        let page = |from, to| {
+            let mut page =
+                json!({"contextMs":[from,to],"windows":review::windows(&s,from,to).unwrap()});
+            let gaps = capture_gaps(&s, from, to).unwrap();
+            guide(&mut page, &s, &gaps, false, false);
+            page
+        };
+        assert_eq!(
+            page(0, 62000)["audioWithoutIndexedChangeMs"],
+            json!([[5000, 5200], [5400, 6000]])
+        );
+        assert_eq!(
+            page(58000, 62200)["audioWithoutIndexedChangeMs"],
+            json!([[62000, 62200]])
+        );
+        for (lo, hi) in [(5001, 6000), (5000, 5999), (62000, 62199), (62001, 62200)] {
+            let partial = page(lo, hi);
+            assert!(partial["audioWithoutIndexedChangeMs"].is_null());
+            assert!(partial["windows"][0]["signalSeconds"].is_null());
+        }
+        let first = page(0, 6000);
+        assert_eq!(first["windows"][1]["signalSeconds"], 0);
+        assert!(first["windows"][2]["signalSeconds"].is_null());
+        assert_eq!(first["windows"][5]["signalSeconds"], 1);
     }
 
     #[test]

@@ -61,6 +61,10 @@ pub fn contexts(start: u64, hi: u64, ms: u64) -> (u64, u64) {
     )
 }
 
+pub fn slot_index(start: u64, width: u64, ms: u64) -> u64 {
+    ms.saturating_sub(start) / width
+}
+
 pub fn near_peak(score: u64, peak: u64) -> bool {
     score >= peak - peak / 5
 }
