@@ -20,6 +20,7 @@ function checkHandoff() {
   assert.equal(runtime.home, sample);
   assert.ok(runtime.capabilities.includes("stop-on-stdin-eof"));
   assert.ok(runtime.capabilities.includes("compare-if-revision"));
+  assert.ok(runtime.capabilities.includes("compare-manifest-revisions"));
   assert.equal(runtime.build.length, 64);
   const record = json(link, ["inspect", "latest"]);
   assert.equal(record.events.host, 3);

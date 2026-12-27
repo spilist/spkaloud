@@ -315,7 +315,7 @@ spka compare before.mp4 after.mp4 00:01.958 00:01.420 --out pair &&
 open pair/comparison.html
 \`\`\`
 
-If \`spka --version --json\` lists \`compare-if-revision\`, omit \`--out pair\` to preview the match. To save it, use the returned \`next\` arguments, replacing only \`NEW_DIR\`. A change to either input stops the save.
+If \`spka --version --json\` lists \`compare-if-revision\`, omit \`--out pair\` to preview the match. To save it, use the returned \`next\` arguments, replacing only \`NEW_DIR\`. A change to either input stops the save. With \`compare-manifest-revisions\`, check that \`beforeRevision\` and \`afterRevision\` in \`comparison.json\` match the preview in the same order.
 
 ## Export a selection {#export}
 
@@ -365,7 +365,7 @@ spka compare before.mp4 after.mp4 00:01.958 00:01.420 --out pair &&
 open pair/comparison.html
 \`\`\`
 
-\`spka --version --json\`에 \`compare-if-revision\`이 있으면 \`--out pair\`를 빼고 두 시점을 먼저 확인할 수 있습니다. 결과의 \`next\`에서 \`NEW_DIR\`만 새 폴더 이름으로 바꿔 실행하세요. 한쪽이라도 바뀌면 저장을 중단합니다.
+\`spka --version --json\`에 \`compare-if-revision\`이 있으면 \`--out pair\`를 빼고 두 시점을 먼저 확인할 수 있습니다. 결과의 \`next\`에서 \`NEW_DIR\`만 새 폴더 이름으로 바꿔 실행하세요. 한쪽이라도 바뀌면 저장을 중단합니다. \`compare-manifest-revisions\`가 있으면 \`comparison.json\`의 \`beforeRevision\`과 \`afterRevision\`이 미리 본 입력과 순서까지 일치하는지 확인하세요.
 
 ## 선택 구간 저장 {#export}
 
