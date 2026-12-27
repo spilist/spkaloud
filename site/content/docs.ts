@@ -254,7 +254,7 @@ Pasting gives your agent a local path. Check where it processes files. To send a
 
 ## Compare a fix {#compare}
 
-Record the same action after a fix. In the sample report, switch between **At the action** and **Just after** to see where each recording lands.
+Record the same action after a fix. Switch between **At the action** and **Just after** in the sample report. Both previews close on slide 18. After 0.38 seconds, one editor has jumped to slide 1 and the other still shows slide 18.
 
 [Try the comparison](${reportPath("en")}) · [Create a report with the CLI](/docs/cli/#compare)`,
       },
@@ -282,7 +282,7 @@ Record the same action after a fix. In the sample report, switch between **At th
 
 ## 수정 전후 비교하기 {#compare}
 
-수정한 뒤 같은 동작을 다시 녹화하세요. 아래 예시 보고서에서 **동작 순간**과 **직후 화면**을 번갈아 보면 두 화면이 함께 바뀝니다.
+수정한 뒤 같은 동작을 다시 녹화하세요. 예시 보고서에서 **동작 순간**과 **직후 화면**을 번갈아 보세요. 둘 다 18장에서 미리보기를 닫았는데, 0.38초 뒤 수정 전에는 첫 장으로 돌아가고 수정 후에는 18장에 머뭅니다.
 
 [비교 보고서 열기](${reportPath("ko")}) · [명령어로 보고서 만들기](/ko/docs/cli/#compare)`,
       },

@@ -173,7 +173,7 @@ function checkComparisons() {
   has(report, "same recording at the same time");
   has(report, inputRevision);
   assert.equal(JSON.parse(text(pair.manifest)).beforeRevision, inputRevision);
-  for (const key of ["alignment", "alignmentMode", "beforeMs", "afterMs", "beforeRevision", "afterRevision"]) assert.equal(pair[key], selected[key]);
+  for (const key of ["alignment", "alignmentMode", "beforeMs", "afterMs", "beforeRevision", "afterRevision", "laterOffsetMs"]) assert.equal(pair[key], selected[key]);
   for (const name of ["1958.png", "voice.wav"]) {
     assert.ok(readFileSync(at("pair/before", name)).equals(readFileSync(at("pair/after", name))));
   }
@@ -183,7 +183,7 @@ function checkComparisons() {
   const page = text(explicit.page);
   has(page, "different times in one recording");
   for (const part of ['src="before/1958.png"', 'src="after/2200.png"', 'src="after/voice.wav"', 'href="before/evidence.json"',
-    "Position 00:02.300", "00:00.458 – 00:03.458"]) has(page, part);
+    "+0.400s · Position 00:02.358", "+0.400s · Position 00:02.600", "00:00.458 – 00:03.458"]) has(page, part);
   assert.ok(!page.includes(sample));
   assert.ok(statSync(at("explicit-pair/after/2200.png")).size);
   rejects(spka, ["compare", "latest", "latest", "1958", "9999", "--out", at("broken")]);
@@ -211,6 +211,18 @@ function checkExcerpts() {
   assert.equal(output(spka, ["events", at("clip")]), events);
   const automatic = json(spka, ["compare", "latest", at("clip")]);
   assert.deepEqual([automatic.alignment, automatic.beforeMs, automatic.afterMs], ["closePreview", 1958, 0]);
+  assert.equal(automatic.laterOffsetMs, 162);
+  const aligned = json(spka, [...automatic.next.slice(0, -1), at("clipped-pair")], { LC_ALL: "C" });
+  assert.equal(aligned.laterOffsetMs, automatic.laterOffsetMs);
+  const report = text(aligned.page);
+  has(report, "+0.162s · Position 00:02.120");
+  has(report, "+0.162s · Position 00:00.162");
+  has(report, 'loading="lazy" src="before/2300.png"');
+  for (const side of ["before", "after"]) {
+    const files = JSON.parse(text(at("clipped-pair", side, "evidence.json"))).frames;
+    assert.deepEqual(automatic[side].frames.map((args: string[]) => args[2] + ".png"), files);
+    for (const name of files) assert.ok(statSync(at("clipped-pair", side, name)).size);
+  }
   rejects(spka, ["events", at("clip/recording.mp4")]);
   assert.ok(!events.includes("session"));
   const tracks = probe(at("clip/recording.mp4"), "stream=codec_name,duration").map((row) => Number(row.split(",")[1]));

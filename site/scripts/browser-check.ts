@@ -43,11 +43,10 @@ function checkComparison() {
     const time = find("span", figure).textContent?.slice(-9);
     return `${source} ${time}`;
   }).join(" ");
-  const later = "before/2300.png 00:02.300 after/1800.png 00:01.800";
+  const later = "before/2338.png 00:02.338 after/1800.png 00:01.800";
   requirePage(pair() === later, "Wrong default comparison");
-  for (const [index, offset] of ["+0.342", "+0.380"].entries()) {
-    const figure = visible(".pair > figure")[index];
-    requirePage(find("span", figure).textContent?.startsWith(offset), "Wrong time since the event");
+  for (const figure of visible(".pair > figure")) {
+    requirePage(find("span", figure).textContent?.startsWith("+0.380"), "Wrong time since the event");
     const source = find<HTMLImageElement>("img", figure).src;
     const preview = find("button.preview", figure);
     preview.focus();
@@ -77,7 +76,7 @@ function checkComparison() {
 function checkExample() {
   const example = find("[data-example]");
   const pair = () => visible("[data-example] img").map((frame) => frame.getAttribute("src")).join(" ");
-  const later = "/demo/compare/before/2300.png /demo/compare/after/1800.png";
+  const later = "/demo/compare/before/2338.png /demo/compare/after/1800.png";
   requirePage(pair() === later, "Wrong opening example");
   const height = example.offsetHeight;
   find('label:has([value="action"])', example).click();

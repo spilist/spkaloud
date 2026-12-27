@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Comparing one recording with an excerpt
+
+On 2026-12-28, the five-second sample and its 1,550–2,000 ms clip aligned on `closePreview`. The previous parallel build showed the editor at +342 ms and the preview at +41 ms. Both images came from the same recording. The new report showed the preview twice at +41 ms and kept the later editor frame in the details. Swapping the inputs kept the delay. Selecting the last millisecond on either side leaves only the selected pair. Chromium and WebKit switched and enlarged both language editions with scripts off.
+
+The two contexts now agree on a delay before rendering. Replacing the outer minimum in the Lean rule with a maximum broke the bound proof. Five alternating warm saves of the original and excerpt took a median 515 ms before and 535 ms after. The new report grew by 39,552 bytes for the additional image and labels. All original PNGs and WAVs were byte-identical. Comparing the full sample to itself required no extra image and took 479 and 473 ms. Equal requested times cannot guarantee that two encoders sampled the same video frame.
+
 ## Timeline thumbnails
 
 Measured on 2026-12-28 against 1faca5c. A hidden review panel used the five-second synthetic sample. Moving within two points of the same note 35 times at roughly 10 ms intervals used to restart the 80 ms wait each time. In five alternating runs per version the median first visible image moved from 554 ms to 117 ms. The old thumbnail disappeared on the next movement over the same time. The new one moves with the pointer and reuses the same decoded image. Moving across different times still waits for a pause.

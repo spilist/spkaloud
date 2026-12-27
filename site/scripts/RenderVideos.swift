@@ -19,6 +19,11 @@ enum LocaleCode: String {
 }
 
 struct LoadedAssets {
+    struct Times: Decodable {
+        let beforeMs, afterMs, laterOffsetMs: Int
+    }
+
+    let times: Times
     let preview: CGImage
     let editor: CGImage
     let action: CGImage
@@ -40,11 +45,13 @@ struct LoadedAssets {
         }
         preview = try loadImage(demo.appendingPathComponent("before-1800.png").path)
         editor = try loadImage(demo.appendingPathComponent("after-2200.png").path)
-        action = try loadImage(demo.appendingPathComponent("compare/before/1958.png").path)
+        let report = try Data(contentsOf: demo.appendingPathComponent("compare/comparison.json"))
+        times = try JSONDecoder().decode(Times.self, from: report)
+        action = try loadImage(demo.appendingPathComponent("compare/before/\(times.beforeMs).png").path)
         next = try loadImage(frames.appendingPathComponent("next.png").path)
-        beforeResult = try loadImage(demo.appendingPathComponent("compare/before/2300.png").path)
-        afterAction = try loadImage(demo.appendingPathComponent("compare/after/1420.png").path)
-        afterResult = try loadImage(demo.appendingPathComponent("compare/after/1800.png").path)
+        beforeResult = try loadImage(demo.appendingPathComponent("compare/before/\(times.beforeMs + times.laterOffsetMs).png").path)
+        afterAction = try loadImage(demo.appendingPathComponent("compare/after/\(times.afterMs).png").path)
+        afterResult = try loadImage(demo.appendingPathComponent("compare/after/\(times.afterMs + times.laterOffsetMs).png").path)
         controls = try control("controls")
         controlsSilent = try control("silent")
         controlsChoose = try control("choose")
@@ -377,7 +384,8 @@ func renderVerify(_ canvas: Canvas, t: Double, locale: LocaleCode, assets: Loade
         let frame = CGRect(x: 36 + i * 536, y: 69, width: 512, height: 288)
         let image = before ? (result ? assets.beforeResult : assets.action) : (result ? assets.afterResult : assets.afterAction)
         let title = before ? (ko ? "수정 전" : "Before") : (ko ? "수정 후" : "After")
-        let time = before ? (result ? "00:02.300" : "00:01.958") : (result ? "00:01.800" : "00:01.420")
+        let ms = (before ? assets.times.beforeMs : assets.times.afterMs) + (result ? assets.times.laterOffsetMs : 0)
+        let time = String(format: "%02d:%02d.%03d", ms / 60000, ms / 1000 % 60, ms % 1000)
         canvas.drawText(title, in: CGRect(x: frame.minX, y: 370, width: 180, height: 40),
                         font: .systemFont(ofSize: 27, weight: .bold), color: Palette.ink)
         canvas.drawText((ko ? "녹화 시점 " : "Position ") + time, in: CGRect(x: frame.maxX - 296, y: 373, width: 296, height: 35),

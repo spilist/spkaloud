@@ -51,6 +51,7 @@ Together these cover the note's principle in the [concept map](Concepts.md): sav
 
 | Claim | Evidence | Boundary |
 |---|---|---|
+| Both later frames use the same delay. It is the largest delay within both windows up to the later of the two requested outcomes. | [Timeline.lean](../proofs/Timeline.lean) proves `commonDelayFits` and emits the Rust rule used by [compare](../src/evidence.rs). | Each selected time must lie within its window. [Review.ts](../tests/Review.ts) checks the planned and saved times against a clip. The decoder determines which image is visible at that position. |
 | Elapsed time is monotone and saturates before the start | [Timeline.lean](../proofs/Timeline.lean) emits Rust | Platform clocks and processing delays |
 | A comparison candidate has one time on a side exactly when that side recorded the action once. A repeated time remains ambiguous. | `onceIff` and `repeatedStays` in [Timeline.lean](../proofs/Timeline.lean) generate the Rust state transitions | Assumes all events for the same kind and payload reach that state. Rust exercises both scan orders and [Review.ts](../tests/Review.ts) checks the recording boundary. Exact payloads alone cannot establish intent. |
 | A region starts with a drag and must fit the display | [Route.lean](../proofs/Route.lean) and [Crop.lean](../proofs/Crop.lean) emit Swift | AppKit events, display changes and scaling |

@@ -131,6 +131,8 @@ The action occurs at `00:01.958` on both sides. For real runs pass the two
 resolved IDs. If the event data differs or repeats, pass two observed times.
 Matching identifies a time only.
 
+The preview and saved report give one `laterOffsetMs` for both recordings. Add it to `beforeMs` and `afterMs` to locate the second pair. A short clip can limit this delay. A null offset means one selection is already at the last available millisecond. Older versions without this field may show two different delays.
+
 If automatic matching is ambiguous, `compare` prints bounded event-kind counts and the first six distinct times on each side. Two events at the same time still count twice for the matching decision. It does not print event payloads, pair times by position or treat a changed payload as a match. Inspect the recordings and pass explicit times when the action is known.
 
 With `compare-if-revision`, put `--if-revision BEFORE_REV AFTER_REV` after

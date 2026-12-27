@@ -34,7 +34,12 @@ struct Recording<'a> {
 }
 
 impl<'a> Recording<'a> {
-    fn read(dir: &'static str, label: &'static str, evidence: &'a Value) -> Result<Self> {
+    fn read(
+        dir: &'static str,
+        label: &'static str,
+        evidence: &'a Value,
+        delay: Option<u64>,
+    ) -> Result<Self> {
         let at = evidence["ms"].as_u64().context("Missing comparison time")?;
         let mut frames = Vec::new();
         for frame in evidence["frames"]
@@ -49,7 +54,13 @@ impl<'a> Recording<'a> {
             frames.push(ms);
         }
         ensure!(frames.contains(&at), "Missing selected frame");
-        let later = frames.iter().copied().filter(|&ms| ms > at).max();
+        let later = delay
+            .map(|ms| {
+                let time = at.checked_add(ms).context("Invalid comparison offset")?;
+                ensure!(ms > 0 && frames.contains(&time), "Missing aligned frame");
+                Ok::<_, anyhow::Error>(time)
+            })
+            .transpose()?;
         Ok(Self {
             dir,
             label,
@@ -134,7 +145,7 @@ impl<'a> Recording<'a> {
         ))
     }
 
-    fn details(&self, language: Language, paired: bool, revision: &str) -> Result<String> {
+    fn details(&self, language: Language, revision: &str) -> Result<String> {
         let Self {
             dir,
             label,
@@ -143,7 +154,7 @@ impl<'a> Recording<'a> {
         } = self;
         let mut more = String::new();
         for &ms in &self.frames {
-            if ms == self.at || (paired && Some(ms) == self.later) {
+            if ms == self.at || Some(ms) == self.later {
                 continue;
             }
             let time = position(ms);
@@ -205,11 +216,11 @@ pub fn page(before: &Value, after: &Value, report: &Value) -> Result<String> {
 
 fn render(before: &Value, after: &Value, report: &Value, language: Language) -> Result<String> {
     let text = |en, ko| language.text(en, ko);
+    let delay = report["laterOffsetMs"].as_u64();
     let recordings = [
-        Recording::read("before", text("Before", "수정 전"), before)?,
-        Recording::read("after", text("After", "수정 후"), after)?,
+        Recording::read("before", text("Before", "수정 전"), before, delay)?,
+        Recording::read("after", text("After", "수정 후"), after, delay)?,
     ];
-    let paired = recordings.iter().all(|recording| recording.later.is_some());
     let alignment = report["alignment"].as_str().context("Missing alignment")?;
     let first = report["beforeRevision"]
         .as_str()
@@ -244,7 +255,7 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
             "같은 녹화에서 두 시점을 비교하고 있습니다.",
         )
     };
-    let controls = if paired {
+    let controls = if delay.is_some() {
         let (action, later, at_checked, later_checked) = if explicit {
             (
                 text("Selected moment", "선택한 시점"),
@@ -276,13 +287,13 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
     let mut clips = String::new();
     for (recording, revision) in recordings.into_iter().zip([first, second]) {
         frames.push_str(&recording.frame(recording.at, language));
-        if paired && let Some(later) = recording.later {
+        if let Some(later) = recording.later {
             frames.push_str(&recording.frame(later, language));
         }
         if has_audio {
             clips.push_str(&recording.audio(language)?);
         }
-        context.push_str(&recording.details(language, paired, revision)?);
+        context.push_str(&recording.details(language, revision)?);
     }
     if !has_audio {
         clips = format!(
@@ -391,10 +402,13 @@ mod tests {
         assert_eq!(page.matches("id=\"before-1999.png\" popover").count(), 1);
         assert_eq!(page.matches("popovertarget=\"before-1999.png\"").count(), 2);
         assert!(!page.contains("class=\"later\""));
-        let held =
+        let mut held =
             json!({"fromMs":0, "toMs":6000, "ms":1000, "frames":["0.png","1000.png","5000.png"]});
         report["alignment"] = EXPLICIT_TIMES.into();
         report["afterRevision"] = report["beforeRevision"].clone();
+        report["laterOffsetMs"] = json!(41);
+        assert!(render(&first, &held, &report, Language::Korean).is_err());
+        held["frames"] = json!(["0.png", "1000.png", "1041.png", "5000.png"]);
         let page = render(&first, &held, &report, Language::Korean).unwrap();
         assert!(page.contains("같은 녹화에서 두 시점"));
         assert!(
@@ -406,7 +420,8 @@ mod tests {
         assert!(page.contains(r#"id="later">이후 화면"#));
         assert!(!page.contains("공통 동작"));
         assert!(page.contains("+0.041초 · 녹화 시점 00:01.999</span>"));
-        assert!(page.contains("+4.000초 · 녹화 시점 00:05.000</span>"));
+        assert!(page.contains("+0.041초 · 녹화 시점 00:01.041</span>"));
+        assert!(page.contains(r#"<img loading="lazy" src="after/5000.png""#));
         assert_eq!(page.matches("class=\"later\"").count(), 2);
         assert!(!page.contains("1958 ms"));
     }
@@ -415,7 +430,7 @@ mod tests {
     fn event_named_like_explicit_times_keeps_event_guidance() {
         let recording =
             json!({"fromMs":0,"toMs":2000,"ms":1000,"frames":["900.png","1000.png","1100.png"]});
-        let report = json!({"beforeRevision":"one","afterRevision":"two","alignment":EXPLICIT_TIMES,"alignmentMode":ALIGNMENT_EVENT});
+        let report = json!({"beforeRevision":"one","afterRevision":"two","alignment":EXPLICIT_TIMES,"alignmentMode":ALIGNMENT_EVENT,"laterOffsetMs":100});
         let page = render(&recording, &recording, &report, Language::English).unwrap();
         assert!(page.contains("At the action"));
         assert!(page.contains("<bdi>explicit times</bdi>"));

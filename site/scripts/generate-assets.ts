@@ -27,6 +27,7 @@ function save(name: string, ...args: string[]) {
 }
 
 function scrub(this: unknown, key: string, value: unknown) {
+  if (key === "reviewCommand" && Array.isArray(value)) return ["spka", ...value.slice(1)];
   if (key.endsWith("Revision") || (Array.isArray(this) && this[Number(key) - 1] === "--if-revision")) return "LOCAL_INPUT_REVISION";
   return typeof value === "string" ? value.replaceAll(at("assets"), "./site/assets").replaceAll(root, ".") : value;
 }
@@ -129,7 +130,7 @@ const english = text(join(demo, "compare/comparison.html"));
 const korean = text(join(demo, "compare/comparison.ko.html"));
 has(english, 'src="before/1958.png"');
 has(english, 'src="after/1420.png"');
-has(english, "Position 00:02.300");
+has(english, "Position 00:02.338");
 has(korean, "녹화 시점 00:01.800");
 assert.ok(!english.includes(root) && !korean.includes(root), "A comparison page names a local path");
 

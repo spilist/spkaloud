@@ -212,7 +212,7 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     capabilities: string[];
     help: string;
     reviewHelp: string;
-    sample: { inspect: { inputRevision: string }; compareBeforeAfter: { beforeMs: number; afterMs: number } };
+    sample: { inspect: { inputRevision: string; reviewCommand: string[] }; compareBeforeAfter: { beforeMs: number; afterMs: number; laterOffsetMs: number } };
   };
   assert(
     cliJson.version === cargoVersion,
@@ -222,9 +222,11 @@ async function checkStaticAndFalsifiability(): Promise<void> {
     assert(cliJson.capabilities.includes(feature), `Missing ${feature} in cli.json`);
   }
   assert(cliJson.sample.inspect.inputRevision === "LOCAL_INPUT_REVISION", "Machine-specific input revision in cli.json");
+  assert(cliJson.sample.inspect.reviewCommand[0] === "spka", "Local CLI path in the sample review command");
   assert(!/[0-9a-f]{64}/i.test(cliText), "Machine-specific revision in a CLI example");
   assert(
-    cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420,
+    cliJson.sample.compareBeforeAfter.beforeMs === 1958 && cliJson.sample.compareBeforeAfter.afterMs === 1420 &&
+      cliJson.sample.compareBeforeAfter.laterOffsetMs === 380,
     "Unexpected real Before/After compare timestamps"
   );
 

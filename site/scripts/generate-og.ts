@@ -27,8 +27,9 @@ function dataUri(filePath: string): string {
   return `data:image/png;base64,${b64}`;
 }
 
-const beforeImg = dataUri(path.join(DEMO, "before/2300.png"));
-const afterImg = dataUri(path.join(DEMO, "after/1800.png"));
+const pair = JSON.parse(fs.readFileSync(path.join(DEMO, "comparison.json"), "utf8"));
+const beforeImg = dataUri(path.join(DEMO, `before/${pair.beforeMs + pair.laterOffsetMs}.png`));
+const afterImg = dataUri(path.join(DEMO, `after/${pair.afterMs + pair.laterOffsetMs}.png`));
 
 const CARDS: CardSpec[] = (["en", "ko"] as const).map((lang) => {
   const { hero } = UI[lang];

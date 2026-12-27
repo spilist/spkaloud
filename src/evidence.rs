@@ -345,13 +345,17 @@ fn user_note(row: &Value, ms: u64, stop: u64) -> Value {
     item
 }
 
-fn context(
-    s: &Value,
+struct ContextPlan<'a> {
+    source: &'a Value,
     at: u64,
-    range: &[&str],
-    prefix: &str,
-    output: Option<&Path>,
-) -> Result<Value> {
+    lo: u64,
+    hi: u64,
+    times: Vec<u64>,
+    evidence: Value,
+    links: Vec<Value>,
+}
+
+fn context<'a>(s: &'a Value, at: u64, range: &[&str]) -> Result<ContextPlan<'a>> {
     let end = duration(s)?;
     let (start, stop) = bounds(range, end)?;
     ensure!(
@@ -451,6 +455,43 @@ fn context(
         })
         .collect::<Vec<_>>();
     evidence["crop"] = s["reviewCrop"].clone();
+    Ok(ContextPlan {
+        source: s,
+        at,
+        lo,
+        hi,
+        times,
+        evidence,
+        links,
+    })
+}
+
+impl ContextPlan<'_> {
+    fn delays(&self) -> (u64, u64) {
+        (
+            self.times.last().copied().unwrap_or(self.at) - self.at,
+            self.hi - 1 - self.at,
+        )
+    }
+
+    fn include(&mut self, delay: u64) {
+        let time = self.at + delay;
+        if let Err(index) = self.times.binary_search(&time) {
+            self.times.insert(index, time);
+        }
+    }
+}
+
+fn deliver(plan: ContextPlan<'_>, prefix: &str, output: Option<&Path>) -> Result<Value> {
+    let ContextPlan {
+        source: s,
+        at,
+        lo,
+        hi,
+        times,
+        mut evidence,
+        links,
+    } = plan;
     if let Some(dest) = output {
         review::stage(dest, |dir| {
             let targets = times
@@ -540,7 +581,7 @@ pub fn around(mut s: Value, at: u64, args: &[&str], crop: Option<&str>) -> Resul
         "Time outside selected interval"
     );
     review::select(&mut s, at, crop)?;
-    println!("{}", context(&s, at, range, "", dest)?);
+    println!("{}", deliver(context(&s, at, range)?, "", dest)?);
     Ok(())
 }
 
@@ -812,15 +853,23 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         review::check_revision(&before, "comparing")?;
         review::check_revision(&after, "comparing")
     };
+    let (mut before_plan, mut after_plan) = parallel(
+        || context(&before, first, &[]),
+        || context(&after, second, &[]),
+    )?;
+    let delay = crate::timeline::common_delay(before_plan.delays(), after_plan.delays());
+    before_plan.include(delay);
+    after_plan.include(delay);
     let contexts = |dir: Option<&Path>| {
         let left = dir.map(|p| p.join("before"));
         let right = dir.map(|p| p.join("after"));
         parallel(
-            || context(&before, first, &[], policy::BEFORE, left.as_deref()),
-            || context(&after, second, &[], policy::AFTER, right.as_deref()),
+            || deliver(before_plan, policy::BEFORE, left.as_deref()),
+            || deliver(after_plan, policy::AFTER, right.as_deref()),
         )
     };
     let mut result = json!({"alignment":alignment,"alignmentMode":alignment_mode,"beforeMs":first,"afterMs":second,
+        "laterOffsetMs":(delay > 0).then_some(delay),
         "beforeRevision":before["inputRevision"],"afterRevision":after["inputRevision"]});
     if let Some(dest) = output {
         let mut report = result.clone();

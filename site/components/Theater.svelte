@@ -1,5 +1,6 @@
 <script lang="ts">
   import { reportPath, type Locale } from "../content/i18n.ts";
+  import pair from "../assets/demo/compare/comparison.json" with { type: "json" };
 
   let { lang }: { lang: Locale } = $props();
   const ko = $derived(lang === "ko");
@@ -21,8 +22,8 @@
         <span class="result">{ko ? "첫 장으로 이동" : "Jumps to slide 1"}</span>
         <span class="action">{ko ? "18장" : "Slide 18"}</span>
       </figcaption>
-      <img class="action" src="/demo/compare/before/1958.png" alt={ko ? "18장에서 미리보기 닫기" : "Closing the preview on slide 18"}>
-      <img class="result" src="/demo/compare/before/2300.png" alt={ko ? "편집기에서 1장이 선택됨" : "The editor selects slide 1"}>
+      <img class="action" src={`/demo/compare/before/${pair.beforeMs}.png`} alt={ko ? "18장에서 미리보기 닫기" : "Closing the preview on slide 18"}>
+      <img class="result" src={`/demo/compare/before/${pair.beforeMs + pair.laterOffsetMs}.png`} alt={ko ? "편집기에서 1장이 선택됨" : "The editor selects slide 1"}>
     </figure>
     <figure>
       <figcaption>
@@ -30,8 +31,8 @@
         <span class="result">{ko ? "18장 유지" : "Stays on slide 18"}</span>
         <span class="action">{ko ? "18장" : "Slide 18"}</span>
       </figcaption>
-      <img class="action" src="/demo/compare/after/1420.png" alt={ko ? "18장에서 미리보기 닫기" : "Closing the preview on slide 18"}>
-      <img class="result" src="/demo/compare/after/1800.png" alt={ko ? "편집기에서 18장이 선택됨" : "The editor keeps slide 18 selected"}>
+      <img class="action" src={`/demo/compare/after/${pair.afterMs}.png`} alt={ko ? "18장에서 미리보기 닫기" : "Closing the preview on slide 18"}>
+      <img class="result" src={`/demo/compare/after/${pair.afterMs + pair.laterOffsetMs}.png`} alt={ko ? "편집기에서 18장이 선택됨" : "The editor keeps slide 18 selected"}>
     </figure>
   </div>
   <a href={reportPath(lang)}>{ko ? "비교 보고서 열기" : "Open comparison report"} <span aria-hidden="true">↗</span></a>

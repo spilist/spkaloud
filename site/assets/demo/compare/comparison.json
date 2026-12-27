@@ -6,5 +6,6 @@
   "alignmentMode": "event",
   "before": "before/evidence.json",
   "beforeMs": 1958,
-  "beforeRevision": "SAMPLE_BEFORE"
+  "beforeRevision": "SAMPLE_BEFORE",
+  "laterOffsetMs": 380
 }

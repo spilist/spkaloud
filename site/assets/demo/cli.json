@@ -85,7 +85,7 @@
       "notes": [],
       "peakDbFS": -1,
       "reviewCommand": [
-        "./target/build/spkaloud.app/Contents/MacOS/spka",
+        "spka",
         "review",
         "./docs/sample/2026-12-17-06-04-46-633",
         "--all"
@@ -364,8 +364,10 @@
       "afterMs": 1420,
       "afterRevision": "LOCAL_INPUT_REVISION",
       "alignment": "closePreview",
+      "alignmentMode": "event",
       "beforeMs": 1958,
       "beforeRevision": "LOCAL_INPUT_REVISION",
+      "laterOffsetMs": 380,
       "manifest": "./site/assets/demo/compare/comparison.json",
       "page": "./site/assets/demo/compare/comparison.html"
     }

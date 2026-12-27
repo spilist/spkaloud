@@ -10,6 +10,23 @@ theorem aligned (s a : Nat) (h : s ≤ a) :
   simp only [elapsed]
   omega
 
+def commonDelay {α : Type} (earlier later : α → α → α)
+    (a b lastA lastB : α) : α :=
+  earlier (later a b) (earlier lastA lastB)
+
+theorem commonDelayFits (a b firstA firstB lastA lastB : Nat)
+    (ha : firstA ≤ lastA) (hb : firstB ≤ lastB) :
+    let d := commonDelay min max a b (lastA - firstA) (lastB - firstB)
+    firstA + d ≤ lastA ∧ firstB + d ≤ lastB ∧ d ≤ max a b ∧
+    (∀ k, firstA + k ≤ lastA → firstB + k ≤ lastB → k ≤ max a b → k ≤ d) := by
+  simp only [commonDelay]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · omega
+  · omega
+  · omega
+  · intro k hkA hkB hk
+    omega
+
 inductive Occurrence (α : Type) where
   | missing
   | once (time : α)
@@ -44,6 +61,12 @@ def main : IO Unit := do
   let term := elapsed (fun a b : String => s!"{a}.saturating_sub({b})") "start" "now"
   IO.println "pub fn elapsed(start: u64, now: u64) -> u64 {"
   IO.println s!"    {term}"
+  IO.println "}"
+  let delay := commonDelay (fun a b : String => s!"{a}.min({b})")
+    (fun a b : String => s!"{a}.max({b})") "a" "b" "last_a" "last_b"
+  IO.println ""
+  IO.println "pub fn common_delay((a, last_a): (u64, u64), (b, last_b): (u64, u64)) -> u64 {"
+  IO.println s!"    {delay}"
   IO.println "}"
   IO.println "
 #[derive(Clone, Copy, Default)]
