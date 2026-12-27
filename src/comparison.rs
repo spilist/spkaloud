@@ -60,13 +60,14 @@ impl<'a> Recording<'a> {
         })
     }
 
-    fn picture(&self, name: &str, caption: &str, language: Language) -> String {
+    fn picture(&self, name: &str, caption: &str, language: Language, lazy: bool) -> String {
         let Self { dir, label, .. } = self;
         let enlarge = language.text("Enlarge", "확대");
         let close = language.text("Close", "닫기");
         let id = format!("{dir}-{name}");
+        let loading = if lazy { " loading=\"lazy\"" } else { "" };
         format!(
-            r#"<button class="preview" popovertarget="{id}" aria-label="{enlarge} · {label} · {caption}"><img src="{dir}/{name}" alt="{label} · {caption}"></button>
+            r#"<button class="preview" popovertarget="{id}" aria-label="{enlarge} · {label} · {caption}"><img{loading} src="{dir}/{name}" alt="{label} · {caption}"></button>
 <div class="viewer" id="{id}" popover>
 <div class="bar"><strong>{label} · {caption}</strong><button popovertarget="{id}" popovertargetaction="hide">{close}</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="{label} · {caption}"><img loading="lazy" src="{dir}/{name}" alt="{label} · {caption}"></div>
@@ -94,7 +95,7 @@ impl<'a> Recording<'a> {
             language.text("Position", "녹화 시점"),
             position(ms)
         );
-        let image = self.picture(&format!("{ms}.png"), &caption, language);
+        let image = self.picture(&format!("{ms}.png"), &caption, language, false);
         let label = self.label;
         format!(
             r#"<figure class="{kind}"><figcaption><strong>{label}</strong><span>{caption}</span></figcaption>{image}</figure>"#
@@ -146,7 +147,7 @@ impl<'a> Recording<'a> {
                 continue;
             }
             let time = position(ms);
-            let image = self.picture(&format!("{ms}.png"), &time, language);
+            let image = self.picture(&format!("{ms}.png"), &time, language, true);
             more.push_str(&format!(
                 r#"<figure>{image}<figcaption>{time}</figcaption></figure>"#
             ));
@@ -159,7 +160,7 @@ impl<'a> Recording<'a> {
                     .context("Invalid comparison region name")?
                     .parse()?;
                 let caption = format!("{} {index}", language.text("Marked area", "표시한 영역"));
-                let image = self.picture(&format!("region-{index}.png"), &caption, language);
+                let image = self.picture(&format!("region-{index}.png"), &caption, language, true);
                 more.push_str(&format!(
                     r#"<figure>{image}<figcaption>{caption}</figcaption></figure>"#
                 ));
@@ -378,7 +379,15 @@ mod tests {
         assert!(!page.contains("<fieldset"));
         assert!(!page.contains("<script"));
         assert_eq!(page.matches("class=\"at\"").count(), 2);
-        assert_eq!(page.matches("<img src=\"before/1999.png\"").count(), 1);
+        assert_eq!(
+            page.matches(r#"<img loading="lazy" src="before/1999.png""#)
+                .count(),
+            2
+        );
+        assert!(
+            page.contains(r#"<img loading="lazy" src="before/1708.png" alt="Before · 00:01.708">"#)
+        );
+        assert!(page.contains(r#"<img src="before/1958.png" alt="Before · Position 00:01.958">"#));
         assert_eq!(page.matches("id=\"before-1999.png\" popover").count(), 1);
         assert_eq!(page.matches("popovertarget=\"before-1999.png\"").count(), 2);
         assert!(!page.contains("class=\"later\""));
