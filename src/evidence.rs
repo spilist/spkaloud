@@ -786,13 +786,14 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     );
     let before = review::read_expected(root, a, expected_a).context("Before")?;
     let after = review::read_expected(root, b, expected_b).context("After")?;
-    let (first, second, alignment) = if let [x, y] = args
+    let (first, second, alignment, alignment_mode) = if let [x, y] = args
         && *x != "--event"
     {
         (
             review::time(x)?,
             review::time(y)?,
             crate::comparison::EXPLICIT_TIMES.to_owned(),
+            crate::comparison::ALIGNMENT_EXPLICIT_TIMES,
         )
     } else {
         let candidates = anchors([&before, &after], args.get(1).copied())?;
@@ -802,13 +803,13 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
                 candidate_summary(&candidates)
             )
         };
-        (x, y, kind.to_owned())
+        (x, y, kind.to_owned(), crate::comparison::ALIGNMENT_EVENT)
     };
     let check_pair = || {
         review::check_revision(&before, "comparing")?;
         review::check_revision(&after, "comparing")
     };
-    let mut result = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
+    let mut result = json!({"alignment":alignment,"alignmentMode":alignment_mode,"beforeMs":first,"afterMs":second,
         "beforeRevision":before["inputRevision"],"afterRevision":after["inputRevision"]});
     if let Some(dest) = output {
         let mut report = result.clone();

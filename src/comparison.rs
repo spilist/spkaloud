@@ -2,6 +2,8 @@ use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
 pub const EXPLICIT_TIMES: &str = "explicit times";
+pub const ALIGNMENT_EVENT: &str = "event";
+pub const ALIGNMENT_EXPLICIT_TIMES: &str = "explicit-times";
 
 fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -214,7 +216,11 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
     let second = report["afterRevision"]
         .as_str()
         .context("Missing after revision")?;
-    let explicit = alignment == EXPLICIT_TIMES;
+    let explicit = report["alignmentMode"]
+        .as_str()
+        .map_or(alignment == EXPLICIT_TIMES, |mode| {
+            mode == ALIGNMENT_EXPLICIT_TIMES
+        });
     let basis = if explicit {
         text("Selected positions", "선택한 시점").to_owned()
     } else {
@@ -393,5 +399,16 @@ mod tests {
         assert!(page.contains("+4.000초 · 녹화 시점 00:05.000</span>"));
         assert_eq!(page.matches("class=\"later\"").count(), 2);
         assert!(!page.contains("1958 ms"));
+    }
+
+    #[test]
+    fn event_named_like_explicit_times_keeps_event_guidance() {
+        let recording =
+            json!({"fromMs":0,"toMs":2000,"ms":1000,"frames":["900.png","1000.png","1100.png"]});
+        let report = json!({"beforeRevision":"one","afterRevision":"two","alignment":EXPLICIT_TIMES,"alignmentMode":ALIGNMENT_EVENT});
+        let page = render(&recording, &recording, &report, Language::English).unwrap();
+        assert!(page.contains("At the action"));
+        assert!(page.contains("<bdi>explicit times</bdi>"));
+        assert!(!page.contains("Selected moment"));
     }
 }
