@@ -3,6 +3,7 @@
   "afterMs": 1420,
   "afterRevision": "SAMPLE_AFTER",
   "alignment": "closePreview",
+  "alignmentMode": "event",
   "before": "before/evidence.json",
   "beforeMs": 1958,
   "beforeRevision": "SAMPLE_BEFORE"

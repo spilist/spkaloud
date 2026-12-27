@@ -216,11 +216,12 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
     let second = report["afterRevision"]
         .as_str()
         .context("Missing after revision")?;
-    let explicit = report["alignmentMode"]
-        .as_str()
-        .map_or(alignment == EXPLICIT_TIMES, |mode| {
-            mode == ALIGNMENT_EXPLICIT_TIMES
-        });
+    let explicit = match report.get("alignmentMode") {
+        None => alignment == EXPLICIT_TIMES,
+        Some(mode) if mode == ALIGNMENT_EVENT => false,
+        Some(mode) if mode == ALIGNMENT_EXPLICIT_TIMES => true,
+        _ => anyhow::bail!("Unknown comparison alignment mode"),
+    };
     let basis = if explicit {
         text("Selected positions", "선택한 시점").to_owned()
     } else {
