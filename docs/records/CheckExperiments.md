@@ -1,5 +1,13 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Timeline thumbnails
+
+Measured on 2026-12-28 against 1faca5c. A hidden review panel used the five-second synthetic sample. Moving within two points of the same note 35 times at roughly 10 ms intervals used to restart the 80 ms wait each time. In five alternating runs per version the median first visible image moved from 554 ms to 117 ms. The old thumbnail disappeared on the next movement over the same time. The new one moves with the pointer and reuses the same decoded image. Moving across different times still waits for a pause.
+
+The track showed 0–2.5 seconds. Selecting 3.9 seconds moved the axis to 2.5–5 seconds but left a thumbnail at 1.25 seconds. A request still in flight could also show a thumbnail from the old axis. The track now clears its tooltip and hover target whenever it rebuilds its coordinate mapping. In Recording.tla a cleared target is zero. An unchanged target retains the thumbnail. Delivery requires a matching target.
+
+In two temporary builds the probe changed the axis immediately after the frame decoded and before the result reached the view. The cancelled task left the thumbnail hidden. Removing the cancellation check after decoding made the old 1.25 second frame visible again. This checks AppKit state and synthetic pixels. It does not measure display latency on an external monitor.
+
 ## Preparing both sides of a comparison
 
 Measured on 2026-12-28 against 875ec18. Two branches of `compare` now prepare their evidence concurrently under separate temporary names. Each helper extracts frames and audio together. A trial with separate audio helpers reached four child processes and 165 MiB of summed resident memory on two synthetic 1080p movies. The combined helpers reached two children and 118 MiB. The baseline reached two and 79 MiB. These are process samples including shared pages. They can miss short peaks.

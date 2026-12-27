@@ -149,6 +149,7 @@ import AVFoundation
             track.zoom(0,at:0)
             let previewCheck = Task { @MainActor in
                 while !panel.isVisible { await Task.yield() }
+                track.zoom(2,at:8)
                 track.hover?(500,70)
                 track.hover?(2200,160)
                 let image = panel.contentView!.subviews.compactMap { $0 as? NSImageView }.first!
@@ -161,7 +162,12 @@ import AVFoundation
                 reference.requestedTimeToleranceAfter = .zero
                 let (expected,_) = try! await reference.image(at:CMTime(value:2200,timescale:1000))
                 precondition(image.image!.tiffRepresentation == NSImage(cgImage:expected,size:.zero).tiffRepresentation)
-                track.hover?(nil,0)
+                let displayed = image.image, x = image.frame.midX
+                track.hover?(2200,163)
+                precondition(!image.isHidden && image.image === displayed && image.frame.midX == x+3)
+                track.select(3900)
+                precondition(!track.viewport.contains(2200) && image.isHidden)
+                track.zoom(0,at:0)
                 precondition(track.notes.first?.text == "여기")
                 let menu = picker.jumps(label("메모 ","Notes "))
                 menu.performActionForItem(at:1)

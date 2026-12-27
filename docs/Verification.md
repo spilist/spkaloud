@@ -41,6 +41,7 @@ Together these cover the note's principle in the [concept map](Concepts.md): sav
 | When confirmation is required, nothing is recorded before it. | `ApprovedStart` and `NothingBeforeStart` in Recording.tla |
 | An incomplete recording never appears as the finished original. | `CompleteOriginal` in Recording.tla, `validMedia` in Session.lean |
 | A host hears “saved” only after its event is saved. | `SavedBeforeReply` in Recording.tla |
+| A timeline thumbnail belongs to the current pointer target. Repeated motion over one note keeps its image. | `CurrentPreview` in [Recording.tla](../proofs/Recording.tla) checks delivery against the target. [MenuFlow.swift](../tests/MenuFlow.swift) checks the decoded picture, reuse and dismissal after the track recenters. The [delayed completion experiment](records/CheckExperiments.md#timeline-thumbnails) tests the cancellation boundary. |
 | The copied request names the recording or excerpt the person chose. | `ChosenCopy` in Recording.tla |
 | Excerpts and comparisons with `--if-revision` use the inputs selected for review. | `ReviewedInput`, `StartedInput` and `UnchangedExcerpt` in Export.tla |
 | A silent choice or a recording without a microphone never yields sound. | `audioScope` in Session.lean |

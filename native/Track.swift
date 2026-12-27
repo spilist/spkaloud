@@ -97,6 +97,7 @@ struct Tick: Decodable {
     }
 
     private func rebuild() {
+        clearHover()
         var points = [Int](repeating:-1,count:2*(Int((8+usable)/4)+1))
         visibleTicks.removeAll(keepingCapacity:true)
         for i in visible(ticks,{ $0.ms }).indices {
@@ -153,7 +154,6 @@ struct Tick: Decodable {
     }
 
     func zoom(_ factor:CGFloat, at position:CGFloat) {
-        hover?(nil,0)
         let fraction = min(1,max(0,(position-8)/usable))
         let width = factor == 0 ? duration : min(duration,max(1000,Int(CGFloat(span)/max(0.25,factor))))
         origin = max(0,min(duration-width,origin+Int(CGFloat(span-width)*fraction)))
@@ -170,7 +170,6 @@ struct Tick: Decodable {
         if abs(dy)>abs(dx) {
             zoom(exp(max(-1,min(1,dy/100))),at:convert(event.locationInWindow,from:nil).x)
         } else {
-            hover?(nil,0)
             origin = max(0,min(duration-span,origin-Int(dx*CGFloat(span)/usable)))
             rebuild()
         }
@@ -203,7 +202,11 @@ struct Tick: Decodable {
         }
         hover?(ms,p.x)
     }
-    override func mouseExited(with event:NSEvent) { toolTip = baseHint; hover?(nil,0) }
+    private func clearHover() {
+        toolTip = baseHint
+        hover?(nil,0)
+    }
+    override func mouseExited(with event:NSEvent) { clearHover() }
 
     private func drawPlayed() {
         guard sound.played.intersects(integersIn:origin..<origin+span) else { return }
@@ -258,7 +261,7 @@ struct Tick: Decodable {
     }
 
     override func mouseDown(with event:NSEvent) {
-        hover?(nil,0)
+        clearHover()
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow,from:nil)
         let a = abs(x(start)-p.x), b = abs(x(end)-p.x)

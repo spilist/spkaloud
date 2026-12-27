@@ -56,7 +56,8 @@ Original == /\ Idle /\ visible /\ candidate = "current" /\ chosen = "none"
             /\ chosen' = candidate /\ copied' = candidate /\ UNCHANGED <<candidate, exported, explicit>>
 Recent == /\ Idle /\ explicit /\ chosen \in {"previous","current"} /\ copied = "none" /\ exported = "none"
           /\ copied' = chosen /\ UNCHANGED <<candidate, chosen, exported, explicit>>
-Hover == /\ explicit /\ focus' \in 0..2 /\ preview' = 0
+Hover == /\ explicit /\ focus' \in 0..2
+         /\ preview' = IF focus' = focus THEN preview ELSE 0
 Deliver == /\ explicit /\ \E result \in 1..2 :
               /\ result = focus /\ preview' = result /\ UNCHANGED focus
 Transition == \/ ((Click \/ Confirm \/ Resolve \/ Approve \/ Change \/ Begin \/ Abort) /\ UNCHANGED <<archive, handoff>>)

@@ -94,6 +94,7 @@ struct Recent: Decodable {
     private let playback:Playback
     private let preview = NSImageView()
     private let previewTime = NSTextField(labelWithString:"")
+    private var previewAt:Int?
     private var pending:Task<Void,Never>?
     private let time = NSTextField(labelWithString:"")
     private let bounds = NSTextField(labelWithString:"")
@@ -238,16 +239,20 @@ struct Recent: Decodable {
         panel.contentView?.addSubview(preview)
         track.hover = { [weak self] ms,x in
             guard let self else { return }
+            if ms != nil { preview.frame = NSRect(x:max(0,min(w-176,x-76)),y:178,width:176,height:99) }
+            guard ms != previewAt else { return }
+            previewAt = ms
             pending?.cancel()
             generator.cancelAllCGImageGeneration()
             preview.isHidden = true
             guard let ms else { return }
             pending = Task { [weak self] in
                 try? await Task.sleep(for:.milliseconds(80))
-                guard !Task.isCancelled, let (image,_) = try? await generator.image(at:CMTime(value:Int64(ms),timescale:1000)),
-                    !Task.isCancelled, let self else { return }
+                guard !Task.isCancelled else { return }
+                let result = try? await generator.image(at:CMTime(value:Int64(ms),timescale:1000))
+                guard !Task.isCancelled, let self else { return }
+                guard let (image,_) = result else { previewAt = nil; return }
                 preview.image = NSImage(cgImage:image,size:.zero)
-                preview.frame = NSRect(x:max(0,min(w-176,x-76)),y:178,width:176,height:99)
                 previewTime.stringValue = clockLabel(ms)
                 preview.isHidden = false
             }
