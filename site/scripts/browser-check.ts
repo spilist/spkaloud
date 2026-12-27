@@ -49,9 +49,15 @@ function checkComparison() {
     const figure = visible(".pair > figure")[index];
     requirePage(find("span", figure).textContent?.startsWith(offset), "Wrong time since the event");
     const source = find<HTMLImageElement>("img", figure).src;
-    find("button.preview", figure).click();
+    const preview = find("button.preview", figure);
+    preview.focus();
+    preview.click();
     const viewer = find(".viewer:popover-open", figure);
     requirePage(find<HTMLImageElement>("img", viewer).src === source, "Enlarged a different frame");
+    const pan = find(".pan", viewer);
+    requirePage(document.activeElement === pan, "Enlarging the frame left keyboard focus behind");
+    preview.focus();
+    requirePage(document.activeElement === pan, "The covered comparison accepted keyboard focus");
     const root = document.documentElement;
     const size = root.style.fontSize;
     root.style.fontSize = "200%";
@@ -60,6 +66,7 @@ function checkComparison() {
     root.style.fontSize = size;
     find("button", viewer).click();
     requirePage(!viewer.matches(":popover-open") && pair() === later, "Closing the frame lost the comparison");
+    requirePage(document.activeElement === preview, "Closing the frame lost the selected thumbnail");
   }
   find("label:has(#at)").click();
   requirePage(pair() === "before/1958.png 00:01.958 after/1420.png 00:01.420", "Wrong action frames or positions");

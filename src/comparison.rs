@@ -69,8 +69,8 @@ impl<'a> Recording<'a> {
         format!(
             r#"<button class="preview" popovertarget="{id}" aria-label="{enlarge} · {label} · {caption}"><img{loading} src="{dir}/{name}" alt="{label} · {caption}"></button>
 <div class="viewer" id="{id}" popover>
-<div class="bar"><strong>{label}</strong><span>{caption}</span><button popovertarget="{id}" popovertargetaction="hide">{close}</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="{label} · {caption}"><img loading="lazy" src="{dir}/{name}" alt="{label} · {caption}"></div>
+<div class="bar"><strong>{label}</strong><span>{caption}</span><button popovertarget="{id}" popovertargetaction="hide">{close}</button></div>
 </div>"#
         )
     }

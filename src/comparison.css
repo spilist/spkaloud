@@ -52,9 +52,10 @@ button { color: inherit; font: inherit; cursor: pointer; }
   background: var(--paper);
   color: var(--ink);
 }
-.viewer:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+body:has(.viewer:popover-open) { visibility: hidden; overflow: hidden; }
+.viewer:popover-open { visibility: visible; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .viewer::backdrop { background: rgb(0 0 0 / 70%); }
-.bar { display: flex; flex-wrap: wrap; align-items: center; padding: .4rem clamp(.5rem, 4vw, 1rem); gap: .2rem .55rem; line-height: 1.35; }
+.bar { grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; padding: .4rem clamp(.5rem, 4vw, 1rem); gap: .2rem .55rem; line-height: 1.35; }
 .bar span { font-size: .875rem; }
 @container (width < 28rem) {
   .bar span { order: 1; flex-basis: 100%; }

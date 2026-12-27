@@ -59,9 +59,10 @@ button { color: inherit; font: inherit; cursor: pointer; }
   background: var(--paper);
   color: var(--ink);
 }
-.viewer:popover-open { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+body:has(.viewer:popover-open) { visibility: hidden; overflow: hidden; }
+.viewer:popover-open { visibility: visible; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .viewer::backdrop { background: rgb(0 0 0 / 70%); }
-.bar { display: flex; flex-wrap: wrap; align-items: center; padding: .4rem clamp(.5rem, 4vw, 1rem); gap: .2rem .55rem; line-height: 1.35; }
+.bar { grid-row: 1; display: flex; flex-wrap: wrap; align-items: center; padding: .4rem clamp(.5rem, 4vw, 1rem); gap: .2rem .55rem; line-height: 1.35; }
 .bar span { font-size: .875rem; }
 @container (width < 28rem) {
   .bar span { order: 1; flex-basis: 100%; }
@@ -99,37 +100,37 @@ details .pair { margin-top: .75rem; }
 <p><bdi>closePreview</bdi> · Check each recording at the selected time.</p>
 <div class="pair"><figure class="at"><figcaption><strong>Before</strong><span>Position 00:01.958</span></figcaption><button class="preview" popovertarget="before-1958.png" aria-label="Enlarge · Before · Position 00:01.958"><img src="before/1958.png" alt="Before · Position 00:01.958"></button>
 <div class="viewer" id="before-1958.png" popover>
-<div class="bar"><strong>Before</strong><span>Position 00:01.958</span><button popovertarget="before-1958.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="Before · Position 00:01.958"><img loading="lazy" src="before/1958.png" alt="Before · Position 00:01.958"></div>
+<div class="bar"><strong>Before</strong><span>Position 00:01.958</span><button popovertarget="before-1958.png" popovertargetaction="hide">Close</button></div>
 </div></figure><figure class="later"><figcaption><strong>Before</strong><span>+0.342s · Position 00:02.300</span></figcaption><button class="preview" popovertarget="before-2300.png" aria-label="Enlarge · Before · +0.342s · Position 00:02.300"><img src="before/2300.png" alt="Before · +0.342s · Position 00:02.300"></button>
 <div class="viewer" id="before-2300.png" popover>
-<div class="bar"><strong>Before</strong><span>+0.342s · Position 00:02.300</span><button popovertarget="before-2300.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="Before · +0.342s · Position 00:02.300"><img loading="lazy" src="before/2300.png" alt="Before · +0.342s · Position 00:02.300"></div>
+<div class="bar"><strong>Before</strong><span>+0.342s · Position 00:02.300</span><button popovertarget="before-2300.png" popovertargetaction="hide">Close</button></div>
 </div></figure><figure class="at"><figcaption><strong>After</strong><span>Position 00:01.420</span></figcaption><button class="preview" popovertarget="after-1420.png" aria-label="Enlarge · After · Position 00:01.420"><img src="after/1420.png" alt="After · Position 00:01.420"></button>
 <div class="viewer" id="after-1420.png" popover>
-<div class="bar"><strong>After</strong><span>Position 00:01.420</span><button popovertarget="after-1420.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="After · Position 00:01.420"><img loading="lazy" src="after/1420.png" alt="After · Position 00:01.420"></div>
+<div class="bar"><strong>After</strong><span>Position 00:01.420</span><button popovertarget="after-1420.png" popovertargetaction="hide">Close</button></div>
 </div></figure><figure class="later"><figcaption><strong>After</strong><span>+0.380s · Position 00:01.800</span></figcaption><button class="preview" popovertarget="after-1800.png" aria-label="Enlarge · After · +0.380s · Position 00:01.800"><img src="after/1800.png" alt="After · +0.380s · Position 00:01.800"></button>
 <div class="viewer" id="after-1800.png" popover>
-<div class="bar"><strong>After</strong><span>+0.380s · Position 00:01.800</span><button popovertarget="after-1800.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="After · +0.380s · Position 00:01.800"><img loading="lazy" src="after/1800.png" alt="After · +0.380s · Position 00:01.800"></div>
+<div class="bar"><strong>After</strong><span>+0.380s · Position 00:01.800</span><button popovertarget="after-1800.png" popovertargetaction="hide">Close</button></div>
 </div></figure><p class="silent">Audio not included</p></div>
 <details><summary>Nearby frames and details</summary><div class="pair"><section><strong>Before</strong><div class="more"><figure><button class="preview" popovertarget="before-1708.png" aria-label="Enlarge · Before · 00:01.708"><img loading="lazy" src="before/1708.png" alt="Before · 00:01.708"></button>
 <div class="viewer" id="before-1708.png" popover>
-<div class="bar"><strong>Before</strong><span>00:01.708</span><button popovertarget="before-1708.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="Before · 00:01.708"><img loading="lazy" src="before/1708.png" alt="Before · 00:01.708"></div>
+<div class="bar"><strong>Before</strong><span>00:01.708</span><button popovertarget="before-1708.png" popovertargetaction="hide">Close</button></div>
 </div><figcaption>00:01.708</figcaption></figure><figure><button class="preview" popovertarget="before-2000.png" aria-label="Enlarge · Before · 00:02.000"><img loading="lazy" src="before/2000.png" alt="Before · 00:02.000"></button>
 <div class="viewer" id="before-2000.png" popover>
-<div class="bar"><strong>Before</strong><span>00:02.000</span><button popovertarget="before-2000.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="Before · 00:02.000"><img loading="lazy" src="before/2000.png" alt="Before · 00:02.000"></div>
+<div class="bar"><strong>Before</strong><span>00:02.000</span><button popovertarget="before-2000.png" popovertargetaction="hide">Close</button></div>
 </div><figcaption>00:02.000</figcaption></figure></div><a href="before/evidence.json">Recording data (JSON)</a><p>Input revision <code>SAMPLE_BEFORE</code></p></section><section><strong>After</strong><div class="more"><figure><button class="preview" popovertarget="after-1170.png" aria-label="Enlarge · After · 00:01.170"><img loading="lazy" src="after/1170.png" alt="After · 00:01.170"></button>
 <div class="viewer" id="after-1170.png" popover>
-<div class="bar"><strong>After</strong><span>00:01.170</span><button popovertarget="after-1170.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="After · 00:01.170"><img loading="lazy" src="after/1170.png" alt="After · 00:01.170"></div>
+<div class="bar"><strong>After</strong><span>00:01.170</span><button popovertarget="after-1170.png" popovertargetaction="hide">Close</button></div>
 </div><figcaption>00:01.170</figcaption></figure><figure><button class="preview" popovertarget="after-1500.png" aria-label="Enlarge · After · 00:01.500"><img loading="lazy" src="after/1500.png" alt="After · 00:01.500"></button>
 <div class="viewer" id="after-1500.png" popover>
-<div class="bar"><strong>After</strong><span>00:01.500</span><button popovertarget="after-1500.png" popovertargetaction="hide">Close</button></div>
 <div class="pan" tabindex="0" autofocus role="region" aria-label="After · 00:01.500"><img loading="lazy" src="after/1500.png" alt="After · 00:01.500"></div>
+<div class="bar"><strong>After</strong><span>00:01.500</span><button popovertarget="after-1500.png" popovertargetaction="hide">Close</button></div>
 </div><figcaption>00:01.500</figcaption></figure></div><a href="after/evidence.json">Recording data (JSON)</a><p>Input revision <code>SAMPLE_AFTER</code></p></section></div></details>
 </main>
 </body>
