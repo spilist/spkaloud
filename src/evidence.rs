@@ -812,19 +812,25 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
         "beforeRevision":before["inputRevision"],"afterRevision":after["inputRevision"]});
     if let Some(dest) = output {
         let report = json!({"alignment":alignment,"beforeMs":first,"afterMs":second,
-            "before":"before/evidence.json","after":"after/evidence.json"});
+            "before":"before/evidence.json","after":"after/evidence.json",
+            "beforeRevision":before["inputRevision"],"afterRevision":after["inputRevision"]});
         review::stage(dest, |tmp| {
-            let before = context(
+            let before_source = json!({"id":before["id"],"inputRevision":before["inputRevision"]});
+            let after_source = json!({"id":after["id"],"inputRevision":after["inputRevision"]});
+            let mut before_evidence = context(
                 &before,
                 first,
                 &[],
                 policy::BEFORE,
                 Some(&tmp.join("before")),
             )?;
-            let after = context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
+            before_evidence["source"] = before_source;
+            let mut after_evidence =
+                context(&after, second, &[], policy::AFTER, Some(&tmp.join("after")))?;
+            after_evidence["source"] = after_source;
             fs::write(
                 tmp.join("comparison.html"),
-                crate::comparison::page(&before, &after, &alignment)?,
+                crate::comparison::page(&before_evidence, &after_evidence, &alignment)?,
             )?;
             fs::write(
                 tmp.join("comparison.json"),

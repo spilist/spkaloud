@@ -1,7 +1,9 @@
 {
   "after": "after/evidence.json",
   "afterMs": 1420,
+  "afterRevision": "2983531e46185530368ec629975b606cd76a492d9bfd775b5cd8d0c6bf084717",
   "alignment": "closePreview",
   "before": "before/evidence.json",
-  "beforeMs": 1958
+  "beforeMs": 1958,
+  "beforeRevision": "0cc41ebaf0bc3261cfd679f5c7233ed9f174bd23a7dd31a6be6348f781ac3abf"
 }

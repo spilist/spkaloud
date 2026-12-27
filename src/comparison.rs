@@ -99,6 +99,16 @@ impl<'a> Recording<'a> {
         )
     }
 
+    fn revision(&self) -> Option<String> {
+        let revision = self.evidence["source"]["inputRevision"].as_str()?;
+        let short = revision.get(..12).unwrap_or(revision);
+        Some(format!(
+            r#"<code title="{}">{}…</code>"#,
+            escape_html(revision),
+            escape_html(short)
+        ))
+    }
+
     fn audio(&self, language: Language) -> Result<String> {
         let Self {
             dir,
@@ -206,13 +216,54 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
     ];
     let paired = recordings.iter().all(|recording| recording.later.is_some());
     let explicit = alignment == EXPLICIT_TIMES;
-    let event = if explicit {
-        String::new()
+    let provenance = recordings
+        .iter()
+        .zip([text("Before", "수정 전"), text("After", "수정 후")])
+        .filter_map(|(recording, label)| {
+            recording
+                .revision()
+                .map(|revision| format!("<span>{label} {revision}</span>"))
+        })
+        .collect::<Vec<_>>();
+    let provenance = (!provenance.is_empty())
+        .then(|| {
+            format!(
+                r#"<p class="provenance" title="{}">{}</p>"#,
+                text(
+                    "Input revisions from the inspected recordings",
+                    "검사한 녹화의 입력 revision"
+                ),
+                provenance.join(" · ")
+            )
+        })
+        .unwrap_or_default();
+    let event = if provenance.is_empty() {
+        if explicit {
+            String::new()
+        } else {
+            format!(
+                r#"<p>{} <bdi>{}</bdi></p>"#,
+                text("Shared event", "공통 동작"),
+                escape_html(alignment)
+            )
+        }
+    } else if explicit {
+        format!(
+            r#"<p class="alignment">{}</p>"#,
+            text(
+                "Selected positions · inspect both recordings independently",
+                "선택한 시점 · 두 녹화를 각각 확인하세요"
+            )
+        )
     } else {
         format!(
-            r#"<p>{} <bdi>{}</bdi></p>"#,
-            text("Shared event", "공통 동작"),
-            escape_html(alignment)
+            r#"<p class="alignment">{} <bdi>{}</bdi> · {}</p>"#,
+            text("Reported event", "보고된 동작"),
+            escape_html(alignment),
+            text(
+                "inspect both recordings independently",
+                "두 녹화를 각각 확인하세요"
+            )
         )
     };
     let controls = if paired {
@@ -278,8 +329,8 @@ fn render(before: &Value, after: &Value, alignment: &str, language: Language) ->
 <body>
 <header><h1>{title}</h1>{controls}</header>
 <main>
-<div class="pair">{frames}{clips}</div>
-<details><summary>{more}</summary>{event}<div class="pair">{context}</div></details>
+{event}{provenance}<div class="pair">{frames}{clips}</div>
+<details><summary>{more}</summary><div class="pair">{context}</div></details>
 </main>
 </body>
 </html>
@@ -299,8 +350,10 @@ mod tests {
             Ok(serde_json::from_slice(&std::fs::read(root.join(name))?)?)
         };
         let pair = read("comparison.json")?;
-        let before = read("before/evidence.json")?;
-        let after = read("after/evidence.json")?;
+        let mut before = read("before/evidence.json")?;
+        let mut after = read("after/evidence.json")?;
+        before["source"] = json!({"inputRevision":pair["beforeRevision"]});
+        after["source"] = json!({"inputRevision":pair["afterRevision"]});
         assert_eq!(pair["beforeMs"], before["ms"]);
         assert_eq!(pair["afterMs"], after["ms"]);
         let event = pair["alignment"].as_str().context("Missing demo event")?;
@@ -313,6 +366,8 @@ mod tests {
                 std::fs::read_to_string(root.join(file))? == page,
                 "{file} is stale. Run make site-assets"
             );
+            assert!(page.contains("Reported event") || page.contains("보고된 동작"));
+            assert!(page.contains("Input revisions") || page.contains("입력 revision"));
         }
         Ok(())
     }
