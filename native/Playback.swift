@@ -331,17 +331,16 @@ struct SoundProgress {
                 try? await Task.sleep(for:.seconds(3))
                 guard !Task.isCancelled, let self, playing else { return }
                 let status = player.timeControlStatus
-                let current = status == .paused ? nil : time
-                let stalled = current != nil && current == position && clockStopped
-                if status == .paused || stalled {
-                    let checkAudio = stalled && canListen
+                let current = status == .playing ? time : nil
+                if retryPlayback(paused:status == .paused,running:status == .playing,previous:position,now:current) {
+                    let checkAudio = current != nil && clockStopped && canListen
                     pause(updateCursor:false)
                     needsSeek = true
                     delay = checkAudio ? .audioStalled : .stalled
                     updated?()
                     return
                 }
-                if status == .waitingToPlayAtSpecifiedRate && delay == nil {
+                if current == nil && delay == nil {
                     delay = .preparing
                     updated?()
                 }

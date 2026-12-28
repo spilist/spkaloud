@@ -140,6 +140,15 @@ theorem joinedWindows (lo a b c d hi ms : Nat) (lower : lo ≤ a)
   unfold inInterval
   omega
 
+def retryPlayback {N : Type} {B : Sort _} (both either : B → B → B)
+    (known : N → B) (same : N → N → B) (paused running : B) (previous now : N) :=
+  either paused (both running (both (known now) (same previous now)))
+
+theorem retryOnInterruption (paused running : Prop) (previous now : Option Nat) :
+    retryPlayback And Or (· ≠ none) (· = ·) paused running previous now ↔
+      paused ∨ running ∧ ∃ ms, previous = some ms ∧ now = some ms := by
+  cases now <;> simp [retryPlayback]
+
 def playbackStep {N : Type} {B : Sort _} (both : B → B → B)
     (le lt : N → N → B) (sub : N → N → N)
     (moving unmuted : B) (lo previous now hi limit : N) :=
@@ -445,6 +454,10 @@ def main (args : List String) : IO Unit := do
       (fun a b => "max(" ++ a ++ ", " ++ b ++ ")") "cursor" "samples" "lo" "hi"
     IO.println "func crossGap(_ cursor:Int64, _ samples:Int64, _ lo:Int64, _ hi:Int64) -> (Int64,Int64) {"
     IO.println ("    (" ++ gap.1 ++ ", " ++ gap.2 ++ ")\n}\n")
+    let retry := retryPlayback both either (· ++ " != nil") (fun a b => a ++ " == " ++ b)
+      "paused" "running" "previous" "now"
+    IO.println "func retryPlayback(paused:Bool, running:Bool, previous:Int?, now:Int?) -> Bool {"
+    IO.println ("    " ++ retry ++ "\n}\n")
     let step := playbackStep both (fun a b => a ++ " <= " ++ b)
       (fun a b => a ++ " < " ++ b) (fun a b => a ++ " - " ++ b)
       "moving" "unmuted" "selection.lowerBound" "previous" "now" "selection.upperBound" "250"

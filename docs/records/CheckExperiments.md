@@ -18,6 +18,10 @@ Moving the note back to 58,040 ms forced a continuous read across unrelated bloc
 
 ## Waiting for the movie
 
+On 2026-12-28 at `d60ddec`, a temporary fixture held the position seen by the panel at 0 ms while the underlying AVPlayer ran a synthetic silent video at rate 1. A second player on the same file reported 3,120 ms. At 3.2 seconds both still offered Pause. The watchdog now offers Retry on the stationary player. Removing the hold and retrying reached 540 ms after 550 ms. Neither video credited any audio. A nonzero rate alone does not show that the position advanced.
+
+With the position unavailable, the panel kept the request, showed Preparing playback and reached 3,660 ms without a second click once the position returned. Removing the test for a known position made `retryOnInterruption` fail on two absent readings. The fixture changed the position returned to the panel. It did not reproduce an output device failure.
+
 On 2026-12-28 an in-memory AVAsset resource loader held the first request for a synthetic MP4. The hidden panel on 52ab46f showed Pause at 0 ms with no message after 6.6 seconds. With the player change the first three-second check showed Preparing playback. After the loader supplied the bytes, the message cleared and the cursor reached 660 ms. Pressing Pause before delivery kept the cursor and the played count at zero.
 
 Pausing AVPlayer directly while the panel still expected playback left Pause on screen indefinitely in the old control flow. The new panel offered Retry at 436 ms. Choosing it advanced the cursor to 1,200 ms. Neither delay alone triggered the audio output warning. The automated listening check runs the two interruptions on separate silent players alongside the original check.
