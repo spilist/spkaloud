@@ -48,7 +48,7 @@ struct Tick: Decodable {
     let notes:[Tick.Note]
     private let latestEnds:[Int]
     private var continuedNoteEnd = 0
-    private var handle = 0
+    private var handle:(edge:Int, mark:Int, x:CGFloat)?
     private(set) var origin = 0
     private(set) var span:Int
     var viewport:Range<Int> { origin..<origin+span }
@@ -58,7 +58,8 @@ struct Tick: Decodable {
     private var peaks:[NSRect] = []
     private var missing:[NSRect] = []
     private var usable:CGFloat = 1
-    private func point(_ x:CGFloat) -> Int { origin + Int(((x-8)/usable*CGFloat(span)).rounded()) }
+    private func timeDelta(_ dx:CGFloat) -> Int { Int((dx/usable*CGFloat(span)).rounded()) }
+    private func point(_ x:CGFloat) -> Int { origin + timeDelta(x-8) }
     override var acceptsFirstResponder:Bool { true }
 
     init(_ summary:Response,_ duration:Int,_ position:ReviewPosition?) {
@@ -287,24 +288,29 @@ struct Tick: Decodable {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow,from:nil)
         let a = abs(x(start)-p.x), b = abs(x(end)-p.x)
-        handle = min(a,b) <= 8 ? (a < b ? -1 : 1) : 0
-        if let tick = hit(p),
-           handle == 0 || tick.kind == .annotation {
-            handle = 0
+        handle = nil
+        if let tick = hit(p), min(a,b) > 8 || tick.kind == .annotation {
             select(tick.ms)
-        } else { mouseDragged(with:event) }
+        } else if min(a,b) <= 8 {
+            let (edge,mark) = a < b ? (-1,start) : (1,end)
+            handle = (edge,mark,p.x)
+            select(mark,edge)
+        } else { select(point(p.x)) }
     }
 
     override func mouseDragged(with event:NSEvent) {
         let p = convert(event.locationInWindow,from:nil)
-        let ms = point(p.x)
-        select(ms,handle)
+        if let handle {
+            select(handle.mark,handle.edge,by:timeDelta(p.x-handle.x))
+        } else { select(point(p.x)) }
     }
 
-    func select(_ ms:Int,_ edge:Int = 0) {
-        if edge < 0 { start = min(end-1,max(0,ms)); cursor = start }
-        else if edge > 0 { end = max(start+1,min(duration,ms)); cursor = end-1 }
-        else { cursor = min(duration-1,max(0,ms)) }
+    override func mouseUp(with event:NSEvent) { handle = nil }
+
+    func select(_ ms:Int,_ edge:Int = 0,by delta:Int = 0) {
+        if edge < 0 { start = shiftedPoint(ms,delta,within:0...end-1); cursor = start }
+        else if edge > 0 { end = shiftedPoint(ms,delta,within:start+1...duration); cursor = end-1 }
+        else { cursor = shiftedPoint(ms,delta,within:0...duration-1) }
         needsDisplay = true
         changed?()
     }
@@ -313,7 +319,7 @@ struct Tick: Decodable {
         switch event.keyCode {
         case 123,124:
             let edge = event.modifierFlags.contains(.option) ? -1 : event.modifierFlags.contains(.shift) ? 1 : 0
-            select((edge < 0 ? start : edge > 0 ? end : cursor)+(event.keyCode == 123 ? -100 : 100),edge)
+            select(edge < 0 ? start : edge > 0 ? end : cursor,edge,by:event.keyCode == 123 ? -100 : 100)
         case 53: window?.performClose(nil)
         case 34: select(cursor,-1)
         case 31: select(cursor+1,1)

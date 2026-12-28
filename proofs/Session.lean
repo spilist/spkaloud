@@ -178,6 +178,17 @@ theorem retryOnInterruption (paused running : Prop) (previous now : Option Nat) 
       paused ∨ running ∧ ∃ ms, previous = some ms ∧ now = some ms := by
   cases now <;> simp [retryPlayback]
 
+def shiftedPoint {N : Type} (add minimum maximum : N → N → N) (mark delta lo hi : N) :=
+  minimum hi (maximum lo (add mark delta))
+
+theorem dragFromMark (mark delta lo hi : Int) (inside : lo ≤ mark ∧ mark ≤ hi) :
+    let next := shiftedPoint (· + ·) min max mark delta lo hi
+    lo ≤ next ∧ next ≤ hi ∧
+    (lo ≤ mark + delta ∧ mark + delta ≤ hi → next = mark + delta) ∧
+    (delta = 0 → next = mark) ∧ (delta ≤ 0 → next ≤ mark) ∧ (0 ≤ delta → mark ≤ next) := by
+  simp only [shiftedPoint]
+  omega
+
 def playedCell {N : Type} (add sub mul div : N → N → N) (column span width one : N) :=
   let left := mul column span
   (div left width, add (div (sub (add left span) one) width) one)
@@ -512,6 +523,11 @@ def main (args : List String) : IO Unit := do
       (fun a b => a ++ " / " ++ b) (fun a b => a ++ " % " ++ b) "ticks" "width" "999" "1000"
     IO.println "func meterSlice(_ ticks:Int, _ width:Int) -> (index:Int, frames:Int) {"
     IO.println ("    (" ++ slice.1 ++ ", " ++ slice.2 ++ ")\n}\n")
+    let point := shiftedPoint (fun a b : String => s!"{a} + {b}") (fun a b => s!"min({a}, {b})")
+      (fun a b => s!"max({a}, {b})") "mark" "delta" "bounds.lowerBound" "bounds.upperBound"
+    IO.println "func shiftedPoint(_ mark:Int, _ delta:Int, within bounds:ClosedRange<Int>) -> Int {"
+    IO.println s!"    {point}"
+    IO.println "}\n"
     let cell := playedCell (fun a b : String => s!"({a} + {b})") (fun a b => s!"({a} - {b})")
       (fun a b => s!"({a} * {b})") (fun a b => s!"({a} / {b})") "column" "span" "width" "1"
     IO.println "func playedCell(_ index:Int, _ length:Int, _ columns:Int) -> Range<Int> {"

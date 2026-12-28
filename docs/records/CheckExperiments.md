@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Grabbing a trim handle
+
+On 2026-12-28 at a885002, a click within the hit area moved the export bound to the pointer. In a hidden AppKit panel we chose 500–1,500 ms in a two-second synthetic movie, clicked three points outside each handle's center without dragging, then ran the audio command from the picker. The WAV included 492–1,508 ms, or 16,256 samples at 16 kHz. Applying only the movement from the point of contact kept the chosen interval and all 16,000 intended samples.
+
+For a 760-point timeline we tried both handles at seven offsets on four durations from five seconds to eight hours. The old control changed the range on 48 of 56 presses, widened it on 24 and missed 240 of 280 drag targets. The largest shift was 227,368 ms. Each count and the maximum shift fell to zero. The long timelines used synthetic durations. Only the two-second case exported audio.
+
 ## Pending sound and unavailable audio
 
 On 8ddc686 a sound cue with no playable milliseconds still said “Unplayed”. Two partly missing cues with 100 ms and 0 ms left shared the same “Partly played” label. In a seven-cue AppKit menu in both languages these cases now show unavailable, partly played and all available audio played respectively. Treating two empty sets as unplayed broke the Lean proof. The AVPlayer fixture has 500 ms of silent samples in a one-second movie. Playing all 500 ms updates the same menu item and keeps the missing-audio warning.

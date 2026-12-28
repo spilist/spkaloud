@@ -79,6 +79,26 @@ extension MenuFlow {
         }
     }
 
+    static func checkTrim(_ picker:RangePicker) {
+        let track = picker.track
+        let middle = track.duration/2
+        track.select(middle,-1)
+        let initial = picker.arguments("test.mp4")
+        func pointer(_ type:NSEvent.EventType,_ x:CGFloat) -> NSEvent {
+            let p = track.convert(NSPoint(x:x,y:35),to:nil)
+            return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,
+                windowNumber:picker.panel.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
+        }
+        let x = track.bounds.midX-3
+        track.mouseDown(with:pointer(.leftMouseDown,x))
+        precondition(picker.arguments("test.mp4") == initial && track.cursor == middle)
+        track.mouseDragged(with:pointer(.leftMouseDragged,x+1))
+        precondition(track.start == middle+Int((CGFloat(track.duration)/(track.bounds.width-16)).rounded()))
+        track.mouseDragged(with:pointer(.leftMouseDragged,x))
+        track.mouseUp(with:pointer(.leftMouseUp,x))
+        precondition(picker.arguments("test.mp4") == initial)
+    }
+
     static func checkRangeLayout(_ movie:String) throws {
         let fixture:[String:Any] = [
             "id":"layout","inputRevision":"test","video":movie,"eventLog":"events",
@@ -105,6 +125,7 @@ extension MenuFlow {
                     precondition(rect.width+1 >= control.intrinsicContentSize.width)
                 }
             }
+            checkTrim(picker)
         }
     }
 
