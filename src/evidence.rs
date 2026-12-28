@@ -575,10 +575,8 @@ fn deliver(plan: ContextPlan<'_>, prefix: &str, output: Option<&Path>) -> Result
     evidence["next"] = if let Some(i) = active.or((links.len() == 1).then_some(0)) {
         let link = &links[i];
         link[if link["ms"] == at { "context" } else { "exact" }].clone()
-    } else if s["reviewCrop"].is_array() {
-        review::command(s, "review", [lo.to_string(), hi.to_string()])
     } else {
-        review::command(s, "moments", [lo.to_string(), hi.to_string()])
+        review::command(s, "review", [lo.to_string(), hi.to_string()])
     };
     review::check_revision(s, "reading context")?;
     Ok(evidence)

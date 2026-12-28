@@ -240,7 +240,13 @@ function checkLastSamples() {
 
 function checkComparisons() {
   has(output(spka, ["events", "latest", "1800", "2200"]), "closePreview");
-  has(output(spka, ["moments", "latest", "1900", "2100"]), /"next":\["around".*"1958","1900","2100"/);
+  const bounded = json(spka, ["moments", "latest", "1900", "2100"]);
+  assert.deepEqual(bounded.next.slice(-3), ["1958", "1900", "2100"]);
+  const scene = json(spka, bounded.next);
+  assert.deepEqual(scene.next, bounded.sequential);
+  const reviewed = json(spka, scene.next);
+  assert.deepEqual(reviewed.contextMs, [1900, 2100]);
+  assert.equal(reviewed.next, null);
   has(output(spka, ["around", "latest", "1958", "1900", "2100", "--out", at("narrow")]),
     '"frames":["1900.png","1958.png","2000.png","2099.png"');
   has(output(spka, ["compare", "latest", "latest", "1958", "1958"]), "before-voice.wav", "after-voice.wav");
