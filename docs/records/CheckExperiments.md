@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Checking the player with the lid open
+
+On 2026-12-28 the default AVPlayer on this Mac held at 540 ms during a 3.1 second probe with a silent AAC track. The laptop was closed. After the lid opened, the same probe on the same file reached 3,568 ms. The hidden listening check passed with both the released app sources at 338692a and the local sources at 5a36148. Each used its own playback assertions and the same isolated fixture runner. The check covered a gap in the audio, resume and a partial PCM track.
+
+The lid changed between observations. Other changes to the session or output were uncontrolled. These results cannot identify a cause or establish audibility.
+
 ## Comparing one recording with an excerpt
 
 On 2026-12-28, the five-second sample and its 1,550–2,000 ms clip aligned on `closePreview`. The previous parallel build showed the editor at +342 ms and the preview at +41 ms. Both images came from the same recording. The new report showed the preview twice at +41 ms and kept the later editor frame in the details. Swapping the inputs kept the delay. Selecting the last millisecond on either side leaves only the selected pair. Chromium and WebKit switched and enlarged both language editions with scripts off.
