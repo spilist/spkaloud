@@ -4,7 +4,7 @@ import CoreImage
 
 struct SheetSample:Decodable {
     let ms:Int64?
-    let marks:Int
+    let noteLabel:String?
     let acted:Bool
 }
 
@@ -297,7 +297,7 @@ struct Media {
         for (i,frame) in frames.enumerated() {
             let pixels = frame.1.dataProvider?.data as Data?
             let same = pixels != nil && pixels == last
-            let shown = !foldSample(same:same,marked:samples[i].marks>0,acted:samples[i].acted)
+            let shown = !foldSample(same:same,marked:samples[i].noteLabel != nil,acted:samples[i].acted)
             if shown { visible.append(i) }
             result.append(["ms":frame.0,"change":frame.2,"shown":shown,"cell":visible.count-1])
             last = pixels
@@ -329,11 +329,9 @@ struct Media {
             let x = 12+i%columns*332, y = height-12-i/columns*216
             context.cgContext.draw(image,in:CGRect(x:x+(320-image.width)/2,y:y-90-image.height/2,width:image.width,height:image.height))
             let stamp = clockLabel(Int(ms))
-            if samples[index].marks > 0 {
+            if let title = samples[index].noteLabel {
                 NSColor(red:0.74,green:0.30,blue:0.03,alpha:1).setFill()
                 NSRect(x:x+126,y:y-196,width:9,height:9).fill()
-                let count = samples[index].marks
-                let title = label("메모 " + String(count),count == 1 ? "1 note" : String(count) + " notes")
                 (title as NSString).draw(at:NSPoint(x:x+141,y:y-200),withAttributes:[.font:NSFont.systemFont(ofSize:14,weight:.medium),.foregroundColor:NSColor.black])
             }
             if repeats > 1 {

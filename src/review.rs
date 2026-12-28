@@ -468,14 +468,15 @@ pub fn overview(mut summary: Value, sheet: Option<&str>, crop: Option<&str>) -> 
             Ok(())
         })?;
     }
+    let samples = sheet_samples(&bins);
     let mut renderer = Renderer::default();
     if let Some(dest) = sheet {
         image(&summary, dest, |file| {
-            renderer.render(&summary, &mut bins, Some(file), None)?;
+            renderer.render(&summary, &mut bins, &samples, Some(file), None)?;
             Ok(())
         })?;
     } else {
-        renderer.render(&summary, &mut bins, None, None)?;
+        renderer.render(&summary, &mut bins, &samples, None, None)?;
         check_revision(&summary, "sampling")?;
     }
     println!(
@@ -578,6 +579,21 @@ pub fn add_event(bins: &mut [Value], bounds: [u64; 2], row: &Value, ms: u64) {
     }
 }
 
+pub fn sheet_samples(bins: &[Value]) -> Vec<Value> {
+    let korean = crate::runtime::korean();
+    bins.iter()
+        .map(|bin| {
+            let label = match bin["annotationMs"].as_array().unwrap().len() {
+                0 => None,
+                n if korean => Some(format!("메모 {n}개")),
+                1 => Some("1 note".into()),
+                n => Some(format!("{n} notes")),
+            };
+            json!({"ms":bin["sampleMs"],"noteLabel":label,"acted":bin["firstEventMs"].is_number()})
+        })
+        .collect()
+}
+
 #[derive(Default)]
 pub struct Renderer(Option<Child>);
 
@@ -595,6 +611,7 @@ impl Renderer {
         &mut self,
         summary: &Value,
         bins: &mut [Value],
+        samples: &[Value],
         sheet: Option<&Path>,
         voice: Option<&Path>,
     ) -> Result<Value> {
@@ -602,15 +619,6 @@ impl Renderer {
             .as_u64()
             .unwrap();
         let to = bins.last().unwrap()["toMs"].as_u64().unwrap();
-        let samples: Vec<_> = bins
-            .iter()
-            .map(|bin| {
-                json!({
-                    "ms":bin["sampleMs"],"marks":bin["annotationMs"].as_array().unwrap().len(),
-                    "acted":bin["firstEventMs"].is_number()
-                })
-            })
-            .collect();
         let plan = json!({"width":window_width(from,to),"from":from,"to":to,"sheet":sheet,"voice":voice,"samples":samples,"crop":summary["reviewCrop"]});
         if self.0.is_none() {
             self.0 = Some(

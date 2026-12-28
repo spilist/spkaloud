@@ -8,6 +8,15 @@ use std::{
     process::Command,
 };
 
+pub fn korean() -> bool {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|key| env::var(key).ok())
+        .find(|s| !s.is_empty())
+        .unwrap_or_default();
+    locale.split(['_', '-', '.']).next() == Some("ko")
+}
+
 pub fn executable() -> Result<PathBuf> {
     Ok(env::current_exe()?.canonicalize()?)
 }

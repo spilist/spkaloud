@@ -1225,7 +1225,8 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
                 }
                 .into();
             }
-            let digest = Sha256::digest(serde_json::to_vec(&(&page, &bins))?);
+            let samples = review::sheet_samples(&bins);
+            let digest = Sha256::digest(serde_json::to_vec(&(&page, &bins, &samples))?);
             let key = format!("{digest:x}");
             let dest = dir.join(format!("{cursor}-{next}-{}", &key[..16]));
             let reused = dest.try_exists()?;
@@ -1241,6 +1242,7 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
                     let audio = renderer.render(
                         &s,
                         &mut bins,
+                        &samples,
                         Some(&tmp.join("sheet.png")),
                         voice.as_deref(),
                     )?;

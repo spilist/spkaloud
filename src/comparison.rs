@@ -255,14 +255,10 @@ impl Language {
 }
 
 pub fn page(before: &Value, after: &Value, report: &Value) -> Result<String> {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .iter()
-        .filter_map(|key| std::env::var(key).ok())
-        .find(|s| !s.is_empty())
-        .unwrap_or_default();
-    let language = match locale.split(['_', '-', '.']).next() {
-        Some("ko") => Language::Korean,
-        _ => Language::English,
+    let language = if crate::runtime::korean() {
+        Language::Korean
+    } else {
+        Language::English
     };
     render(before, after, report, language)
 }

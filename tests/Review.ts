@@ -142,7 +142,7 @@ function checkPages() {
 
   has(output(spka, ["events", input, "0", "60", "--requests"]), '"status":"unverified"', '"status":"applied"');
   const report = json(spka, ["events", input, "--requests"]);
-  const pages = rows(output(spka, ["review", input, "--all", "--out", at("pages")]));
+  const pages = rows(output(spka, ["review", input, "--all", "--out", at("pages")], { LC_ALL: "C" }));
   const compact = json(spka, ["review", input, "--flac", "--out", at("pages")]);
   assert.equal(pages.length, 2);
   const [first, second] = pages;
@@ -178,7 +178,10 @@ function checkPages() {
   const guard = ["--if-revision", revision];
   assert.equal(first.source.inputRevision, revision);
   const build = json(spka, ["--version", "--json"]).build;
-  assert.equal(json(spka, first.next).reused, true);
+  const translated = json(spka, first.next, { LC_ALL: "ko_KR.UTF-8" });
+  assert.equal(translated.reused, false);
+  assert.ok(!readFileSync(translated.sheet).equals(readFileSync(second.sheet)));
+  assert.equal(json(spka, first.next, { LC_ALL: "C" }).reused, true);
   assert.deepEqual(json(spka, compact.requests), report);
   assert.equal(output(spka, first.events), output(spka, ["events", input, ...first.contextMs.map(String)]));
   const events = at("review/events.jsonl");
