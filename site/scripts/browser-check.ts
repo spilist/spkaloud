@@ -67,8 +67,15 @@ function checkComparison() {
     requirePage(!viewer.matches(":popover-open") && pair() === later, "Closing the frame lost the comparison");
     requirePage(document.activeElement === preview, "Closing the frame lost the selected thumbnail");
   }
+  const root = document.documentElement;
+  const size = root.style.fontSize;
+  root.style.fontSize = "200%";
+  const tops = () => visible(".pair > figure").map((figure) => find("img", figure).getBoundingClientRect().top + scrollY);
+  const positions = tops();
   find("label:has(#at)").click();
   requirePage(pair() === "before/1958.png 00:01.958 after/1420.png 00:01.420", "Wrong action frames or positions");
+  requirePage(tops().every((top, i) => Math.abs(top - positions[i]) < 1), "Switching times moved the frame");
+  root.style.fontSize = size;
   find("label:has(#later)").click();
   requirePage(pair() === later, "Could not return to later frames");
 }

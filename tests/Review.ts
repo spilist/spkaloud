@@ -129,6 +129,10 @@ function checkPages() {
   assert.deepEqual(probe(at("gaps/before/voice.wav"), "stream=sample_rate,duration"), ["44100,3.000000"]);
   has(text(pair.page), "오디오 누락", "00:43.500 – 00:46.500", "before/voice.wav");
   assert.ok(!text(pair.page).includes("after/voice.wav"));
+  const noSamples = text(pair.page).split('id="after-timing"')[1];
+  assert.ok(noSamples);
+  assert.ok(!noSamples.includes('class="cue"'));
+  has(text(pair.page), "이 화면은 재생 00:01.500 지점");
   const limited = json(spka, ["around", input, "45000", "32000", "50000"]);
   assert.equal(limited.annotations[0].untilMs, 50000);
   assert.deepEqual(limited.next, limited.annotations[0].exact);

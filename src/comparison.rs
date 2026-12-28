@@ -78,8 +78,8 @@ impl<'a> Recording<'a> {
         let id = format!("{dir}-{name}");
         let loading = if lazy { " loading=\"lazy\"" } else { "" };
         format!(
-            r#"<button class="preview" popovertarget="{id}" aria-label="{enlarge} · {label} · {caption}"><img{loading} src="{dir}/{name}" alt="{label} · {caption}"></button>
-<div class="viewer" id="{id}" popover>
+            r#"<button class="preview" popovertarget="{id}" aria-haspopup="dialog" aria-label="{enlarge} · {label} · {caption}"><img{loading} src="{dir}/{name}" alt="{label} · {caption}"></button>
+<div class="viewer" id="{id}" popover role="dialog" aria-label="{label} · {caption}">
 <div class="pan" tabindex="0" autofocus role="region" aria-label="{label} · {caption}"><img loading="lazy" src="{dir}/{name}" alt="{label} · {caption}"></div>
 <div class="bar"><strong>{label}</strong><span>{caption}</span><button popovertarget="{id}" popovertargetaction="hide">{close}</button></div>
 </div>"#
@@ -107,9 +107,9 @@ impl<'a> Recording<'a> {
             position(ms)
         );
         let image = self.picture(&format!("{ms}.png"), &caption, language, false);
-        let label = self.label;
+        let Self { dir, label, .. } = self;
         format!(
-            r#"<figure class="{kind}"><figcaption><strong>{label}</strong><span>{caption}</span></figcaption>{image}</figure>"#
+            r#"<figure class="{kind}" data-side="{dir}"><figcaption><strong>{label}</strong><span>{caption}</span></figcaption>{image}</figure>"#
         )
     }
 
@@ -120,16 +120,6 @@ impl<'a> Recording<'a> {
             evidence,
             ..
         } = self;
-        let from = position(
-            evidence["fromMs"]
-                .as_u64()
-                .context("Missing comparison start")?,
-        );
-        let to = position(
-            evidence["toMs"]
-                .as_u64()
-                .context("Missing comparison end")?,
-        );
         let mut gaps = String::new();
         for (key, title) in [
             (
@@ -167,20 +157,44 @@ impl<'a> Recording<'a> {
             );
             gaps.push_str(&format!("<p>{warning}</p>"));
         }
-        let clip = if evidence["audio"].is_string() {
+        let (timing, player) = if evidence["audio"].is_string() {
+            let from = evidence["fromMs"]
+                .as_u64()
+                .context("Missing comparison start")?;
+            let to = evidence["toMs"]
+                .as_u64()
+                .context("Missing comparison end")?;
+            let mut cues = String::new();
+            for (kind, ms) in [("at", Some(self.at)), ("later", self.later)] {
+                let Some(ms) = ms else { continue };
+                ensure!(
+                    crate::policy::in_interval(ms, from, to),
+                    "Frame outside audio clip"
+                );
+                let time = position(crate::policy::offset(ms, from));
+                let cue = match language {
+                    Language::English => format!("Frame at {time} in clip"),
+                    Language::Korean => format!("이 화면은 재생 {time} 지점"),
+                };
+                cues.push_str(&format!(r#"<span class="{kind}">{cue}</span>"#));
+            }
             let audio = language.text("Audio", "소리");
-            format!(
-                r#"<div class="audio"><span>{audio} <span class="range">{from} – {to}</span></span>{gaps}<audio aria-label="{label} · {audio}" controls preload="metadata" src="{dir}/voice.wav"></audio></div>"#
+            let source = language.text("Source", "원본");
+            let range = format!("{} – {}", position(from), position(to));
+            (
+                format!(r#"<span class="cue">{cues}</span><span>{source} {range}</span>"#),
+                format!(
+                    r#"<audio aria-label="{label} · {audio}" aria-describedby="{dir}-timing" controls preload="metadata" src="{dir}/voice.wav"></audio>"#
+                ),
             )
-        } else if !gaps.is_empty() {
-            gaps
         } else {
-            language
-                .text("Audio not included", "오디오 미포함")
-                .to_owned()
+            if gaps.is_empty() {
+                gaps.push_str(language.text("Audio not included", "오디오 미포함"));
+            }
+            (String::new(), String::new())
         };
         Ok(format!(
-            r#"<div class="clip"><strong>{label}</strong>{clip}</div>"#
+            r#"<div class="clip"><div id="{dir}-timing"><div class="timing"><strong>{label}</strong>{timing}</div>{gaps}</div>{player}</div>"#
         ))
     }
 
@@ -274,9 +288,9 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
         _ => anyhow::bail!("Unknown comparison alignment mode"),
     };
     let basis = if explicit {
-        text("Selected positions", "선택한 시점").to_owned()
+        String::new()
     } else {
-        format!("<bdi>{}</bdi>", escape_html(alignment))
+        format!("<bdi>{}</bdi> · ", escape_html(alignment))
     };
     let guidance = if first != second {
         text(
@@ -359,8 +373,8 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
 <body>
 <header><h1>{title}</h1>{controls}</header>
 <main>
-<p>{basis} · {guidance}</p>
-<div class="pair">{frames}{clips}</div>
+<p>{basis}{guidance}</p>
+<div class="pair frames">{frames}{clips}</div>
 <details><summary>{more}</summary><div class="pair">{context}</div></details>
 </main>
 </body>
@@ -465,6 +479,29 @@ mod tests {
         assert!(page.contains(r#"<img loading="lazy" src="after/5000.png""#));
         assert_eq!(page.matches("class=\"later\"").count(), 2);
         assert!(!page.contains("1958 ms"));
+    }
+
+    #[test]
+    fn each_audio_cue_uses_the_visible_frame_and_its_own_clip_start() {
+        let mut before = json!({"fromMs":0,"toMs":401,"ms":100,"frames":["100.png","400.png"],"audio":"voice.wav"});
+        let after = json!({"fromMs":43500,"toMs":46500,"ms":45000,"frames":["45000.png","45300.png"],"audio":"voice.wav"});
+        let report = json!({"beforeRevision":"one","afterRevision":"two","alignment":"click","laterOffsetMs":300});
+        let page = render(&before, &after, &report, Language::English).unwrap();
+        for (kind, time) in [
+            ("at", "00:00.100"),
+            ("later", "00:00.400"),
+            ("at", "00:01.500"),
+            ("later", "00:01.800"),
+        ] {
+            assert!(page.contains(&format!(
+                r#"<span class="{kind}">Frame at {time} in clip</span>"#
+            )));
+        }
+        before["toMs"] = json!(400);
+        assert!(render(&before, &after, &report, Language::English).is_err());
+        before["toMs"] = json!(401);
+        before["fromMs"] = json!(101);
+        assert!(render(&before, &after, &report, Language::English).is_err());
     }
 
     #[test]
