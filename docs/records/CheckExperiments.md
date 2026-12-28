@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Reading a note on the movie
+
+On 2026-12-28 at c2c5f4d, a 600-point review window clipped a Korean and an English note halfway through their last words. Each needed 32 points of text height. The fixed 24-point caption clipped a single line. The new label uses 36 points for those two lines and 20 for a single line at 800 points. Longer notes show an ellipsis and keep the full tooltip. We drew the AppKit text fields into bitmaps over a synthetic background.
+
+The label and outline can stay in place while the same note is visible, the earlier-frame indicator agrees and the video rectangle stays fixed. Across five batches of 160 updates in a 600-point hidden panel, median time fell from 3.55 to 0.24 ms for the English sentence and from 239.58 to 0.25 ms for 4,096 ASCII characters. These are caption updates in a test build. They exclude decoding and display. Replacing note identity with the timestamp lost the explicit selection between two notes. Ignoring the earlier-frame indicator left the outline on the wrong picture.
+
 ## Grabbing a trim handle
 
 On 2026-12-28 at a885002, a click within the hit area moved the export bound to the pointer. In a hidden AppKit panel we chose 500–1,500 ms in a two-second synthetic movie, clicked three points outside each handle's center without dragging, then ran the audio command from the picker. The WAV included 492–1,508 ms, or 16,256 samples at 16 kHz. Applying only the movement from the point of contact kept the chosen interval and all 16,000 intended samples.

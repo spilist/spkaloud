@@ -38,7 +38,7 @@ A note follows one path from the shortcut to review.
 | A recording is not finished while a submitted note is still waiting. | `NoteBeforePublication` in Recording.tla |
 | The list of moments keeps every note, however many other events there are. | `retainNotes` in Session.lean |
 | Opening a note goes to the chosen moment and shows its text. | [MenuFlow.swift](../tests/MenuFlow.swift), without a proof |
-| A shorter note can end while an earlier note is still active. A point note appears on its exact frame. | `noteInterval` and `skipEndedNotes` in Session.lean assume ordered starts and an upper bound on earlier ends. MenuFlow.swift checks the displayed caption, ties, explicit selection and the return of the earlier note. |
+| A shorter note can end while an earlier note is still active. A point note appears on its exact frame. | `noteInterval` and `skipEndedNotes` in Session.lean assume ordered starts and an upper bound on earlier ends. [Listening.swift](../tests/Listening.swift) checks the caption, ties, explicit selection, wrapping and the return of the earlier note. Reuse requires the [same note, time label and video rectangle](records/CheckExperiments.md#reading-a-note-on-the-movie). |
 | `around` can link to an active note from an earlier block. | `scanCoversNote` in Session.lean assumes the selected start is in scope and the block bounds the note end. Rust checks delayed notes, old indexes and host rows. [Session.ts](../tests/Session.ts) checks the writer and [Review.ts](../tests/Review.ts) checks links, crops and the interval. An incorrect bound can hide the link. |
 | A note keeps its place when an excerpt is cut again. | `projectTwice` and `nestedCut` in Session.lean |
 

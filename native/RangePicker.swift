@@ -89,8 +89,9 @@ struct Recent: Decodable {
     private var notes:[Tick.Note] { track.notes }
     private var sounds:[Range<Int>] { track.sound.ranges }
     private var chosenNote:Tick.Note?
+    private var displayedNote:(note:Tick.Note, earlier:Bool, video:CGRect)?
     private let outline = NSView()
-    private let caption = NSTextField(labelWithString:"")
+    private let caption = NSTextField(wrappingLabelWithString:"")
     private var ready:NSKeyValueObservation?
     private let playback:Playback
     private let preview = NSImageView()
@@ -238,6 +239,8 @@ struct Recent: Decodable {
             caption.drawsBackground = true
             caption.textColor = .white
             caption.maximumNumberOfLines = 2
+            caption.cell?.truncatesLastVisibleLine = true
+            caption.preferredMaxLayoutWidth = picture.bounds.width-16
             picture.addSubview(outline)
             picture.addSubview(caption)
             ready = layer.observe(\.videoRect,options:[.new]) { [weak self] _,_ in
@@ -287,25 +290,32 @@ struct Recent: Decodable {
 
     private func showNote() {
         guard !notes.isEmpty else { return }
-        outline.isHidden = true
-        caption.isHidden = true
         if chosenNote?.ms != track.cursor { chosenNote = nil }
         guard let note = chosenNote ?? track.currentNote,
               let r = note.rect, r.count == 4, r.allSatisfy({ (0...1).contains($0) }),
-              let video = (picture.layer as? AVPlayerLayer)?.videoRect, !video.isEmpty else { return }
+              let video = (picture.layer as? AVPlayerLayer)?.videoRect, !video.isEmpty else {
+            displayedNote = nil
+            outline.isHidden = true
+            caption.isHidden = true
+            return
+        }
+        let earlier = track.cursor != note.ms && (note.markedMs ?? note.ms) > note.ms
+        if displayedNote?.note === note && displayedNote?.earlier == earlier && displayedNote?.video == video { return }
+        displayedNote = (note,earlier,video)
         let y = picture.isFlipped ? r[1] : 1-r[1]-r[3]
         outline.frame = CGRect(x:video.minX+r[0]*video.width,y:video.minY+y*video.height,
                                width:r[2]*video.width,height:r[3]*video.height)
-        let earlier = track.cursor != note.ms && (note.markedMs ?? note.ms) > note.ms
         outline.isHidden = earlier
         let text = note.text ?? ""
-        if !text.isEmpty || earlier {
+        caption.isHidden = text.isEmpty && !earlier
+        if !caption.isHidden {
             caption.stringValue = earlier ? "↶ " + clockLabel(note.ms) + "   " + text : text
             caption.toolTip = text
-            caption.sizeToFit()
-            caption.frame = CGRect(x:8,y:outline.frame.midY > picture.bounds.midY ? 8 : picture.bounds.height-32,
-                                   width:min(picture.bounds.width-16,caption.frame.width+10),height:24)
-            caption.isHidden = false
+            let size = caption.intrinsicContentSize
+            let width = min(picture.bounds.width-16,ceil(size.width)+10)
+            let height = ceil(size.height)+4
+            let y = outline.frame.midY > picture.bounds.midY ? 8 : picture.bounds.height-8-height
+            caption.frame = CGRect(x:8,y:y,width:width,height:height)
         }
     }
 

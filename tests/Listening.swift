@@ -129,10 +129,43 @@ extension MenuFlow {
         }
     }
 
+    static func checkOverlappingNotes(_ video:String) async throws {
+        let brief = "When I change the playback speed, keep the selected range in view and make sure the remaining time updates too."
+        let ticks:[[String:Any]] = [
+            ["kind":"annotation","ms":1000,"markedMs":3200,"untilMs":4600,"text":"long","rect":[0,0,0.5,0.5]],
+            ["kind":"annotation","ms":2000,"markedMs":2000,"untilMs":2100,"text":brief,"rect":[0,0,0.5,0.5]],
+            ["kind":"annotation","ms":2000,"text":"point","rect":[0,0,0.5,0.5]]
+        ]
+        let input:[String:Any] = ["id":"notes","inputRevision":"test","video":video,"durationMs":5000,"ticks":ticks]
+        let summary = try JSONDecoder().decode(Response.self,from:JSONSerialization.data(withJSONObject:input))
+        let picker = RangePicker(summary,screen:CGSize(width:648,height:720))!
+        let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
+        let track = picker.track
+        track.select(2000)
+        await waitUntil { !caption.isHidden }
+        precondition(caption.stringValue == "point")
+        let single = caption.frame.height
+        picker.jumps(label("메모 ","Notes ")).performActionForItem(at:2)
+        precondition(!caption.isHidden && caption.stringValue == brief && caption.toolTip == brief)
+        precondition(caption.frame.height > single && picker.picture.bounds.contains(caption.frame))
+        track.select(2099)
+        precondition(!caption.isHidden && caption.stringValue == brief)
+        track.select(2100)
+        precondition(!caption.isHidden && caption.stringValue == "↶ 00:01.000   long")
+        track.select(1000)
+        precondition(!caption.isHidden && caption.stringValue == "long")
+        track.select(4600)
+        precondition(caption.isHidden)
+        track.select(2000)
+        precondition(!caption.isHidden && caption.stringValue == "point")
+        picker.panel.close()
+    }
+
     static func checkPlayback(_ menu:Menu) async throws {
         try checkPlayedStrip()
         let folder = ProcessInfo.processInfo.environment["SPKA_HOME"]!+"/player"
         try checkRangeLayout(folder+"/recording.mp4")
+        try await checkOverlappingNotes(folder+"/recording.mp4")
         let summary = try await menu.timeline(folder)!
         async let delays:Void = checkPlayerDelays(summary,folder+"/noaudio.mp4")
         let picker = RangePicker(summary)!
