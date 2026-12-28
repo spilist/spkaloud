@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## A narrow review window
+
+In 56 offscreen AppKit layouts, 5fba30b compressed 69 controls by more than one point below their intrinsic widths. An English window at 600 points lost the position readout and the five-second jump target. Its export menu showed only the start of the selected format. The sample combined Korean and English, seven widths from 600 to 800 points and four synthetic sessions from three minutes to twelve hours.
+
+Giving cue menus and export actions room on separate rows brought the count to zero. A second pass over 128 combinations including absent menus caught a truncated selection with gaps but no sound cues. Moving those gaps to the transport row kept every control within bounds. The test measures layout before showing a window. It does not certify every system font, language or display size.
+
 ## Played sound on a short track
 
 At 776 points wide, Track has 760 columns. On 08b6b68, rounding both edges left 260 blank columns in a fully played 500 ms clip. Computing positive overlap filled all 760 in each of ten fixtures from 50 to 180,000 ms. In a bitmap of the half-played clip, excluding the handles, 246 of 374 expected columns were filled before and all 374 after. Neither version marked the second half. Counting a millisecond that only touches the right edge failed both Lean proofs.

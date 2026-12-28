@@ -79,9 +79,39 @@ extension MenuFlow {
         }
     }
 
+    static func checkRangeLayout(_ movie:String) throws {
+        let fixture:[String:Any] = [
+            "id":"layout","inputRevision":"test","video":movie,"eventLog":"events",
+            "durationMs":28_803_257,"microphone":true,"soundMs":[[0,500],[1000,1800]],
+            "notes":["micGap"],"ticks":[["ms":100,"kind":"annotation"]]
+        ]
+        let data = try JSONSerialization.data(withJSONObject:fixture)
+        let summary = try JSONDecoder().decode(Response.self,from:data)
+        for width in [600,720,800] {
+            let picker = RangePicker(summary,screen:CGSize(width:width+48,height:768))!
+            defer { picker.panel.close() }
+            picker.track.cursor = picker.track.duration-1
+            picker.track.sound.limit(to:IndexSet(integersIn:500..<picker.track.duration))
+            picker.type.selectItem(at:3)
+            picker.type.sendAction(picker.type.action,to:picker.type.target)
+            let view = picker.panel.contentView!
+            view.layoutSubtreeIfNeeded()
+            precondition(picker.shows(label("일부 소리 재생 불가","Some audio unavailable")))
+            for row in view.subviews.compactMap({ $0 as? NSStackView }) {
+                precondition(row.detachedViews.isEmpty)
+                for control in row.arrangedSubviews where control is NSControl && !control.isHidden {
+                    let rect = control.alignmentRect(forFrame:control.frame)
+                    precondition(rect.minX >= -1 && rect.maxX <= row.bounds.width+1)
+                    precondition(rect.width+1 >= control.intrinsicContentSize.width)
+                }
+            }
+        }
+    }
+
     static func checkPlayback(_ menu:Menu) async throws {
         try checkPlayedStrip()
         let folder = ProcessInfo.processInfo.environment["SPKA_HOME"]!+"/player"
+        try checkRangeLayout(folder+"/recording.mp4")
         let summary = try await menu.timeline(folder)!
         async let delays:Void = checkPlayerDelays(summary,folder+"/noaudio.mp4")
         let picker = RangePicker(summary)!

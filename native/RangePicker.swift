@@ -113,16 +113,16 @@ struct Recent: Decodable {
                        selection:track.selection,kind:kind,played:track.sound.played)
     }
 
-    init?(_ summary:Response,resume:ReviewPosition? = nil) {
+    init?(_ summary:Response,resume:ReviewPosition? = nil,
+          screen:CGSize = NSScreen.main?.visibleFrame.size ?? CGSize(width:800,height:600)) {
         guard let duration = summary.durationMs, duration > 0, let path = summary.video, let input = summary.reviewInput else { return nil }
         self.input = input
         let sound = summary.microphone == true
         let previous = resume.flatMap { $0.matches(summary) ? $0 : nil }
         track = Track(summary,duration,previous)
         playback = Playback(path,track,expectsAudio:sound)
-        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width:800,height:600)
-        let w = min(800,screen.width-48), h = min(w*9/16,screen.height-264)
-        panel = NSPanel(contentRect:NSRect(x:0,y:0,width:w,height:h+176),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        let w = min(800,screen.width-48)
+        panel = NSPanel(contentRect:.zero,styleMask:[.titled,.closable],backing:.buffered,defer:false)
         super.init()
         panel.title = RecordingLabel.title(input.id)
         panel.subtitle = RecordingLabel.details(duration,summary.bytes)
@@ -133,8 +133,6 @@ struct Recent: Decodable {
         picture.layer = playback.layer
         track.toolTip = label("두 손가락으로 확대 · 좌우 스크롤로 이동 · I와 O로 구간 설정","Pinch to zoom · Scroll sideways to pan · I and O set bounds")
         track.baseHint = track.toolTip
-        picture.frame = NSRect(x:0,y:176,width:w,height:h)
-        track.frame = NSRect(x:12,y:113,width:w-24,height:52)
         func button(_ b:NSButton,_ title:String,_ action:Selector,_ key:String = "") -> NSButton {
             b.title = title
             b.bezelStyle = .rounded
@@ -166,13 +164,7 @@ struct Recent: Decodable {
         type.setAccessibilityLabel(label("저장 형식","Save as"))
         type.target = self
         type.action = #selector(changeType)
-        func row(_ controls:[NSView],_ y:CGFloat) -> NSStackView {
-            let stack = NSStackView(views:controls)
-            stack.widthAnchor.constraint(equalToConstant:w-32).isActive = true
-            stack.frame = NSRect(x:16,y:y,width:w-32,height:30)
-            return stack
-        }
-        var controls:[NSView] = [play,back,time,NSView()]
+        var markers:[NSView] = []
         func jumps(_ source:JumpMenu.Source,_ title:String,_ count:Int) -> NSPopUpButton {
             let button = NSPopUpButton(frame:.zero,pullsDown:true)
             button.menu = JumpMenu(source,0..<count,self)
@@ -181,10 +173,10 @@ struct Recent: Decodable {
             return button
         }
         if !notes.isEmpty {
-            controls.append(jumps(.notes,label("메모 ","Notes "),notes.count))
+            markers.append(jumps(.notes,label("메모 ","Notes "),notes.count))
         }
         if !sounds.isEmpty {
-            controls.append(jumps(.sound,label("소리 구간 ","Sound "),sounds.count))
+            markers.append(jumps(.sound,label("소리 구간 ","Sound "),sounds.count))
             let unit = duration < 3_600_000 ? 60 : 3600
             let widestTime = (duration/1000/unit+1)*unit-1
             _ = button(remaining,remainingLabel(widestTime),#selector(playRemaining))
@@ -192,27 +184,52 @@ struct Recent: Decodable {
             remaining.imagePosition = .imageLeading
             remaining.toolTip = label("선택 범위에서 아직 재생하지 않은 첫 소리부터 재생합니다.","Play from the first unplayed sound in the selection.")
             remaining.widthAnchor.constraint(equalToConstant:remaining.intrinsicContentSize.width).isActive = true
-            controls.append(remaining)
         }
-        let transport = row(controls,77)
-        let actions = row([type,detail,NSView(),copy,save],12)
         warning.textColor = .systemRed
         warning.font = .systemFont(ofSize:12,weight:.medium)
         warning.isHidden = true
-        var status:[NSView] = [bounds,reset,NSView(),warning]
+        var gaps:[NSView] = []
         if !track.sound.gaps.isEmpty {
             let warning = jumps(.gaps,label("녹음 누락 ","Recording gaps "),track.sound.gaps.count)
             warning.controlSize = .small
             warning.toolTip = label("빨간 선은 소리가 녹음되지 않은 구간입니다.","Red lines mark gaps in the recording.")
-            status.append(warning)
+            gaps.append(warning)
         } else if track.sound.unknownGap {
             let warning = NSTextField(labelWithString:label("녹음 누락 · 시각 불명","Recording gap · Time unknown"))
             warning.textColor = .systemRed
             warning.font = .systemFont(ofSize:12,weight:.medium)
-            status.append(warning)
+            gaps.append(warning)
         }
-        let info = row(status,45)
-        for view in [picture,track,transport,info,actions] { panel.contentView?.addSubview(view) }
+        let compact = w < 800
+        let separateMarkers = compact && !sounds.isEmpty
+        var transport:[NSView] = [play,back,time,NSView()]
+        if !separateMarkers { transport += markers }
+        if !sounds.isEmpty { transport.append(remaining) }
+        else if compact { transport += gaps }
+        var rows = [transport]
+        if separateMarkers { rows.append(markers+[NSView()]+gaps) }
+        rows.append([bounds,reset,NSView(),warning]+(compact ? [] : gaps))
+        if w < 720 && summary.eventLog != nil {
+            rows.append([type,detail,NSView()])
+            rows.append([NSView(),copy,save])
+        } else {
+            rows.append([type,detail,NSView(),copy,save])
+        }
+        let rowHeight:CGFloat = 33
+        let trackY = 14+rowHeight*CGFloat(rows.count)
+        let controlsHeight = trackY+63
+        let h = max(0,min(w*9/16,screen.height-controlsHeight-88))
+        panel.setContentSize(NSSize(width:w,height:h+controlsHeight))
+        picture.frame = NSRect(x:0,y:controlsHeight,width:w,height:h)
+        track.frame = NSRect(x:12,y:trackY,width:w-24,height:52)
+        panel.contentView?.addSubview(picture)
+        panel.contentView?.addSubview(track)
+        for (index,controls) in rows.enumerated() {
+            let stack = NSStackView(views:controls)
+            stack.widthAnchor.constraint(equalToConstant:w-32).isActive = true
+            stack.frame = NSRect(x:16,y:12+rowHeight*CGFloat(rows.count-index-1),width:w-32,height:30)
+            panel.contentView?.addSubview(stack)
+        }
         if !notes.isEmpty, let layer = picture.layer as? AVPlayerLayer {
             outline.wantsLayer = true
             outline.layer?.borderWidth = 3
@@ -240,7 +257,7 @@ struct Recent: Decodable {
         panel.contentView?.addSubview(preview)
         track.hover = { [weak self] ms,x in
             guard let self else { return }
-            if ms != nil { preview.frame = NSRect(x:max(0,min(w-176,x-76)),y:178,width:176,height:99) }
+            if ms != nil { preview.frame = NSRect(x:max(0,min(w-176,x-76)),y:controlsHeight+2,width:176,height:99) }
             guard ms != previewAt else { return }
             previewAt = ms
             pending?.cancel()
@@ -349,7 +366,7 @@ struct Recent: Decodable {
         }
         if displayedSelection != track.selection {
             bounds.stringValue = label("선택 ","Selection ")+clockLabel(track.start)+" – "+clockLabel(track.end)
-                + label("   ·   길이 ","   ·   Length ")+durationLabel(track.end-track.start)
+                + " ("+durationLabel(track.end-track.start)+")"
             displayedSelection = track.selection
         }
         if !sounds.isEmpty {

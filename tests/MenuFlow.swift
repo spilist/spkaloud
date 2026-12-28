@@ -212,7 +212,7 @@ import AVFoundation
                 soundMenu.performActionForItem(at:1)
                 precondition(track.cursor == 0 && track.start == 500 && track.end == 3200)
                 precondition(picker.shows(label("현재 ","Position ")+"00:00.000"))
-                precondition(picker.shows(label("선택 ","Selection ")+"00:00.500 – 00:03.200"+label("   ·   길이 2.7초","   ·   Length 2.7s")))
+                precondition(picker.shows(label("선택 ","Selection ")+"00:00.500 – 00:03.200"+label(" (2.7초)"," (2.7s)")))
                 track.start = 0
                 track.end = track.duration
                 panel.performClose(nil)
