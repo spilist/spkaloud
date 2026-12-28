@@ -351,6 +351,18 @@ theorem noteInterval (start stop cursor : Nat) (started : start ≤ cursor) :
   unfold noteVisible
   omega
 
+def noteScan {N B : Type} (choose : B → N → N → N) (lt : N → N → B)
+    (first lastEnd cursor : N) :=
+  choose (lt cursor lastEnd) first cursor
+
+theorem scanCoversNote (first lastEnd mark finish cursor : Nat)
+    (low : first ≤ mark) (high : finish ≤ lastEnd)
+    (visible : noteVisible Or Eq (· < ·) mark finish cursor) :
+    noteScan (fun b x y => if b then x else y) (fun a b => decide (a < b)) first lastEnd cursor ≤ mark := by
+  simp only [noteScan, decide_eq_true_eq]
+  unfold noteVisible at visible
+  split <;> omega
+
 theorem skipEndedNotes (earlier endMs latest furthest cursor : Nat)
     (sorted : earlier ≤ latest) (bounded : endMs ≤ furthest) (started : latest ≤ cursor)
     (expired : ¬ noteVisible Or Eq (· < ·) latest furthest cursor) :
@@ -392,15 +404,15 @@ def main (args : List String) : IO Unit := do
   let both := fun a b : String => s!"{a} && {b}"
   let either := fun a b : String => s!"({a} || {b})"
   let audio := includeAudio both (fun a => "!" ++ a) "declared" "silent"
+  let visible := noteVisible (fun a b => a ++ " || " ++ b) (fun a b => a ++ " == " ++ b)
+    (fun a b => a ++ " < " ++ b) "start" "stop" "cursor"
   match args with
   | ["swift"] =>
     let back := rewind (fun a b : String => s!"max(0, {a} - {b})") "ms" "5000"
     IO.println "func rewindNote(_ ms:Int) -> Int {"
     IO.println ("    " ++ back ++ "\n}\n")
-    let visible := noteVisible either (fun a b => a ++ " == " ++ b) (fun a b => a ++ " < " ++ b)
-      "start" "stop" "cursor"
     IO.println "func noteVisible(_ start:Int, _ stop:Int, at cursor:Int) -> Bool {"
-    IO.println ("    " ++ visible ++ "\n}\n")
+    IO.println ("    (" ++ visible ++ ")\n}\n")
     let fold := foldSample both (fun a => "!" ++ a) "same" "marked" "acted"
     IO.println "func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {"
     IO.println ("    " ++ fold ++ "\n}\n")
@@ -444,6 +456,12 @@ def main (args : List String) : IO Unit := do
     let note := explicitNote both (fun a => "!" ++ a) "host" "marked"
     IO.println "pub fn explicit_note(host: bool, marked: bool) -> bool {"
     IO.println ("    " ++ note ++ "\n}\n")
+    IO.println "pub fn note_visible(start: u64, stop: u64, cursor: u64) -> bool {"
+    IO.println ("    " ++ visible ++ "\n}\n")
+    let scan := noteScan (fun b x y => "if " ++ b ++ " { " ++ x ++ " } else { " ++ y ++ " }")
+      (fun a b => a ++ " < " ++ b) "first" "last_end" "cursor"
+    IO.println "pub fn note_scan(first: u64, last_end: u64, cursor: u64) -> u64 {"
+    IO.println ("    " ++ scan ++ "\n}\n")
     let back := rewind (fun a b : String => s!"{a}.saturating_sub({b})") "ms" "5000"
     IO.println "pub fn rewind_note(ms: u64) -> u64 {"
     IO.println ("    " ++ back ++ "\n}\n")

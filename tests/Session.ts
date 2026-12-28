@@ -110,7 +110,10 @@ async function checkSavedNote() {
   const recent = json(cli, ["recent"]).recent.find((row: { id: string }) => row.id === id);
   assert.equal(recent.inputRevision, inspected.inputRevision);
   assert.equal(rows(text(replies)).at(-1).inputRevision, stopped.inputRevision);
-  assert.ok(!("inputRevision" in JSON.parse(text(at(id, "manifest.json")))));
+  const manifest = JSON.parse(text(at(id, "manifest.json")));
+  assert.ok(!("inputRevision" in manifest));
+  const note = rows(text(at(id, "events.jsonl"))).find((row) => row.kind === "annotation");
+  assert.equal(manifest.eventBlocks[0][3], note.untilMs);
   has(output(cli, ["events", id, "0", "5000"]), "s2");
   assert.equal(lines(at(id, "events.jsonl")), 2);
   has(output(cli, ["moments", id]), "annotation", '"sampled":true');

@@ -1,5 +1,13 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Looking back from inside a note
+
+On 2026-12-28, `around` on d79873e at 11,999 ms missed a note spanning 4,000–16,800 ms. The incident contained no actions. The new command offered the 4,000 ms link, still with zero actions. At 8,250 ms it preferred the 8,100–9,150 ms note. At 9,150 ms it returned to the earlier one. A lower bound of 7,000 ms excluded that earlier link. The incident export at 11,999 ms contained no earlier text, timestamp or command.
+
+A synthetic log had 160,000 events 40 ms apart, 7,492,316 bytes and 115 blocks. Only the event timeline was simulated at that length. The movie was unused. With a cursor at 6,399,000 ms, the note beginning at 6,376,400 ms in the preceding block appeared in a median 3.9 ms over five launches. The original 3.1 ms lookup missed it. Clearing the new block end reproduced the miss. Three-field blocks took 57.2 ms with the correct link. A linear log took 108.8 ms. Adding block ends cost 240 bytes in this manifest.
+
+Moving the note back to 58,040 ms forced a continuous read across unrelated blocks. Selecting blocks independently reduced that median from 61.0 to 4.1 ms with the same link. These timings exclude media decoding. One initial process launch just after rebuilding took 272 ms with an expired note.
+
 ## Waiting for the movie
 
 On 2026-12-28 an in-memory AVAsset resource loader held the first request for a synthetic MP4. The hidden panel on 52ab46f showed Pause at 0 ms with no message after 6.6 seconds. With the player change the first three-second check showed Preparing playback. After the loader supplied the bytes, the message cleared and the cursor reached 660 ms. Pressing Pause before delivery kept the cursor and the played count at zero.

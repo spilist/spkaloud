@@ -95,6 +95,16 @@ function checkPages() {
   const bound = json(spka, ["around", input, "33000", "32000", "35000"]);
   assert.deepEqual(bound.annotations[0].context.slice(-5, -3), ["32000", "35000"]);
   assert.ok(bound.actions[0].truncated);
+  const held = json(spka, ["around", input, "--crop", "0,0,5000,5000", "45000"]);
+  assert.deepEqual(held.annotations, [link]);
+  assert.deepEqual([held.fromMs, held.toMs, held.eventCount], [43500, 46500, 0]);
+  assert.doesNotMatch(JSON.stringify(held), /Shortcut/);
+  const limited = json(spka, ["around", input, "45000", "32000", "50000"]);
+  assert.equal(limited.annotations[0].untilMs, 50000);
+  assert.deepEqual(limited.next, limited.annotations[0].exact);
+  assert.deepEqual(limited.next.slice(-3), ["32793", "32000", "50000"]);
+  assert.deepEqual(json(spka, ["around", input, "45000", "40000", "50000"]).annotations, []);
+  assert.deepEqual(json(spka, ["around", input, "57445"]).annotations, []);
 
   has(output(spka, ["events", input, "0", "60", "--requests"]), '"status":"unverified"', '"status":"applied"');
   const report = json(spka, ["events", input, "--requests"]);
@@ -151,7 +161,7 @@ function checkPages() {
   for (const command of [
     inspection.next, inspection.sequential, sampled.next, sampled.sequential,
     first.next, first.events, compact.requests, ...first.annotations,
-    near.next, exact.next, exact.frames[0], exact.audio,
+    near.next, exact.next, exact.frames[0], exact.audio, limited.next,
   ]) {
     assert.ok(rejects(spka, command, {}, 1, out).includes("Recording changed"), command[0]);
   }

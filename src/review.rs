@@ -25,6 +25,10 @@ pub fn is_host(event: &Value) -> bool {
     event.get("data").is_some()
 }
 
+pub fn is_note(row: &Value) -> bool {
+    policy::explicit_note(is_host(row), row["kind"] == "annotation")
+}
+
 impl Counts {
     pub fn record(&mut self, event: &Value) {
         if is_host(event) {
@@ -260,7 +264,7 @@ pub fn time(text: &str) -> Result<u64> {
 }
 
 pub fn project_note(row: &mut Value, origin: u64, stop: u64) {
-    if !policy::explicit_note(is_host(row), row["kind"] == "annotation") {
+    if !is_note(row) {
         return;
     }
     for key in ["markedMs", "untilMs"] {
@@ -283,40 +287,105 @@ pub fn events(summary: &Value, from: u64, to: u64) -> Result<()> {
     check_revision(summary, "reading events")
 }
 
+pub fn index_event(blocks: &mut Vec<[u64; 4]>, offset: u64, ms: u64, row: &Value) {
+    let end = if is_note(row) {
+        row["untilMs"].as_u64().unwrap_or(0)
+    } else {
+        0
+    };
+    match blocks.last_mut() {
+        Some([begin, low, high, last_end]) if offset - *begin < 65536 => {
+            *low = (*low).min(ms);
+            *high = (*high).max(ms);
+            *last_end = (*last_end).max(end);
+        }
+        _ => blocks.push([offset, ms, ms, end]),
+    }
+}
+
 pub fn visit(
     summary: &Value,
     from: u64,
     to: u64,
+    accept: impl FnMut(Value, u64) -> Result<()>,
+) -> Result<()> {
+    scan(summary, from, to, false, accept)
+}
+
+pub fn active_notes(
+    summary: &Value,
+    start: u64,
+    at: u64,
+    mut accept: impl FnMut(u64, u64),
+) -> Result<()> {
+    if !summary["eventLog"].is_string() || summary["events"]["annotations"].as_u64() == Some(0) {
+        return Ok(());
+    }
+    scan(summary, start, at + 1, true, |row, ms| {
+        if is_note(&row) {
+            let until = row["untilMs"].as_u64().unwrap_or(ms).max(ms);
+            if policy::note_visible(ms, until, at) {
+                accept(ms, until);
+            }
+        }
+        Ok(())
+    })
+}
+
+fn matches_block(block: &Value, from: u64, to: u64, notes: bool) -> bool {
+    let first = if notes {
+        policy::note_scan(from, block[3].as_u64().unwrap_or(u64::MAX), to - 1)
+    } else {
+        from
+    };
+    block[1].as_u64().unwrap_or(0) < to && block[2].as_u64().unwrap_or(u64::MAX) >= first
+}
+
+fn scan(
+    summary: &Value,
+    from: u64,
+    to: u64,
+    notes: bool,
     mut accept: impl FnMut(Value, u64) -> Result<()>,
 ) -> Result<()> {
     ensure!(from < to, "Expected START < END");
     let path = summary["eventLog"]
         .as_str()
         .context("Event log missing or changed")?;
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let len = file.metadata()?.len();
-    let mut first = 0;
-    let mut last = len;
-    if let Some(blocks) = summary["eventBlocks"].as_array().filter(|b| b.len() > 1) {
-        let mut hits = blocks.iter().enumerate().filter(|(_, b)| {
-            b[1].as_u64().unwrap_or(0) < to && b[2].as_u64().unwrap_or(u64::MAX) >= from
-        });
-        let Some((i, block)) = hits.next() else {
-            return Ok(());
-        };
-        first = block[0].as_u64().context("Missing event offset")?;
-        let end = hits.next_back().map_or(i, |(n, _)| n) + 1;
-        if let Some(next) = blocks.get(end) {
-            last = next[0].as_u64().context("Missing event offset")?;
+    let mut input = BufReader::new(file);
+    let mut offset = 0;
+    let mut line = String::new();
+    let mut read = |first: u64, last: u64| -> Result<()> {
+        if offset != first {
+            input.seek(SeekFrom::Start(first))?;
         }
-        ensure!(first < last && last <= len, "Invalid event index");
-        file.seek(SeekFrom::Start(first))?;
-    }
-    for line in BufReader::new(file.take(last - first)).lines() {
-        let row: Value = serde_json::from_str(&line?)?;
-        let ms = row["ms"].as_u64().context("Invalid event time")?;
-        if policy::in_interval(ms, from, to) {
-            accept(row, ms)?;
+        let mut chunk = (&mut input).take(last - first);
+        loop {
+            line.clear();
+            if chunk.read_line(&mut line)? == 0 {
+                break;
+            }
+            let row: Value = serde_json::from_str(&line)?;
+            let ms = row["ms"].as_u64().context("Invalid event time")?;
+            if policy::in_interval(ms, from, to) {
+                accept(row, ms)?;
+            }
+        }
+        offset = last;
+        Ok(())
+    };
+    let Some(blocks) = summary["eventBlocks"].as_array().filter(|b| b.len() > 1) else {
+        return read(0, len);
+    };
+    let offset_of = |block: &Value| block[0].as_u64().context("Missing event offset");
+    for (i, block) in blocks.iter().enumerate() {
+        if matches_block(block, from, to, notes) {
+            let first = offset_of(block)?;
+            let last = blocks.get(i + 1).map(offset_of).transpose()?.unwrap_or(len);
+            ensure!(first < last && last <= len, "Invalid event index");
+            read(first, last)?;
         }
     }
     Ok(())
@@ -498,7 +567,7 @@ pub fn add_event(bins: &mut [Value], bounds: [u64; 2], row: &Value, ms: u64) {
     };
     let index = window_index(bounds, ms);
     let bin = &mut bins[index];
-    if policy::explicit_note(is_host(row), row["kind"] == "annotation") {
+    if is_note(row) {
         bin["sampleMs"] = ms.into();
         bin[key].as_array_mut().unwrap().push(ms.into());
     } else {
@@ -773,6 +842,33 @@ mod tests {
         ] {
             assert!(!accepted(0, crop), "{crop}");
         }
+    }
+
+    #[test]
+    fn delayed_notes_keep_their_block_visible_until_the_last_end() {
+        let mut blocks = Vec::new();
+        let host = json!({"kind":"annotation","data":null,"untilMs":9000});
+        index_event(&mut blocks, 0, 200, &host);
+        index_event(&mut blocks, 65536, 4000, &host);
+        index_event(
+            &mut blocks,
+            66000,
+            1000,
+            &json!({"kind":"annotation","untilMs":6000}),
+        );
+        index_event(
+            &mut blocks,
+            66200,
+            2000,
+            &json!({"kind":"annotation","untilMs":3500}),
+        );
+        index_event(&mut blocks, 131072, 7000, &host);
+        let index = json!(blocks);
+        assert!(!matches_block(&index[0], 0, 6000, true));
+        assert!(matches_block(&index[1], 0, 6000, true));
+        assert!(!matches_block(&index[1], 0, 6001, true));
+        assert!(!matches_block(&index[1], 4100, 6000, true));
+        assert!(matches_block(&json!([65536, 1000, 4000]), 0, 6000, true));
     }
 
     #[test]

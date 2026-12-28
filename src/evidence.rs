@@ -1,4 +1,8 @@
-use crate::{policy, review, timeline::Occurrence};
+use crate::{
+    policy,
+    review::{self, is_note},
+    timeline::Occurrence,
+};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -9,10 +13,6 @@ fn duration(summary: &Value) -> Result<u64> {
         .as_u64()
         .filter(|n| *n > 0)
         .context("No readable duration")
-}
-
-fn note(row: &Value) -> bool {
-    policy::explicit_note(review::is_host(row), row["kind"] == "annotation")
 }
 
 fn actions(summary: &Value, lo: u64, hi: u64, mut accept: impl FnMut(&Value, u64)) -> Result<()> {
@@ -193,7 +193,7 @@ pub fn timeline(mut summary: Value, focus: Option<u64>) -> Result<Value> {
             }
             drag = Some(ms);
         }
-        ticks.push(if note(row) {
+        ticks.push(if is_note(row) {
             row.clone()
         } else if review::is_host(row) {
             json!({"ms":ms,"kind":kind,"name":row["kind"]})
@@ -228,7 +228,7 @@ pub fn moments(s: Value, args: &[&str]) -> Result<()> {
     let mut explicit = Vec::new();
     let mut click = None;
     actions(&s, lo, hi, |row, ms| {
-        if note(row) {
+        if is_note(row) {
             explicit.push((ms, json!({"ms":ms,"signals":["annotation"],"samples":1})));
             return;
         }
@@ -352,6 +352,7 @@ struct ContextPlan<'a> {
     times: Vec<u64>,
     evidence: Value,
     links: Vec<Value>,
+    active: Option<usize>,
 }
 
 fn context<'a>(s: &'a Value, at: u64, range: &[&str]) -> Result<ContextPlan<'a>> {
@@ -363,31 +364,33 @@ fn context<'a>(s: &'a Value, at: u64, range: &[&str]) -> Result<ContextPlan<'a>>
     );
     let (mut lo, mut hi) = policy::neighborhood(at, 1500, end, start, stop);
     let mut held = None;
-    if s["eventLog"].is_string() && s["events"]["annotations"].as_u64() != Some(0) {
-        actions(s, at, at + 1, |row, _| {
-            if note(row) {
-                lo = policy::rewind_note(at).max(start);
-                let until = row["untilMs"].as_u64().unwrap_or(at).max(at);
-                held = Some(held.unwrap_or(0).max(until.min(stop - 1)));
-                hi = hi.max(until.saturating_add(1500).min(stop));
-            }
-        })?;
-    }
+    let mut notes = BTreeMap::<u64, u64>::new();
+    let mut remember = |ms: u64, until: u64| {
+        notes
+            .entry(ms)
+            .and_modify(|last| *last = (*last).max(until))
+            .or_insert(until);
+    };
+    review::active_notes(s, start, at, |ms, until| {
+        if ms == at {
+            lo = policy::rewind_note(at).max(start);
+            held = Some(held.unwrap_or(0).max(until.min(stop - 1)));
+            hi = hi.max(until.saturating_add(1500).min(stop));
+        } else {
+            remember(ms, until.min(stop));
+        }
+    })?;
     let changes = changes(s, lo, hi)?;
     let mut ticks = Vec::new();
-    let mut notes = BTreeMap::<u64, u64>::new();
     let mut count = 0;
     let mut automatic = 0;
     actions(s, lo, hi, |row, ms| {
         count += 1;
         let item = if review::is_host(row) {
             json!({"ms":ms,"kind":row["kind"],"host":true})
-        } else if note(row) {
+        } else if is_note(row) {
             let until = row["untilMs"].as_u64().unwrap_or(ms).max(ms).min(stop);
-            notes
-                .entry(ms)
-                .and_modify(|last| *last = (*last).max(until))
-                .or_insert(until);
+            remember(ms, until);
             user_note(row, ms, stop)
         } else {
             automatic += 1;
@@ -429,6 +432,9 @@ fn context<'a>(s: &'a Value, at: u64, range: &[&str]) -> Result<ContextPlan<'a>>
     let mut evidence = json!({"omittedActions":count-ticks.len(),"ms":at,"fromMs":lo,"toMs":hi,
         "actions":available.then_some(ticks),"eventCount":available.then_some(count),"actionCount":observed.then_some(automatic),
         "coverage":review::coverage(s),"changes":changes});
+    let active = notes
+        .iter()
+        .rposition(|(&ms, &until)| ms <= at && policy::note_visible(ms, until, at));
     let links = notes
         .into_iter()
         .map(|(ms, until)| {
@@ -462,6 +468,7 @@ fn context<'a>(s: &'a Value, at: u64, range: &[&str]) -> Result<ContextPlan<'a>>
         times,
         evidence,
         links,
+        active,
     })
 }
 
@@ -490,6 +497,7 @@ fn deliver(plan: ContextPlan<'_>, prefix: &str, output: Option<&Path>) -> Result
         times,
         mut evidence,
         links,
+        active,
     } = plan;
     if let Some(dest) = output {
         review::stage(dest, |dir| {
@@ -556,10 +564,9 @@ fn deliver(plan: ContextPlan<'_>, prefix: &str, output: Option<&Path>) -> Result
         "audio",
         [lo.to_string(), hi.to_string(), format!("{prefix}voice.wav")]
     )));
-    evidence["next"] = if links.len() == 1 && links[0]["ms"] != at {
-        links[0]["exact"].clone()
-    } else if links.len() == 1 {
-        links[0]["context"].clone()
+    evidence["next"] = if let Some(i) = active.or((links.len() == 1).then_some(0)) {
+        let link = &links[i];
+        link[if link["ms"] == at { "context" } else { "exact" }].clone()
     } else if s["reviewCrop"].is_array() {
         review::command(s, "review", [lo.to_string(), hi.to_string()])
     } else {
@@ -1090,7 +1097,7 @@ impl Plan {
                     }
                 };
                 review::add_event(bins, [left, right], &row, ms);
-                if all && note(&row) && policy::in_interval(ms, cursor, next) {
+                if all && is_note(&row) && policy::in_interval(ms, cursor, next) {
                     plan.notes
                         .entry(cursor)
                         .or_default()

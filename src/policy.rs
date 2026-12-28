@@ -41,6 +41,14 @@ pub fn explicit_note(host: bool, marked: bool) -> bool {
     !host && marked
 }
 
+pub fn note_visible(start: u64, stop: u64, cursor: u64) -> bool {
+    start == cursor || cursor < stop
+}
+
+pub fn note_scan(first: u64, last_end: u64, cursor: u64) -> u64 {
+    if cursor < last_end { first } else { cursor }
+}
+
 pub fn rewind_note(ms: u64) -> u64 {
     ms.saturating_sub(5000)
 }

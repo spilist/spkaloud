@@ -221,7 +221,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
         None
     };
     let mut counts = crate::review::Counts::default();
-    let mut blocks: Vec<[u64; 3]> = Vec::new();
+    let mut blocks = Vec::new();
     let mut offset = 0;
     let mut append = |mut event: Value, durable: bool| -> Result<Value> {
         if durable || event["kind"] != "annotation" {
@@ -231,13 +231,7 @@ pub fn record(mut capture: Command, mode: &str, scope: [&str; 2], stop_on_eof: b
         line.push(b'\n');
         log.write_all(&line)?;
         let ms = event["ms"].as_u64().context("Missing event time")?;
-        match blocks.last_mut() {
-            Some([begin, low, high]) if offset - *begin < 65536 => {
-                *low = (*low).min(ms);
-                *high = (*high).max(ms);
-            }
-            _ => blocks.push([offset, ms, ms]),
-        }
+        crate::review::index_event(&mut blocks, offset, ms, &event);
         offset += line.len() as u64;
         if durable || event["kind"] == "annotation" {
             log.sync_data()?;
