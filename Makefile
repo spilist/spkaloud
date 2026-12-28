@@ -38,9 +38,11 @@ run: app
 		fi; sleep .1; \
 	done; echo "Could not verify $$bin. Check running copies of spkaloud." >&2; exit 1
 
-.PHONY: binaries
-binaries: target/release/spkaloud target/release/spka-capture target/spkaloud.icns
+.PHONY: binaries rust-binaries
+rust-binaries:
 	cargo build --release --locked --bin spka --example bundle
+
+binaries: rust-binaries target/release/spkaloud target/release/spka-capture target/spkaloud.icns
 	cp target/spkaloud.icns target/release/
 
 app bundle hardened distribution: binaries
@@ -70,11 +72,13 @@ target/test/menu-flow: $(MENU) tests/MenuFlow.swift tests/Listening.swift Makefi
 	mkdir -p target/test
 	xcrun swiftc -Onone -parse-as-library -DFIXTURE -target $$(uname -m)-apple-macosx15.0 $(filter %.swift,$^) -o $@
 
-.PHONY: test-binaries check-listening
-test-binaries: binaries target/test/spka-capture target/test/menu-flow
+.PHONY: test-binaries fixtures check-listening
+test-binaries: binaries fixtures
+
+fixtures: rust-binaries target/test/spka-capture target/test/menu-flow target/spkaloud.icns
 	cp target/release/spka target/spkaloud.icns target/test/
 
-check-listening: test-binaries
+check-listening: fixtures
 	node tests/Listening.ts
 
 check: SIGN_IDENTITY = -

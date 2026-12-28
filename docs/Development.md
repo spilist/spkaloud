@@ -26,7 +26,7 @@ Write scripts in TypeScript, or in Rust when the app build needs them, because H
 
 Model checks need Java and download TLC once. `make check` builds [awiki](https://github.com/corca-ai/awiki), cargo-shear and cargo-deny into `target/tools` once.
 
-Run `make -j4 check-listening` to repeat just the hidden player check with synthetic media. It also runs last in `make check`. If the audio clock stops, the check tries silent preview and still reports failure. Check the Mac’s sound output. On a closed laptop, try the focused check with the lid open. [The same player recovered in one session](records/CheckExperiments.md#checking-the-player-with-the-lid-open). A moving clock cannot establish that a person heard the audio.
+Run `make -j4 check-listening` to repeat the hidden player check with synthetic media. It builds the test player, fixture helper and shared CLI tools. The full `make check` also builds the app and signed capture helper and runs the same player check last. If the audio clock stops, the check tries silent preview and still reports failure. Check the Mac’s sound output. On a closed laptop, try the focused check with the lid open. [The same player recovered in one session](records/CheckExperiments.md#checking-the-player-with-the-lid-open). A moving clock cannot establish that a person heard the audio.
 
 ## Local builds
 
