@@ -925,15 +925,21 @@ pub fn compare(root: &Path, a: &str, b: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn source(s: &Value) -> Value {
+fn source(s: &Value, named: bool) -> Value {
     let mut result = json!({"inputRevision":s["inputRevision"],"crop":s["reviewCrop"]});
-    if s["id"].as_str().is_some_and(crate::archive::valid_id) {
-        result["id"] = s["id"].clone();
+    if named
+        && s["external"] != true
+        && let Some(id) = s["id"]
+            .as_str()
+            .and_then(|path| Path::new(path).file_name()?.to_str())
+            .filter(|name| crate::archive::valid_id(name))
+    {
+        result["id"] = id.into();
     }
     result
 }
 
-fn bind(dir: &Path, source: &Value) -> Result<()> {
+fn bind(dir: &Path, s: &Value) -> Result<Value> {
     fs::create_dir_all(dir)?;
     let path = dir.join("source.json");
     if !path.try_exists()? {
@@ -941,18 +947,20 @@ fn bind(dir: &Path, source: &Value) -> Result<()> {
             fs::read_dir(dir)?.next().is_none(),
             "Choose an empty review directory"
         );
+        let identity = source(s, s["id"].as_str().is_some_and(crate::archive::valid_id));
         review::stage(&path, |tmp| {
             let file = tmp.join("source.json");
-            fs::write(&file, serde_json::to_vec_pretty(source)?)?;
+            fs::write(&file, serde_json::to_vec_pretty(&identity)?)?;
             Ok(file)
         })?;
     }
+    ensure!(path.symlink_metadata()?.is_file(), "Invalid review source");
+    let saved: Value = serde_json::from_slice(&fs::read(path)?)?;
     ensure!(
-        path.symlink_metadata()?.is_file()
-            && serde_json::from_slice::<Value>(&fs::read(path)?)? == *source,
+        saved == source(s, saved.get("id").is_some()),
         "This folder belongs to another recording or revision. Check source.json and use the original input or a new directory"
     );
-    Ok(())
+    Ok(saved)
 }
 
 fn seal(dir: &Path, page: &Value) -> Result<Value> {
@@ -1171,11 +1179,9 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
     let mut plan = Plan::read(&s, cursor, lo, hi, all)?;
     let gaps = capture_gaps(&s, lo, hi);
     let mut renderer = review::Renderer::default();
-    let pinned = source(&s);
     let output = if let Some(dir) = output {
         let build = crate::runtime::Build::current()?;
-        bind(dir, &pinned)?;
-        Some((dir, build))
+        Some((dir, build, bind(dir, &s)?))
     } else {
         None
     };
@@ -1207,7 +1213,7 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
             Some(bins) => bins,
             None => review::windows(&s, from, to)?,
         };
-        if let Some((dir, build)) = &output {
+        if let Some((dir, build, pinned)) = &output {
             page["rendererBuild"] = json!(build.id);
             page["source"] = pinned.clone();
             page["format"] = "review-16k-5".into();
