@@ -2,6 +2,10 @@ func rewindNote(_ ms:Int) -> Int {
     max(0, ms - 5000)
 }
 
+func noteVisible(_ start:Int, _ stop:Int, at cursor:Int) -> Bool {
+    (start == cursor || cursor < stop)
+}
+
 func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {
     same && !marked && !acted
 }

@@ -39,6 +39,33 @@ import AVFoundation
         precondition(ticks[2].note?.ms == 2 && ticks[2].note?.text == "여기")
     }
 
+    static func checkOverlappingNotes(_ video:String) async {
+        let ticks:[[String:Any]] = [
+            ["kind":"annotation","ms":1000,"markedMs":3200,"untilMs":4600,"text":"long","rect":[0,0,0.5,0.5]],
+            ["kind":"annotation","ms":2000,"markedMs":2000,"untilMs":2100,"text":"short","rect":[0,0,0.5,0.5]],
+            ["kind":"annotation","ms":2000,"text":"point","rect":[0,0,0.5,0.5]]
+        ]
+        let input:[String:Any] = ["id":"notes","inputRevision":"test","video":video,"durationMs":5000,"ticks":ticks]
+        let summary = try! JSONDecoder().decode(Response.self,from:JSONSerialization.data(withJSONObject:input))
+        let picker = RangePicker(summary)!
+        let caption = picker.picture.subviews.compactMap { $0 as? NSTextField }.first!
+        let track = picker.track
+        track.select(2000)
+        await waitUntil { !caption.isHidden }
+        precondition(caption.stringValue == "point")
+        picker.jumps(label("메모 ","Notes ")).performActionForItem(at:2)
+        precondition(!caption.isHidden && caption.stringValue == "short")
+        track.select(2099)
+        precondition(!caption.isHidden && caption.stringValue == "short")
+        track.select(2100)
+        precondition(!caption.isHidden && caption.stringValue == "↶ 00:01.000   long")
+        track.select(4600)
+        precondition(caption.isHidden)
+        track.select(2000)
+        precondition(!caption.isHidden && caption.stringValue == "point")
+        picker.panel.close()
+    }
+
     static func main() {
         checkReplies()
         let app = NSApplication.shared
@@ -138,6 +165,7 @@ import AVFoundation
             let preview = await selection.thumbnail(in:URL(fileURLWithPath:ProcessInfo.processInfo.environment["SPKA_HOME"]!))
             precondition(preview != nil)
             let summary = try! await delegate.timeline(selection.id,expected:input)!
+            await checkOverlappingNotes(summary.video!)
             let picker = RangePicker(summary)!
             let panel = picker.panel
             precondition(summary.bytes == selection.bytes && panel.subtitle == details)

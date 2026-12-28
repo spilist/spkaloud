@@ -31,6 +31,7 @@ A note follows one path from the shortcut to review.
 | A recording is not finished while a submitted note is still waiting. | `NoteBeforePublication` in Recording.tla |
 | The list of moments keeps every note, however many other events there are. | `retainNotes` in Session.lean |
 | Opening a note goes to the chosen moment and shows its text. | [MenuFlow.swift](../tests/MenuFlow.swift), without a proof |
+| A shorter note can end while an earlier note is still active. A point note appears on its exact frame. | `noteInterval` and `skipEndedNotes` in Session.lean assume ordered starts and an upper bound on earlier ends. MenuFlow.swift checks the displayed caption, ties, explicit selection and the return of the earlier note. |
 | A note keeps its place when an excerpt is cut again. | `projectTwice` and `nestedCut` in Session.lean |
 
 Together these cover the note's principle in the [concept map](Concepts.md): save a note and later open that moment in review. The step from a saved row to the menu is checked with one synthetic recording, not proved.
@@ -95,7 +96,7 @@ A generated rule is only as good as the values passed to it. This lists every ca
 | Manifest and movie size | `nonempty`, `complete`, `include_audio`, `near_peak` | Unit tests in archive.rs cover zero duration and a size off by one byte. [Export.ts](../tests/Export.ts) covers missing or false microphone fields |
 | Region text and display size | `fits` | [Fixture.swift](../tests/Fixture.swift) covers one point outside each edge, fractions, overflow and missing fields |
 | Pointer location and window owner | `pointerArea` | Fixture.swift covers another app in front, another owner on top and a display without an owner lookup |
-| Menu and player state | `menuPhase`, `canReview`, `needsReview`, `playbackStep`, `includeAudio`, `rewindNote` | MenuFlow.swift and [Listening.swift](../tests/Listening.swift) use synthetic sessions |
+| Menu and player state | `menuPhase`, `canReview`, `needsReview`, `playbackStep`, `includeAudio`, `rewindNote`, `noteVisible` | MenuFlow.swift and [Listening.swift](../tests/Listening.swift) use synthetic sessions |
 | Live capture | `elapsed`, `tracksReady`, `admitSample`, `foldSample`, `badgeSafe`, `rewindNote` | The fixture feeds synthetic samples. No check makes a microphone fail to arrive, supplies a wrong menu PID to `badgeSafe` or takes a real frame just outside the five-second history |
 
 ## Physical checks

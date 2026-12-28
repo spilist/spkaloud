@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## A note that outlasts the next one
+
+On 2026-12-28 a hidden review panel on 5a36148 displayed a note at 2,000 ms and no text at 2,100 ms. A note saved from the frame at 1,000 ms continued until 4,600 ms. The panel now brings that caption back at 2,100 ms and hides it at 4,600 ms. At a zoom of 3,100–4,100 ms, the track draws the interval across the viewport without adding a marker at the left edge.
+
+For each of 5, 100 and 5,000 synthetic notes, pairs shared a start time every 12 ms. Durations alternated between the index modulo 300 and the index modulo 40. Comparing the effective selection with a reverse scan at 7,293 positions found 1,051 disagreements on the old build and zero on the new one. The largest case sampled every fifth millisecond. The other two sampled every millisecond. The index adds one integer per note. An unusually long overlap can still require a linear scan.
+
 ## Checking the player with the lid open
 
 On 2026-12-28 the default AVPlayer on this Mac held at 540 ms during a 3.1 second probe with a silent AAC track. The laptop was closed. After the lid opened, the same probe on the same file reached 3,568 ms. The hidden listening check passed with both the released app sources at 338692a and the local sources at 5a36148. Each used its own playback assertions and the same isolated fixture runner. The check covered a gap in the audio, resume and a partial PCM track.

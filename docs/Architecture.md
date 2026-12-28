@@ -96,6 +96,8 @@ The menu supplies the observed revision to its four excerpt commands, and condit
 
 The CLI resolves the requested input and prepares the timeline before launching the review window with `spka open`. It sends the selected time and timeline via a pipe. No additional status item or global shortcut is registered. The recent menu defers thumbnail decoding until opened. The menu scans each new pipe chunk for the next line terminator. It builds note and sound menus by timestamp group on demand. Rust sends ticks ordered by event time. The track binary searches the visible slices of ticks and changes, indexes audio by interval and groups these samples into screen columns on viewport changes. All visible notes survive grouping. A new hover cancels its predecessor.
 
+An earlier frame picked from history can put a later submission underneath another note. The track starts at the last note whose frame is at or before the cursor. It looks back for the first one still active. Each note stores the furthest end so far in a parallel array. This bounds the search and continues the orange bar when a note starts before the zoomed view. The work per lookup is a binary search plus the notes inspected in the overlapping region. A menu choice wins at its exact frame, even when several notes start together.
+
 See [verification](Verification.md) for the executable rules and their limits.
 
 ## Local bundle updates

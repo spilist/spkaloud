@@ -273,7 +273,6 @@ struct Recent: Decodable {
         caption.isHidden = true
         if chosenNote?.ms != track.cursor { chosenNote = nil }
         guard let note = chosenNote ?? track.currentNote,
-              track.cursor == note.ms || track.cursor < (note.untilMs ?? note.ms),
               let r = note.rect, r.count == 4, r.allSatisfy({ (0...1).contains($0) }),
               let video = (picture.layer as? AVPlayerLayer)?.videoRect, !video.isEmpty else { return }
         let y = picture.isFlipped ? r[1] : 1-r[1]-r[3]

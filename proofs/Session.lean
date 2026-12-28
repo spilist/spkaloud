@@ -343,6 +343,21 @@ theorem retainNotes (events : List (Bool × Bool)) (limit : Nat) :
 
 def rewind {N : Type} (sub : N → N → N) (atMs delay : N) := sub atMs delay
 
+def noteVisible {N B : Type} (either : B → B → B) (eq lt : N → N → B) (start stop cursor : N) :=
+  either (eq start cursor) (lt cursor stop)
+
+theorem noteInterval (start stop cursor : Nat) (started : start ≤ cursor) :
+    noteVisible Or Eq (· < ·) start stop cursor ↔ cursor < max (start + 1) stop := by
+  unfold noteVisible
+  omega
+
+theorem skipEndedNotes (earlier endMs latest furthest cursor : Nat)
+    (sorted : earlier ≤ latest) (bounded : endMs ≤ furthest) (started : latest ≤ cursor)
+    (expired : ¬ noteVisible Or Eq (· < ·) latest furthest cursor) :
+    ¬ noteVisible Or Eq (· < ·) earlier endMs cursor := by
+  unfold noteVisible at *
+  omega
+
 theorem rewindWithin (ms delay : Nat) :
     let begin := rewind (· - ·) ms delay
     begin ≤ ms ∧ ms - begin = min delay ms := by
@@ -382,6 +397,10 @@ def main (args : List String) : IO Unit := do
     let back := rewind (fun a b : String => s!"max(0, {a} - {b})") "ms" "5000"
     IO.println "func rewindNote(_ ms:Int) -> Int {"
     IO.println ("    " ++ back ++ "\n}\n")
+    let visible := noteVisible either (fun a b => a ++ " == " ++ b) (fun a b => a ++ " < " ++ b)
+      "start" "stop" "cursor"
+    IO.println "func noteVisible(_ start:Int, _ stop:Int, at cursor:Int) -> Bool {"
+    IO.println ("    " ++ visible ++ "\n}\n")
     let fold := foldSample both (fun a => "!" ++ a) "same" "marked" "acted"
     IO.println "func foldSample(same:Bool, marked:Bool, acted:Bool) -> Bool {"
     IO.println ("    " ++ fold ++ "\n}\n")

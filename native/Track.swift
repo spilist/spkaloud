@@ -46,6 +46,8 @@ struct Tick: Decodable {
     private let levels:[Int?]
     private let changes:[Int]
     let notes:[Tick.Note]
+    private let latestEnds:[Int]
+    private var continuedNoteEnd = 0
     private var handle = 0
     private(set) var origin = 0
     private(set) var span:Int
@@ -70,6 +72,11 @@ struct Tick: Decodable {
         cursor = min(duration-1,max(0,summary.focusMs ?? position?.cursor ?? 0))
         ticks = summary.ticks ?? []
         notes = ticks.compactMap(\.note)
+        var latest = 0
+        latestEnds = notes.map { note in
+            latest = max(latest,note.untilMs ?? note.ms)
+            return latest
+        }
         step = max(1,summary.intervalMs ?? 1000)
         levels = summary.levels ?? []
         changes = (summary.changes ?? []).compactMap { $0.count == 2 ? $0[0] : nil }.sorted()
@@ -88,8 +95,14 @@ struct Tick: Decodable {
     }
 
     var currentNote:Tick.Note? {
-        let index = notes.lowerBound(cursor+1) { $0.ms }
-        return index == 0 ? nil : notes[index-1]
+        var i = notes.lowerBound(cursor+1) { $0.ms }
+        while i > 0 {
+            i -= 1
+            let note = notes[i]
+            if noteVisible(note.ms,note.untilMs ?? note.ms,at:cursor) { return note }
+            if latestEnds[i] <= cursor { break }
+        }
+        return nil
     }
 
     private func visible<T>(_ items:[T], _ time:(T)->Int) -> ArraySlice<T> {
@@ -98,6 +111,8 @@ struct Tick: Decodable {
 
     private func rebuild() {
         clearHover()
+        let firstNote = notes.lowerBound(origin) { $0.ms }
+        continuedNoteEnd = firstNote == 0 ? 0 : latestEnds[firstNote-1]
         var points = [Int](repeating:-1,count:2*(Int((8+usable)/4)+1))
         visibleTicks.removeAll(keepingCapacity:true)
         for i in visible(ticks,{ $0.ms }).indices {
@@ -250,10 +265,13 @@ struct Tick: Decodable {
         NSColor.systemRed.setFill()
         for gap in missing { NSRect(x:gap.minX,y:21,width:gap.width,height:3).fill() }
         NSColor.systemOrange.setFill()
+        func noteBar(_ start:Int,_ end:Int) {
+            guard end > start else { return }
+            NSRect(x:x(start),y:14,width:x(min(end,origin+span))-x(start),height:2).fill()
+        }
+        noteBar(origin,continuedNoteEnd)
         for tick in visibleTicks where tick.kind == .annotation {
-            if let until = tick.note?.untilMs {
-                NSRect(x:x(tick.ms),y:14,width:max(0,x(until)-x(tick.ms)),height:2).fill()
-            }
+            if let until = tick.note?.untilMs { noteBar(tick.ms,until) }
             NSRect(x:x(tick.ms)-4,y:11,width:8,height:8).fill()
         }
         NSColor.labelColor.setFill()
