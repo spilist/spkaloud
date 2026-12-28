@@ -330,12 +330,22 @@ struct Recent: Decodable {
         ms > 0 ? (ms-1)/1000+1 : 0
     }
 
-    private func missingAudio(_ span:Range<Int>) -> String {
-        guard track.sound.unavailable.intersects(integersIn:span) else { return "" }
-        if track.sound.played.intersects(integersIn:span) || track.sound.next(in:span) != nil {
-            return label("일부 소리 재생 불가","Some audio unavailable")
+    private func missingAudio(_ progress:PlayableSound) -> String {
+        progress == .none ? label("소리 재생 불가","Audio unavailable")
+                          : label("일부 소리 재생 불가","Some audio unavailable")
+    }
+
+    private func soundLabel(_ span:Range<Int>) -> String {
+        let progress = track.sound.playableProgress(in:span)
+        let missing = track.sound.unavailable.intersects(integersIn:span)
+        let status:String
+        switch progress {
+        case .none: return missingAudio(progress)
+        case .played: status = missing ? label("재생 가능 구간 모두 재생됨","All available audio played") : label("재생됨","Played")
+        case .partial: status = label("일부 재생","Partly played")
+        case .unplayed: status = label("미재생","Unplayed")
         }
-        return label("소리 재생 불가","Audio unavailable")
+        return missing ? status+"  ·  "+missingAudio(progress) : status
     }
 
     private func refresh() {
@@ -351,7 +361,9 @@ struct Recent: Decodable {
         case nil where playback.delay == .preparing: label("재생 준비 중…","Preparing playback…")
         case nil where playback.delay == .audioStalled: label("소리 출력을 확인하세요","Check audio output")
         case nil where playback.delay == .stalled: label("재생이 멈췄습니다","Playback stalled")
-        case nil: missingAudio(track.selection)
+        case nil where track.sound.unavailable.intersects(integersIn:track.selection):
+            missingAudio(track.sound.playableProgress(in:track.selection))
+        case nil: ""
         }
         if warning.stringValue != problem {
             warning.textColor = playback.issue == nil && playback.delay == .preparing ? .secondaryLabelColor : .systemRed
@@ -403,15 +415,7 @@ struct Recent: Decodable {
                 let rows = menu.source == .sound ? sounds : track.sound.gaps
                 let span = rows[index].lowerBound..<rows[end-1].upperBound
                 var name = clockLabel(span.lowerBound)+" – "+clockLabel(span.upperBound)
-                if menu.source == .sound {
-                    switch track.sound.state(in:span) {
-                    case .played: name += label("  ·  재생됨","  ·  Played")
-                    case .partial: name += label("  ·  일부 재생","  ·  Partly played")
-                    case .unplayed: name += label("  ·  미재생","  ·  Unplayed")
-                    }
-                    let missing = missingAudio(span)
-                    if !missing.isEmpty { name += "  ·  "+missing }
-                }
+                if menu.source == .sound { name += "  ·  "+soundLabel(span) }
                 item.title = name
                 item.tag = span.lowerBound
             }

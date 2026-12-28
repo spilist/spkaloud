@@ -26,7 +26,7 @@ struct ReviewPosition {
 }
 
 struct SoundProgress {
-    enum State { case unplayed, partial, played }
+    enum TimelineState { case unplayed, partial, played }
     let ranges:[Range<Int>]
     let gaps:[Range<Int>]
     let unknownGap:Bool
@@ -87,7 +87,11 @@ struct SoundProgress {
         unplayed.count(in:selection)
     }
 
-    func state(in span:Range<Int>) -> State {
+    func playableProgress(in span:Range<Int>) -> PlayableSound {
+        playableSound(played:played.intersects(integersIn:span),pending:unplayed.intersects(integersIn:span))
+    }
+
+    func timelineState(in span:Range<Int>) -> TimelineState {
         guard played.intersects(integersIn:span) else { return .unplayed }
         return unplayed.intersects(integersIn:span) || unavailable.intersects(integersIn:span) ? .partial : .played
     }

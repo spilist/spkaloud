@@ -276,17 +276,22 @@ extension MenuFlow {
             await waitUntil { partial.panel.isVisible && remaining.isEnabled && partial.shows(warning) }
             let t = partial.track
             precondition(t.sound.remaining(in:t.selection) == 500)
+            let cues = label("소리 ","Sound ")
+            let available = partial.jumps(cues).items[1]
+            precondition(available.title.hasSuffix(label("미재생","Unplayed")+"  ·  "+warning))
             remaining.performClick(nil)
             precondition(t.cursor == 250 && t.selection == 0..<1000)
             await waitUntil { t.cursor > 800 && !remaining.isEnabled }
             precondition(t.sound.played == IndexSet(integersIn:250..<750))
-            precondition(t.sound.state(in:t.selection) == .partial)
-            precondition(partial.jumps(label("소리 ","Sound ")).items[1].title.hasSuffix(warning))
+            precondition(t.sound.timelineState(in:t.selection) == .partial)
+            let finished = partial.jumps(cues).items[1]
+            precondition(finished === available)
+            precondition(finished.title.hasSuffix(label("재생 가능 구간 모두 재생됨","All available audio played")+"  ·  "+warning))
             t.select(250,1)
             precondition(partial.shows(label("소리 재생 불가","Audio unavailable")))
             t.select(750,1)
             t.select(250,-1)
-            precondition(!partial.shows(warning) && t.sound.state(in:t.selection) == .played)
+            precondition(!partial.shows(warning) && t.sound.timelineState(in:t.selection) == .played)
             partial.panel.performClose(nil)
         }
         _ = await partial.choose()
@@ -302,7 +307,7 @@ extension MenuFlow {
                 precondition(sound.played.isEmpty && sound.unavailable == IndexSet(integersIn:0..<1000))
                 precondition(sound.remaining(in:failed.track.selection) == 0)
                 let row = failed.jumps(label("소리 ","Sound ")).items[1]
-                precondition(row.title.hasSuffix(label("소리 재생 불가","Audio unavailable")))
+                precondition(row.title == "00:00.000 – 00:01.000  ·  "+label("소리 재생 불가","Audio unavailable"))
                 failed.panel.performClose(nil)
             }
             _ = await failed.choose()

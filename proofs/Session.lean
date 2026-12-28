@@ -91,16 +91,29 @@ theorem pinned (idle observed same : Bool) :
     canReview (· && ·) idle observed same = true ↔
     idle = true ∧ observed = true ∧ same = true := by simp [canReview]
 
-def phase {B A : Type} (choose : B → A → A → A) (busy active : B)
-    (preparing saving recording idle : A) :=
-  choose busy (choose active saving preparing) (choose active recording idle)
+def classifyPair {B A : Type} (choose : B → A → A → A) (first second : B)
+    (firstOnly both secondOnly neither : A) :=
+  choose first (choose second both firstOnly) (choose second secondOnly neither)
+
+inductive Cue where
+  | played | partialPlay | unplayed | none
+  deriving DecidableEq
+
+theorem availableSoundProgress (played pending : Bool) :
+    let cue := classifyPair (fun b a c => if b then a else c) played pending
+      Cue.played .partialPlay .unplayed .none
+    (cue = .partialPlay ∨ cue = .unplayed ↔ pending = true) ∧
+    (cue = .partialPlay ↔ played = true ∧ pending = true) ∧
+    (cue = .played ↔ played = true ∧ pending = false) ∧
+    (cue = .none ↔ played = false ∧ pending = false) := by
+  cases played <;> cases pending <;> decide
 
 inductive Phase where
   | preparing | saving | recording | idle
   deriving DecidableEq
 
 theorem onlyLiveCanStop (busy active : Bool) :
-    phase (fun b a c => if b then a else c) busy active
+    classifyPair (fun b a c => if b then a else c) busy active
       Phase.preparing .saving .recording .idle = .recording ↔
       busy = false ∧ active = true := by
   cases busy <;> cases active <;> decide
@@ -516,7 +529,12 @@ def main (args : List String) : IO Unit := do
     let badge := badgeSafe both either "window" "app" "foreign"
     IO.println "func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {"
     IO.println ("    " ++ badge ++ "\n}\n")
-    let menu := phase (fun b a c => s!"({b} ? {a} : {c})") "busy" "active" ".preparing" ".saving" ".recording" ".idle"
+    let choose := fun b a c : String => s!"({b} ? {a} : {c})"
+    let cue := classifyPair choose "played" "pending" ".played" ".partial" ".unplayed" ".none"
+    IO.println "enum PlayableSound { case played, partial, unplayed, none }"
+    IO.println "func playableSound(played:Bool, pending:Bool) -> PlayableSound {"
+    IO.println ("    " ++ cue ++ "\n}\n")
+    let menu := classifyPair choose "busy" "active" ".preparing" ".saving" ".recording" ".idle"
     IO.println "enum MenuPhase { case preparing, saving, recording, idle }"
     IO.println "func menuPhase(busy: Bool, active: Bool) -> MenuPhase {"
     IO.println ("    " ++ menu ++ "\n}\n")

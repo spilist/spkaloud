@@ -1,5 +1,9 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Pending sound and unavailable audio
+
+On 8ddc686 a sound cue with no playable milliseconds still said “Unplayed”. Two partly missing cues with 100 ms and 0 ms left shared the same “Partly played” label. In a seven-cue AppKit menu in both languages these cases now show unavailable, partly played and all available audio played respectively. Treating two empty sets as unplayed broke the Lean proof. The AVPlayer fixture has 500 ms of silent samples in a one-second movie. Playing all 500 ms updates the same menu item and keeps the missing-audio warning.
+
 ## A narrow review window
 
 In 56 offscreen AppKit layouts, 5fba30b compressed 69 controls by more than one point below their intrinsic widths. An English window at 600 points lost the position readout and the five-second jump target. Its export menu showed only the start of the selected format. The sample combined Korean and English, seven widths from 600 to 800 points and four synthetic sessions from three minutes to twelve hours.

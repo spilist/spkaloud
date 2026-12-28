@@ -227,13 +227,13 @@ struct Tick: Decodable {
         guard sound.played.intersects(integersIn:origin..<origin+span) else { return }
         NSColor.controlAccentColor.setFill()
         let columns = Int(usable)
-        var left = 0, state = SoundProgress.State.unplayed
+        var left = 0, state = SoundProgress.TimelineState.unplayed
         for column in 0...columns {
-            let next:SoundProgress.State
+            let next:SoundProgress.TimelineState
             if column == columns { next = .unplayed }
             else {
                 let cell = playedCell(column,span,columns)
-                next = sound.state(in:(origin+cell.lowerBound)..<(origin+cell.upperBound))
+                next = sound.timelineState(in:(origin+cell.lowerBound)..<(origin+cell.upperBound))
             }
             if next == state { continue }
             if state != .unplayed {

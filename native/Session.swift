@@ -39,6 +39,11 @@ func badgeSafe(window:Bool, app:Bool, foreign:Bool) -> Bool {
     (window || app && foreign)
 }
 
+enum PlayableSound { case played, partial, unplayed, none }
+func playableSound(played:Bool, pending:Bool) -> PlayableSound {
+    (played ? (pending ? .partial : .played) : (pending ? .unplayed : .none))
+}
+
 enum MenuPhase { case preparing, saving, recording, idle }
 func menuPhase(busy: Bool, active: Bool) -> MenuPhase {
     (busy ? (active ? .saving : .preparing) : (active ? .recording : .idle))
