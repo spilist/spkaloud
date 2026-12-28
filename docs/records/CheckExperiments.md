@@ -1,5 +1,13 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## A picture with no audio samples
+
+On 2026-12-28, `around --out` and `compare --out` on c978364 failed for a moment after the last audio sample. With audio on only part of a 16-second synthetic movie, the new command kept three frames each at 100 ms and 11,800 ms, marked the full gaps and omitted the WAV files. A partial three-second interval kept the 44.1 kHz WAV. The comparison displayed missing times in both languages. WebKit and Chromium loaded reports with zero, one and two players at widths of 320, 390, 641 and 1,280 pixels.
+
+Using rounded gaps to discard a file lost ten samples in the last millisecond of a 44.1 kHz tone. With a 48 kHz silent PCM track ending at 500.25 ms, the request for 500–501 ms now keeps twelve original samples even though the rounded gap covers the whole millisecond. The next millisecond has no samples. Using the end of each gap to count preceding samples broke the Lean proof.
+
+In a synthetic six-minute movie with audio only in the first second, an annotation selected 5,000–356,500 ms including context. Skipping the write of padding after an empty read reduced the temporary WAV from 31,006,396 to 4,096 bytes. The median of three complete incident commands changed from 611 to 603 ms. Both versions returned three frames and no WAV. This change primarily saves writes.
+
 ## Looking back from inside a note
 
 On 2026-12-28, `around` on d79873e at 11,999 ms missed a note spanning 4,000–16,800 ms. The incident contained no actions. The new command offered the 4,000 ms link, still with zero actions. At 8,250 ms it preferred the 8,100–9,150 ms note. At 9,150 ms it returned to the earlier one. A lower bound of 7,000 ms excluded that earlier link. The incident export at 11,999 ms contained no earlier text, timestamp or command.

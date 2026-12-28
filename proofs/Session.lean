@@ -64,6 +64,29 @@ theorem audioScope (declared silent : Bool) :
     includeAudio (· && ·) (!·) declared silent = true ↔
     declared = true ∧ silent = false := by simp [includeAudio]
 
+def crossGap {N : Type} (add sub high : N → N → N) (cursor samples lo hi : N) :=
+  (high cursor hi, add samples (sub (high cursor lo) cursor))
+
+theorem samplesAcrossGap (cursor samples lo hi stop : Nat)
+    (valid : lo ≤ hi) (inside : hi ≤ stop) (before : cursor ≤ stop) :
+    let (next, count) := crossGap (· + ·) (· - ·) max cursor samples lo hi
+    next ≤ stop ∧
+    count + (stop - next) + (hi - max cursor lo) = samples + (stop - cursor) ∧
+    (count + (stop - next) > samples ↔
+      ∃ frame, cursor ≤ frame ∧ frame < stop ∧ ¬ (lo ≤ frame ∧ frame < hi)) := by
+  simp only [crossGap]
+  constructor
+  · omega
+  constructor
+  · omega
+  constructor
+  · intro more
+    by_cases early : cursor < lo
+    · exact ⟨cursor, by omega⟩
+    · exact ⟨max cursor hi, by omega⟩
+  · rintro ⟨frame, h⟩
+    omega
+
 theorem pinned (idle observed same : Bool) :
     canReview (· && ·) idle observed same = true ↔
     idle = true ∧ observed = true ∧ same = true := by simp [canReview]
@@ -418,6 +441,10 @@ def main (args : List String) : IO Unit := do
     IO.println ("    " ++ fold ++ "\n}\n")
     IO.println "func includeAudio(declared:Bool, silent:Bool) -> Bool {"
     IO.println ("    " ++ audio ++ "\n}\n")
+    let gap := crossGap (fun a b : String => a ++ " + (" ++ b ++ ")") (fun a b => a ++ " - " ++ b)
+      (fun a b => "max(" ++ a ++ ", " ++ b ++ ")") "cursor" "samples" "lo" "hi"
+    IO.println "func crossGap(_ cursor:Int64, _ samples:Int64, _ lo:Int64, _ hi:Int64) -> (Int64,Int64) {"
+    IO.println ("    (" ++ gap.1 ++ ", " ++ gap.2 ++ ")\n}\n")
     let step := playbackStep both (fun a b => a ++ " <= " ++ b)
       (fun a b => a ++ " < " ++ b) (fun a b => a ++ " - " ++ b)
       "moving" "unmuted" "selection.lowerBound" "previous" "now" "selection.upperBound" "250"

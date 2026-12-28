@@ -460,6 +460,13 @@ fn context<'a>(s: &'a Value, at: u64, range: &[&str]) -> Result<ContextPlan<'a>>
         })
         .collect::<Vec<_>>();
     evidence["crop"] = s["reviewCrop"].clone();
+    if s["microphone"] == true {
+        if let Some(gaps) = capture_gaps(s, lo, hi) {
+            evidence["captureGapsMs"] = json!(gaps);
+        } else if reported_gap(s) {
+            evidence["recordingGapLocationUnknown"] = true.into();
+        }
+    }
     Ok(ContextPlan {
         source: s,
         at,
@@ -518,7 +525,7 @@ fn deliver(plan: ContextPlan<'_>, prefix: &str, output: Option<&Path>) -> Result
                 rects.len()
             };
             let voice = dir.join("voice.wav");
-            review::frames(
+            let audio = review::frames(
                 s,
                 &targets,
                 (n > 0).then_some((at, rects.as_slice())),
@@ -539,6 +546,7 @@ fn deliver(plan: ContextPlan<'_>, prefix: &str, output: Option<&Path>) -> Result
             );
             if s["microphone"] == true {
                 evidence["audio"] = json!("voice.wav");
+                audio_coverage(&mut evidence, &audio, Some(&voice))?;
             }
             std::fs::write(
                 dir.join("evidence.json"),
@@ -960,14 +968,41 @@ fn seal(dir: &Path, page: &Value) -> Result<Value> {
     Ok(json!(format!("{:x}", hash.finalize())))
 }
 
-fn mark_padding(page: &mut Value, padded: Value) {
-    if padded
-        .as_array()
-        .is_some_and(|ranges| ranges.len() == 1 && ranges[0] == page["contextMs"])
-    {
-        page["audio"] = Value::Null;
+fn audio_coverage(record: &mut Value, report: &Value, staged: Option<&Path>) -> Result<()> {
+    if !record["audio"].is_string() {
+        record["paddedMs"] = json!([]);
+        return Ok(());
     }
-    page["paddedMs"] = padded;
+    let [from, to]: [u64; 2] = if let Some(times) = record.get("contextMs") {
+        serde_json::from_value(times.clone())?
+    } else {
+        [
+            record["fromMs"]
+                .as_u64()
+                .context("Missing incident start")?,
+            record["toMs"].as_u64().context("Missing incident end")?,
+        ]
+    };
+    let count = report["sourceSamples"]
+        .as_u64()
+        .context("Missing sample count")?;
+    let gaps: Vec<[u64; 2]> =
+        serde_json::from_value(report["paddedMs"].clone()).context("Missing audio coverage")?;
+    let mut left = from;
+    for &[a, b] in &gaps {
+        ensure!(left <= a && a < b && b <= to, "Invalid audio coverage");
+        left = b.saturating_add(1);
+    }
+    if count == 0 {
+        ensure!(gaps == [[from, to]], "Incomplete audio coverage");
+        record["audio"] = Value::Null;
+        if let Some(file) = staged {
+            fs::remove_file(file)?;
+        }
+    }
+    record["sourceSamples"] = count.into();
+    record["paddedMs"] = json!(gaps);
+    Ok(())
 }
 
 fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
@@ -983,7 +1018,7 @@ fn restore(dest: &Path, page: &mut Value, mut bins: Vec<Value>) -> Result<()> {
         bin["frame"] = window["frame"].clone();
     }
     page["windows"] = bins.into();
-    mark_padding(page, saved["paddedMs"].clone());
+    audio_coverage(page, &saved, None)?;
     page["sha256"] = seal(dest, page)?;
     ensure!(saved == *page, "Page damaged or inputs changed");
     Ok(())
@@ -1175,7 +1210,7 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
         if let Some((dir, build)) = &output {
             page["rendererBuild"] = json!(build.id);
             page["source"] = pinned.clone();
-            page["format"] = "review-16k-4".into();
+            page["format"] = "review-16k-5".into();
             page["sheet"] = "sheet.png".into();
             if s["microphone"] == true {
                 const MIN_FLAC_MS_AT_1_KHZ: u64 = 4608;
@@ -1199,18 +1234,13 @@ pub fn page(mut s: Value, args: &[&str], crop: Option<&str>) -> Result<()> {
                 review::stage(&dest, |tmp| {
                     let mut bins = bins;
                     let voice = page["audio"].as_str().map(|name| tmp.join(name));
-                    let padded = renderer.render(
+                    let audio = renderer.render(
                         &s,
                         &mut bins,
                         Some(&tmp.join("sheet.png")),
                         voice.as_deref(),
                     )?;
-                    mark_padding(&mut page, padded);
-                    if let Some(file) = voice
-                        && page["audio"].is_null()
-                    {
-                        fs::remove_file(file)?;
-                    }
+                    audio_coverage(&mut page, &audio, voice.as_deref())?;
                     page["windows"] = bins.into();
                     build.check()?;
                     review::check_revision(&s, "extracting a page")?;

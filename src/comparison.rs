@@ -130,11 +130,50 @@ impl<'a> Recording<'a> {
                 .as_u64()
                 .context("Missing comparison end")?,
         );
+        let mut gaps = String::new();
+        for (key, title) in [
+            (
+                "paddedMs",
+                language.text("Missing audio samples", "오디오 누락"),
+            ),
+            (
+                "captureGapsMs",
+                language.text("Recording gaps", "녹음 중 누락"),
+            ),
+        ] {
+            let Some(ranges) = evidence[key].as_array().filter(|r| !r.is_empty()) else {
+                continue;
+            };
+            let mut times = Vec::new();
+            for range in ranges {
+                let lo = position(range[0].as_u64().context("Missing gap start")?);
+                let hi = position(range[1].as_u64().context("Missing gap end")?);
+                times.push(format!("{lo} – {hi}"));
+            }
+            let spans = times.join(", ");
+            if times.len() > 3 {
+                gaps.push_str(&format!(
+                    "<details><summary>{title} ({})</summary><p>{spans}</p></details>",
+                    times.len()
+                ));
+            } else {
+                gaps.push_str(&format!("<p><strong>{title}</strong> · {spans}</p>"));
+            }
+        }
+        if evidence["recordingGapLocationUnknown"] == true {
+            let warning = language.text(
+                "Recording gap at an unknown time",
+                "녹음 중 일부 누락 · 시각 불명",
+            );
+            gaps.push_str(&format!("<p>{warning}</p>"));
+        }
         let clip = if evidence["audio"].is_string() {
             let audio = language.text("Audio", "소리");
             format!(
-                r#"<div class="audio"><span>{audio} <span class="range">{from} – {to}</span></span><audio aria-label="{label} · {audio}" controls preload="metadata" src="{dir}/voice.wav"></audio></div>"#
+                r#"<div class="audio"><span>{audio} <span class="range">{from} – {to}</span></span>{gaps}<audio aria-label="{label} · {audio}" controls preload="metadata" src="{dir}/voice.wav"></audio></div>"#
             )
+        } else if !gaps.is_empty() {
+            gaps
         } else {
             language
                 .text("Audio not included", "오디오 미포함")
@@ -283,7 +322,9 @@ fn render(before: &Value, after: &Value, report: &Value, language: Language) -> 
     };
     let mut frames = String::new();
     let mut context = String::new();
-    let has_audio = recordings.iter().any(|r| r.evidence["audio"].is_string());
+    let has_audio = recordings
+        .iter()
+        .any(|r| r.evidence["audio"].is_string() || r.evidence["paddedMs"].is_array());
     let mut clips = String::new();
     for (recording, revision) in recordings.into_iter().zip([first, second]) {
         frames.push_str(&recording.frame(recording.at, language));

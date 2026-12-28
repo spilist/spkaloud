@@ -18,6 +18,32 @@ struct ReviewPlan:Decodable {
     let crop:[Int]?
 }
 
+struct AudioCoverage:Encodable {
+    let sourceSamples:Int64
+    let paddedMs:[[Int64]]
+
+    init(_ gaps:[Range<Int64>], in selection:Range<Int64>, scale:CMTimeScale, range:CMTimeRange) {
+        let lo = range.start.convertScale(1000,method:.roundTowardZero).value
+        let hi = range.end.convertScale(1000,method:.roundTowardZero).value
+        var merged = [[Int64]]()
+        var cursor = selection.lowerBound
+        var count:Int64 = 0
+        for interval in gaps.sorted(by:{ $0.lowerBound < $1.lowerBound }) {
+            let gap = interval.clamped(to:selection)
+            guard !gap.isEmpty else { continue }
+            (cursor,count) = crossGap(cursor,count,gap.lowerBound,gap.upperBound)
+            let a = max(lo,CMTime(value:gap.lowerBound,timescale:scale).convertScale(1000,method:.roundTowardNegativeInfinity).value)
+            let b = min(hi,CMTime(value:gap.upperBound,timescale:scale).convertScale(1000,method:.roundTowardPositiveInfinity).value)
+            guard a < b else { continue }
+            if let last = merged.last, a <= last[1] {
+                merged[merged.count-1][1] = max(last[1],b)
+            } else { merged.append([a,b]) }
+        }
+        sourceSamples = count + (selection.upperBound-cursor)
+        paddedMs = merged
+    }
+}
+
 struct Media {
     let asset: AVURLAsset
 
@@ -89,7 +115,7 @@ struct Media {
     }
 
     func levels(_ interval:Int) async throws {
-        let (reader,source,_) = try await audioReader()
+        let (reader,source,_,_) = try await audioReader()
         var meter = Meter(intervalMs:interval)
         try check(reader.startReading(),"Cannot read audio")
         while let sample = source.copyNextSampleBuffer() { meter.add(sample,since:.zero) }
@@ -97,7 +123,7 @@ struct Media {
         FileHandle.standardOutput.write(try JSONEncoder().encode(meter.levels))
     }
 
-    private func audioReader() async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat) {
+    private func audioReader() async throws -> (AVAssetReader,AVAssetReaderTrackOutput,AVAudioFormat,AVAssetTrack) {
         guard let track = try await asset.loadTracks(withMediaType:.audio).first else { throw Failure("No microphone track") }
         let reader = try AVAssetReader(asset:asset)
         guard let desc = try await track.load(.formatDescriptions).first,
@@ -106,17 +132,19 @@ struct Media {
               let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported audio format") }
         let source = AVAssetReaderTrackOutput(track:track,outputSettings:format.settings)
         reader.add(source)
-        return (reader,source,format)
+        return (reader,source,format,track)
     }
 
-    private func audio(_ range:CMTimeRange, _ file:URL, review:Bool = false) async throws -> [[Int64]] {
-        let (reader,source,format) = try await audioReader()
-        var gaps = [[Int64]]()
+    private enum AudioUse { case export, incident, page }
+
+    private func audio(_ range:CMTimeRange, _ file:URL, _ use:AudioUse = .export) async throws -> AudioCoverage {
+        let (reader,source,format,track) = try await audioReader()
+        var gaps = [Range<Int64>]()
         let scale = CMTimeScale(format.sampleRate)
         let start = range.start.convertScale(scale,method:.roundTowardPositiveInfinity)
         let end = range.end.convertScale(scale,method:.roundTowardPositiveInfinity)
         reader.timeRange = CMTimeRange(start:start,end:end)
-        let rate = review ? min(16000,format.sampleRate) : format.sampleRate
+        let rate = use == .page ? min(16000,format.sampleRate) : format.sampleRate
         guard let target = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported output rate") }
         let flac = file.pathExtension == "flac"
         let settings = flac
@@ -166,8 +194,8 @@ struct Media {
         let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:8192)!
         let samples = buffer.int16ChannelData![0]
         func pad(to end:Int64) throws {
-            if review && position < end {
-                gaps.append([(start.value+position)*1000/Int64(scale),((start.value+end)*1000+Int64(scale)-1)/Int64(scale)])
+            if position < end {
+                gaps.append((start.value+position)..<(start.value+end))
             }
             while position < end {
                 buffer.frameLength = AVAudioFrameCount(min(8192,end-position))
@@ -175,7 +203,6 @@ struct Media {
                 try write(buffer)
             }
         }
-        var written = false
         while let sample = source.copyNextSampleBuffer() {
             guard let bytes = sample.dataBuffer else { throw Failure("Audio data unavailable") }
             let offset = sample.presentationTimeStamp.convertScale(scale,method:.roundHalfAwayFromZero).value-start.value
@@ -187,10 +214,15 @@ struct Media {
                 try check(CMBlockBufferCopyDataBytes(bytes,atOffset:index*2,dataLength:count*2,destination:samples)==0,"Cannot read audio data")
                 buffer.frameLength = AVAudioFrameCount(count)
                 try write(buffer)
-                written = true
             }
         }
-        try check(reader.status == .completed && (written || review),"No readable audio in this interval")
+        try check(reader.status == .completed,"Incomplete microphone audio")
+        if position == 0 {
+            output.close()
+            try check(use != .export,"No readable audio in this interval")
+            let selection = start.value..<end.value
+            return AudioCoverage([selection],in:selection,scale:scale,range:range)
+        }
         try pad(to:limit)
         try write(nil)
         output.close()
@@ -198,38 +230,39 @@ struct Media {
             let decoded = try AVAudioFile(forReading:file)
             try check(encodedFrames > 0 && decoded.length == encodedFrames && decoded.fileFormat.sampleRate == rate,"Incomplete FLAC. Retry without --flac.")
         }
-        guard review, let track = try await asset.loadTracks(withMediaType:.audio).first else { return gaps }
-        let lo = range.start.convertScale(1000,method:.roundTowardZero).value
-        let hi = range.end.convertScale(1000,method:.roundTowardZero).value
         for segment in try await track.load(.segments) where segment.isEmpty {
             let span = segment.timeMapping.target
-            let a = max(lo,span.start.convertScale(1000,method:.roundTowardNegativeInfinity).value)
-            let b = min(hi,span.end.convertScale(1000,method:.roundTowardPositiveInfinity).value)
-            if a < b { gaps.append([a,b]) }
+            let a = span.start.convertScale(scale,method:.roundTowardPositiveInfinity).value
+            let b = span.end.convertScale(scale,method:.roundTowardPositiveInfinity).value
+            if a < b { gaps.append(a..<b) }
         }
-        var merged = [[Int64]]()
-        for gap in gaps.sorted(by:{ $0[0] < $1[0] }) {
-            let a = max(lo,gap[0]), b = min(hi,gap[1])
-            guard a < b else { continue }
-            if let last = merged.last, a <= last[1] {
-                merged[merged.count-1][1] = max(last[1],b)
-            } else { merged.append([a,b]) }
-        }
-        return merged
+        let coverage = AudioCoverage(gaps,in:start.value..<end.value,scale:scale,range:range)
+        try check(use != .export || coverage.sourceSamples > 0,"No readable audio in this interval")
+        return coverage
     }
 
-    private func voice(_ plan:ReviewPlan) async throws -> [[Int64]] {
-        guard let path = plan.voice else { return [] }
+    func incidentAudio(_ start:Int64,_ end:Int64,_ path:String) async throws -> AudioCoverage {
+        try check(start >= 0 && end > start,"Invalid time range")
+        let range = CMTimeRange(start:CMTime(value:start,timescale:1000),end:CMTime(value:end,timescale:1000))
+        return try await audio(range,URL(fileURLWithPath:path),.incident)
+    }
+
+    private func voice(_ plan:ReviewPlan) async throws -> AudioCoverage? {
+        guard let path = plan.voice else { return nil }
         let range = CMTimeRange(start:CMTime(value:plan.from,timescale:1000),end:CMTime(value:plan.to,timescale:1000))
-        return try await audio(range,URL(fileURLWithPath:path),review:true)
+        return try await audio(range,URL(fileURLWithPath:path),.page)
     }
 
     @MainActor func review() async throws {
         while let line = readLine() {
             let plan = try JSONDecoder().decode(ReviewPlan.self,from:Data(line.utf8))
-            async let gaps = voice(plan)
+            async let coverage = voice(plan)
             let frames = try await overview(plan.width,plan.from,plan.to,plan.samples,plan.sheet,plan.crop)
-            let result:[String:Any] = ["frames":frames,"paddedMs":try await gaps]
+            var result:[String:Any] = ["frames":frames]
+            if let audio = try await coverage {
+                result["sourceSamples"] = audio.sourceSamples
+                result["paddedMs"] = audio.paddedMs
+            }
             var data = try JSONSerialization.data(withJSONObject:result)
             data.append(10)
             try FileHandle.standardOutput.write(contentsOf:data)

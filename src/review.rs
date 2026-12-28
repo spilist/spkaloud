@@ -626,14 +626,14 @@ impl Renderer {
         writeln!(child.stdin.as_mut().unwrap(), "{plan}")?;
         let mut line = String::new();
         BufReader::new(child.stdout.as_mut().unwrap()).read_line(&mut line)?;
-        let mut result: Value =
+        let result: Value =
             serde_json::from_str(&line).context("Media helper could not render this interval")?;
         let frames = result["frames"].as_array().context("Missing frames")?;
         ensure!(bins.len() == frames.len(), "Incomplete overview");
         for (bin, frame) in bins.iter_mut().zip(frames) {
             bin["frame"] = frame.clone();
         }
-        Ok(result["paddedMs"].take())
+        Ok(result)
     }
 }
 
@@ -750,7 +750,7 @@ pub fn frames(
     targets: &[(u64, std::path::PathBuf)],
     crop: Option<(u64, &[&Value])>,
     audio: Option<(u64, u64, &Path)>,
-) -> Result<()> {
+) -> Result<Value> {
     let duration = summary["durationMs"].as_u64().context("Invalid duration")?;
     let mut cmd = crate::native()?;
     cmd.arg("frame")
@@ -771,11 +771,13 @@ pub fn frames(
         ensure!(*ms < duration, "Outside recording");
         cmd.arg(ms.to_string()).arg(file);
     }
-    ensure!(cmd.status()?.success(), "Frame extraction failed");
+    let result = cmd.stderr(Stdio::inherit()).output()?;
+    ensure!(result.status.success(), "Frame extraction failed");
     if let Some((_, _, file)) = audio {
         sync_export(file)?;
+        return serde_json::from_slice(&result.stdout).context("Missing audio coverage");
     }
-    Ok(())
+    Ok(Value::Null)
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@ function checkSoundGaps() {
   const unknown = moments(0, 1000);
   assert.equal(unknown.captureGapsMs, null);
   assert.ok(unknown.recordingGapLocationUnknown);
+  assert.ok(json(cli, ["around", folder, "500"]).recordingGapLocationUnknown);
   write({ gapsMs: [[61000, 63000], [57000, 61500]] });
   assert.deepEqual(rows(output(cli, ["review", folder, "--all"])).map((page) => page.captureGapsMs),
     [[[57000, 62000]], [[58000, 63000]], [], []]);
@@ -34,6 +35,7 @@ function checkSoundGaps() {
   assert.deepEqual(wide.moments.map((cue: { ms: number }) => cue.ms), [1000, 1400, 3000]);
   const narrow = moments(1100, 1999);
   assert.deepEqual(narrow.captureGapsMs, [[1100, 1400]]);
+  assert.deepEqual(json(cli, ["around", folder, "1350", "1100", "1999"]).captureGapsMs, narrow.captureGapsMs);
   assert.equal(narrow.soundMs, null);
   assert.deepEqual(narrow.moments, []);
 }

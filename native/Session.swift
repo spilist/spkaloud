@@ -14,6 +14,10 @@ func includeAudio(declared:Bool, silent:Bool) -> Bool {
     declared && !silent
 }
 
+func crossGap(_ cursor:Int64, _ samples:Int64, _ lo:Int64, _ hi:Int64) -> (Int64,Int64) {
+    (max(cursor, hi), samples + (max(cursor, lo) - cursor))
+}
+
 func playbackStep(moving:Bool, unmuted:Bool, selection:Range<Int>, previous:Int, now:Int) -> Bool {
     moving && unmuted && selection.lowerBound <= previous && previous < now && now <= selection.upperBound && now - previous <= 250
 }

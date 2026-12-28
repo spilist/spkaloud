@@ -99,6 +99,21 @@ function checkPages() {
   assert.deepEqual(held.annotations, [link]);
   assert.deepEqual([held.fromMs, held.toMs, held.eventCount], [43500, 46500, 0]);
   assert.doesNotMatch(JSON.stringify(held), /Shortcut/);
+  const incident = json(spka, ["around", input, "--crop", "0,0,5000,5000", "45000", "--out", at("held")]);
+  assert.deepEqual(incident.annotations, [link]);
+  assert.equal(incident.sourceSamples, 0);
+  assert.deepEqual(incident.paddedMs, [[43500, 46500]]);
+  assert.equal(incident.audio, null);
+  assert.ok(!existsSync(at("held/voice.wav")));
+  assert.doesNotMatch(text(at("held/evidence.json")), /Shortcut|32793|57445|annotations/);
+  assert.deepEqual(probe(at("held/45000.png"), "stream=width,height"), ["160,90"]);
+  const pair = json(spka, ["compare", input, input, "2000", "45000", "--out", at("gaps")], { LC_ALL: "ko_KR.UTF-8" });
+  const side = JSON.parse(text(at("gaps/before/evidence.json")));
+  assert.ok(side.sourceSamples > 0);
+  assert.equal(side.paddedMs[0][0], 500);
+  assert.deepEqual(probe(at("gaps/before/voice.wav"), "stream=sample_rate,duration"), ["44100,3.000000"]);
+  has(text(pair.page), "오디오 누락", "00:43.500 – 00:46.500", "before/voice.wav");
+  assert.ok(!text(pair.page).includes("after/voice.wav"));
   const limited = json(spka, ["around", input, "45000", "32000", "50000"]);
   assert.equal(limited.annotations[0].untilMs, 50000);
   assert.deepEqual(limited.next, limited.annotations[0].exact);
@@ -117,10 +132,12 @@ function checkPages() {
   assert.equal(first.paddedMs[0][0], 0);
   assert.ok(first.paddedMs[0][1] > 1900 && first.paddedMs[0][1] <= 2000);
   assert.equal(second.audio, null);
+  assert.equal(second.sourceSamples, 0);
   assert.deepEqual(second.paddedMs, [second.contextMs]);
   assert.ok(compact.audio.endsWith("/voice.flac"));
   assert.equal(compact.next.at(-3), "--flac");
   assert.deepEqual(compact.paddedMs, first.paddedMs);
+  assert.equal(compact.sourceSamples, first.sourceSamples);
   const wav = readFileSync(first.audio);
   assert.equal(wav.readUInt32LE(wav.indexOf("fmt ") + 12), 16000);
   const start = wav.indexOf("data") + 8;
@@ -177,6 +194,29 @@ function checkPages() {
       assert.deepEqual(values, saved.windows.map((window: any) => (key in window ? window[key] : window.frame[key]) ?? null));
     }
   }
+}
+
+function checkLastSamples() {
+  const movie = at("tail.mov");
+  ffmpeg("-f", "lavfi", "-i", "color=black:s=160x90:d=1:r=10", "-f", "lavfi", "-i",
+    "anullsrc=r=48000:cl=mono:d=1", "-af", "atrim=end_sample=24012", "-movie_timescale", "48000",
+    "-c:v", "libx264", "-c:a", "pcm_s16le", movie);
+  const incident = json(spka, ["around", movie, "500", "500", "501", "--out", at("tail")]);
+  const args = ["review", movie, "500", "501", "--out", at("last-page")];
+  const page = json(spka, args);
+  assert.ok(json(spka, args).reused);
+  for (const report of [incident, page]) {
+    assert.equal(report.sourceSamples, 12);
+    assert.deepEqual(report.paddedMs, [[500, 501]]);
+    assert.ok(report.audio);
+  }
+  assert.ok(existsSync(at("tail/voice.wav")));
+  assert.ok(existsSync(page.audio));
+  const saved = JSON.parse(text(page.manifest));
+  writeFileSync(page.manifest, JSON.stringify({ ...saved, sourceSamples: 0 }));
+  has(rejects(spka, args), "Cannot reuse this page");
+  rejects(spka, ["audio", movie, "501", "502", at("missing.wav")]);
+  assert.ok(!existsSync(at("missing.wav")));
 }
 
 function checkComparisons() {
@@ -299,6 +339,7 @@ function checkBoundary() {
 
 checkHandoff();
 checkPages();
+checkLastSamples();
 checkComparisons();
 checkExcerpts();
 checkBoundary();

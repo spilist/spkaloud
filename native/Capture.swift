@@ -172,9 +172,10 @@ struct Capture {
         let media = Media(args[1])
         guard args[2] == "--audio" else { return try await frames(media,Array(args.dropFirst(2))) }
         guard args.count >= 8, let start = Int64(args[3]), let end = Int64(args[4]) else { throw Failure("Invalid audio interval") }
-        async let voice:Void = media.export("audio",start,end,URL(fileURLWithPath:args[5]))
+        async let voice = media.incidentAudio(start,end,args[5])
         try await frames(media,Array(args.dropFirst(6)))
-        try await voice
+        let coverage = try await voice
+        try FileHandle.standardOutput.write(contentsOf:JSONEncoder().encode(coverage))
     }
 
     static func frames(_ media:Media,_ args:[String]) async throws {
