@@ -24,17 +24,47 @@ extension RangePicker {
 }
 
 extension MenuFlow {
-    static func waitUntil(line:UInt = #line,_ condition:()->Bool) async {
-        for _ in 0..<3000 {
+    static func waitUntil(line:UInt = #line,timeout:Duration = .seconds(60),_ condition:()->Bool) async {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
             if condition() { return }
             try? await Task.sleep(for:.milliseconds(20))
         }
         preconditionFailure("Timed out",line:line)
     }
 
+    static func checkPlayerDelays(_ summary:Response,_ movie:String) async {
+        let pending = Track(summary,summary.durationMs!,nil)
+        let interrupted = Track(summary,summary.durationMs!,nil)
+        let waiting = Playback(movie,pending,expectsAudio:false)
+        let stopped = Playback(movie,interrupted,expectsAudio:false)
+        defer { waiting.close(); stopped.close() }
+        for playback in [waiting,stopped] {
+            playback.preview(silent:true)
+            playback.observe()
+        }
+        let player = waiting.layer.player!
+        let item = player.currentItem!
+        player.replaceCurrentItem(with:nil)
+        waiting.play()
+        stopped.play()
+        await waitUntil(timeout:.seconds(8)) { interrupted.cursor > 0 }
+        stopped.layer.player!.pause()
+        await waitUntil(timeout:.seconds(8)) { waiting.delay != nil && stopped.delay != nil }
+        precondition(waiting.delay == .preparing && waiting.playing && pending.cursor == 0)
+        precondition(stopped.delay == .stalled && !stopped.playing)
+        let position = interrupted.cursor
+        player.replaceCurrentItem(with:item)
+        stopped.play()
+        await waitUntil(timeout:.seconds(8)) { pending.cursor > 0 && interrupted.cursor > position }
+        precondition(waiting.delay == nil && stopped.delay == nil)
+        precondition(pending.sound.played.isEmpty && interrupted.sound.played.isEmpty)
+    }
+
     static func checkPlayback(_ menu:Menu) async throws {
         let folder = ProcessInfo.processInfo.environment["SPKA_HOME"]!+"/player"
         let summary = try await menu.timeline(folder)!
+        async let delays:Void = checkPlayerDelays(summary,folder+"/noaudio.mp4")
         let picker = RangePicker(summary)!
         let track = picker.track
         let actions = Task { @MainActor in
@@ -162,6 +192,7 @@ extension MenuFlow {
         changed.panel.close()
         try await checkScreenOnly(menu,folder)
         try await checkAudioAvailability(folder)
+        await delays
         print("Playback, gaps and resume verified")
     }
 

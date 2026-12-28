@@ -330,12 +330,20 @@ struct SoundProgress {
             while !Task.isCancelled {
                 try? await Task.sleep(for:.seconds(3))
                 guard !Task.isCancelled, let self, playing else { return }
-                let current = time
-                if let current, current == position, clockStopped {
+                let status = player.timeControlStatus
+                let current = status == .paused ? nil : time
+                let stalled = current != nil && current == position && clockStopped
+                if status == .paused || stalled {
+                    let checkAudio = stalled && canListen
                     pause(updateCursor:false)
-                    delay = canListen ? .audioStalled : .stalled
+                    needsSeek = true
+                    delay = checkAudio ? .audioStalled : .stalled
                     updated?()
                     return
+                }
+                if status == .waitingToPlayAtSpecifiedRate && delay == nil {
+                    delay = .preparing
+                    updated?()
                 }
                 position = current
             }
@@ -357,7 +365,7 @@ struct SoundProgress {
         progress?.cancel()
         progress = nil
         delay = nil
-        if let now = sample(), updateCursor { track.cursor = min(track.duration-1,max(0,now)) }
+        if updateCursor, let now = sample() { track.cursor = min(track.duration-1,max(0,now)) }
         if playing {
             let stopped = clockStopped
             if stopped && canListen { isolateVideo = true }
@@ -370,6 +378,7 @@ struct SoundProgress {
 
     private func advance() {
         guard let now = sample() else { return }
+        if delay == .preparing && player.timeControlStatus == .playing { delay = nil }
         if now >= track.end { play(at:track.start) }
         else {
             track.cursor = max(0,now)

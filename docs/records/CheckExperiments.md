@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Waiting for the movie
+
+On 2026-12-28 an in-memory AVAsset resource loader held the first request for a synthetic MP4. The hidden panel on 52ab46f showed Pause at 0 ms with no message after 6.6 seconds. With the player change the first three-second check showed Preparing playback. After the loader supplied the bytes, the message cleared and the cursor reached 660 ms. Pressing Pause before delivery kept the cursor and the played count at zero.
+
+Pausing AVPlayer directly while the panel still expected playback left Pause on screen indefinitely in the old control flow. The new panel offered Retry at 436 ms. Choosing it advanced the cursor to 1,200 ms. Neither delay alone triggered the audio output warning. The automated listening check runs the two interruptions on separate silent players alongside the original check.
+
 ## A note that outlasts the next one
 
 On 2026-12-28 a hidden review panel on 5a36148 displayed a note at 2,000 ms and no text at 2,100 ms. A note saved from the frame at 1,000 ms continued until 4,600 ms. The panel now brings that caption back at 2,100 ms and hides it at 4,600 ms. At a zoom of 3,100–4,100 ms, the track draws the interval across the viewport without adding a marker at the left edge.
