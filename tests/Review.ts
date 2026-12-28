@@ -300,6 +300,13 @@ function checkExcerpts() {
 }
 
 function checkBoundary() {
+  const edge = at("meter.mov");
+  ffmpeg("-f", "lavfi", "-i", "color=black:s=160x90:r=10:d=0.5",
+    "-f", "lavfi", "-i", "aevalsrc='if(eq(n,7200)+eq(n,16799),0.5,0)':s=48000:d=0.5",
+    "-c:v", "libx264", "-c:a", "pcm_s16le", edge);
+  const timeline = json(spka, ["timeline", edge]);
+  assert.deepEqual(timeline.soundMs, [[150, 200], [300, 350]]);
+
   const id = "2026-01-01-00-00-00-000";
   const folder = at("boundary", id);
   const movie = join(folder, "recording.mp4");

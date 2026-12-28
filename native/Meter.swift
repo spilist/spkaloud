@@ -3,9 +3,8 @@ import Accelerate
 
 struct Meter {
     private var peaks = [Float?]()
-    private let decodedInterval:Double?
+    private let intervalMs:Int
 
-    init(intervalMs:Int? = nil) { decodedInterval = intervalMs.map { Double($0)/1000 } }
     private var through = 0.0
     private var gaps = [[Int]]()
     private var gap = 0.0
@@ -14,6 +13,12 @@ struct Meter {
     private var window: Float = -1
     private var previous = -1
     private var last = 0.0
+
+    init(intervalMs:Int = 1000) { self.intervalMs = min(max(1,intervalMs),604_800_000) }
+
+    static func sampleRate(_ rate:Double) -> Int? {
+        (1000...384000).contains(rate) ? Int(exactly:rate) : nil
+    }
 
     private static func decibels(_ value:Float) -> Int {
         Int(min(0,20 * log10(max(0.000001,value))).rounded())
@@ -38,13 +43,22 @@ struct Meter {
         peaks[index] = max(peaks[index] ?? 0,peak)
     }
 
+    private static func maximum<T:FixedWidthInteger & SignedInteger>(_ type:T.Type,_ data:UnsafeMutableRawPointer,_ range:Range<Int>) -> Float {
+        let samples = data.assumingMemoryBound(to:T.self).advanced(by:range.lowerBound)
+        var top:T.Magnitude = 0
+        for i in 0..<range.count { top = max(top,samples[i].magnitude) }
+        return Float(top)/Float(T.min.magnitude)
+    }
+
     mutating func add(_ sample:CMSampleBuffer, since start:CMTime) {
-        let time = (sample.presentationTimeStamp - start).seconds
+        let elapsed = sample.presentationTimeStamp - start
+        let time = elapsed.seconds
         guard let format = sample.formatDescription?.audioStreamBasicDescription,
               format.mFormatID == kAudioFormatLinearPCM,
-              format.mFormatFlags & kAudioFormatFlagIsBigEndian == 0 else { return }
+              format.mFormatFlags & kAudioFormatFlagIsBigEndian == 0,
+              let rate = Self.sampleRate(format.mSampleRate),
+              time >= 0, time < 604800, sample.numSamples > 0 else { return }
         let duration = Double(sample.numSamples)/format.mSampleRate
-        guard time.isFinite, time >= 0, duration.isFinite, duration > 0 else { return }
         gap = max(gap,time-through)
         if time-through >= 0.05 {
             gaps.append([Int(through*1000),Int(time*1000)])
@@ -54,46 +68,41 @@ struct Meter {
         var peak:Float = -1
         let float = format.mFormatFlags & kAudioFormatFlagIsFloat != 0
         let signed = format.mFormatFlags & kAudioFormatFlagIsSignedInteger != 0
+        let width = rate * intervalMs
+        let origin = Int(elapsed.convertScale(CMTimeScale(rate*1000),method:.roundTowardNegativeInfinity).value)
         try? sample.withAudioBufferList { buffers,_ in
             for buffer in buffers {
-                guard let data = buffer.mData, buffer.mDataByteSize > 0 else { continue }
-                let size = Int(buffer.mDataByteSize)
-                var value:Float = 0
-                switch (format.mBitsPerChannel,decodedInterval) {
-                case (32,_) where float:
-                    vDSP_maxmgv(data.assumingMemoryBound(to:Float.self),1,&value,vDSP_Length(size/4))
-                case (16,let interval?) where signed:
-                    let data = data.assumingMemoryBound(to:Int16.self)
-                    var pos = 0
-                    while pos < size/2 {
-                        let t = time + Double(pos)/format.mSampleRate
-                        guard t < 604800, t/interval < 604800 else { break }
-                        let index = Int(t/interval)
-                        let stop = min(size/2,pos+max(1,Int(((Double(index+1)*interval-t)*format.mSampleRate).rounded())))
-                        var top:UInt16 = 0
-                        for i in pos..<stop { top = max(top,data[i].magnitude) }
-                        record(Float(top)/32768,index)
-                        pos = stop
+                let channels = Int(buffer.mNumberChannels)
+                let stride = channels * Int(format.mBitsPerChannel / 8)
+                guard let data = buffer.mData, stride > 0, stride == format.mBytesPerFrame else { continue }
+                let limit = min(sample.numSamples,Int(buffer.mDataByteSize)/stride)
+                var frame = 0
+                while frame < limit {
+                    let slice = meterSlice(origin + frame*1000,width)
+                    guard slice.index < 604800 else { break }
+                    let next = min(limit,frame + slice.frames)
+                    let range = frame*channels..<next*channels
+                    var value:Float = 0
+                    switch format.mBitsPerChannel {
+                    case 32 where float:
+                        let source = data.assumingMemoryBound(to:Float.self).advanced(by:range.lowerBound)
+                        vDSP_maxmgv(source,1,&value,vDSP_Length(range.count))
+                    case 16 where signed: value = Self.maximum(Int16.self,data,range)
+                    case 32 where signed: value = Self.maximum(Int32.self,data,range)
+                    default: return
                     }
-                    continue
-                case (16,nil) where signed:
-                    for x in UnsafeBufferPointer(start:data.assumingMemoryBound(to:Int16.self),count:size/2) {
-                        value = max(value,Float(x.magnitude)/32768)
+                    if value.isFinite {
+                        record(value,slice.index)
+                        peak = max(peak,value)
                     }
-                case (32,_) where signed:
-                    for x in UnsafeBufferPointer(start:data.assumingMemoryBound(to:Int32.self),count:size/4) {
-                        value = max(value,Float(x.magnitude)/2147483648)
-                    }
-                default: continue
+                    frame = next
                 }
-                if value.isFinite { peak = max(peak,value) }
             }
         }
-        guard peak >= 0, time < 604800 else { return }
+        guard peak >= 0 else { return }
         window = max(window,peak)
         hot = peak >= 0.99 ? hot+duration : 0
         longestHot = max(longestHot,hot)
-        record(peak,Int(time/(decodedInterval ?? 1)))
     }
 
     mutating func report(_ now:Double) {

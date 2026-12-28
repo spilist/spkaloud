@@ -18,6 +18,10 @@ func crossGap(_ cursor:Int64, _ samples:Int64, _ lo:Int64, _ hi:Int64) -> (Int64
     (max(cursor, hi), samples + (max(cursor, lo) - cursor))
 }
 
+func meterSlice(_ ticks:Int, _ width:Int) -> (index:Int, frames:Int) {
+    (ticks / width, (width - ticks % width + 999) / 1000)
+}
+
 func retryPlayback(paused:Bool, running:Bool, previous:Int?, now:Int?) -> Bool {
     (paused || running && now != nil && previous == now)
 }

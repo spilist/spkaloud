@@ -128,7 +128,7 @@ struct Media {
         let reader = try AVAssetReader(asset:asset)
         guard let desc = try await track.load(.formatDescriptions).first,
               let rate = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee.mSampleRate,
-              rate >= 1000, rate <= 384000, rate.rounded() == rate,
+              Meter.sampleRate(rate) != nil,
               let format = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported audio format") }
         let source = AVAssetReaderTrackOutput(track:track,outputSettings:format.settings)
         reader.add(source)

@@ -116,6 +116,22 @@ theorem nearPeakRatio (score peak : Nat) :
 def validWindow {N : Type} {B : Sort _} (both : B → B → B) (le lt : N → N → B)
     (lo hi duration : N) := both (lt lo hi) (le hi duration)
 
+def meterSlice {N : Type} (add sub div rem : N → N → N) (t width pad step : N) :=
+  (div t width, div (add (sub width (rem t width)) pad) step)
+
+theorem meterSliceExact (t width : Nat) (positive : 0 < width) :
+    let (index, frames) := meterSlice (· + ·) (· - ·) (· / ·) (· % ·) t width 999 1000
+    0 < frames ∧ ∀ i : Nat, i < frames ↔ (t + i * 1000) / width = index := by
+  simp only [meterSlice]
+  have last := Nat.mod_lt t positive
+  have start := Nat.mod_add_div t width
+  rw [Nat.mul_comm width] at start
+  constructor
+  · omega
+  · intro i
+    rw [Nat.div_eq_iff positive]
+    omega
+
 theorem wholeMeterBin (lo hi a b duration : Nat) (length : a < b) (recorded : a < duration) :
     lo ≤ a ∧ validWindow And (· ≤ ·) (· < ·) a (min b duration) hi ↔
       ∀ ms, inInterval And (· ≤ ·) (· < ·) ms a b → ms < duration →
@@ -454,6 +470,10 @@ def main (args : List String) : IO Unit := do
       (fun a b => "max(" ++ a ++ ", " ++ b ++ ")") "cursor" "samples" "lo" "hi"
     IO.println "func crossGap(_ cursor:Int64, _ samples:Int64, _ lo:Int64, _ hi:Int64) -> (Int64,Int64) {"
     IO.println ("    (" ++ gap.1 ++ ", " ++ gap.2 ++ ")\n}\n")
+    let slice := meterSlice (fun a b : String => s!"({a} + {b})") (fun a b => a ++ " - " ++ b)
+      (fun a b => a ++ " / " ++ b) (fun a b => a ++ " % " ++ b) "ticks" "width" "999" "1000"
+    IO.println "func meterSlice(_ ticks:Int, _ width:Int) -> (index:Int, frames:Int) {"
+    IO.println ("    (" ++ slice.1 ++ ", " ++ slice.2 ++ ")\n}\n")
     let retry := retryPlayback both either (· ++ " != nil") (fun a b => a ++ " == " ++ b)
       "paused" "running" "previous" "now"
     IO.println "func retryPlayback(paused:Bool, running:Bool, previous:Int?, now:Int?) -> Bool {"
