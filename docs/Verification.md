@@ -16,6 +16,11 @@ The receipt uses the open files after the final renames. The manifest stores no
 revision of itself. File identity, size and timestamps are change indicators.
 They do not authenticate a recording.
 
+[Review.ts](../tests/Review.ts) substitutes a receiver for the review window.
+It checks the requested time and input revision, changes the event log and verifies
+that `open INPUT --if-revision VALUE` refuses the changed input before launching the receiver.
+The check covers preparation of the timeline. It cannot lock the files during playback.
+
 ## Promises for a person to judge
 
 A proof shows that a rule holds. It cannot show that the rule is what people need. Read the left column and ask whether each sentence should be true. A name in the right column is a Lean theorem or an invariant of a TLA+ model.

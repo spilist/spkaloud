@@ -155,8 +155,7 @@ fn sound_ranges(
     measured.then_some(ranges)
 }
 
-pub fn timeline(root: &Path, id: &str, focus: Option<u64>) -> Result<Value> {
-    let mut summary = review::read(root, id)?;
+pub fn timeline(mut summary: Value, focus: Option<u64>) -> Result<Value> {
     let end = duration(&summary)?;
     if let Some(time) = focus {
         ensure!(time < end, "Time outside recording");

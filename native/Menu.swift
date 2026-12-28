@@ -722,7 +722,8 @@ struct Response: Decodable {
     }
 
     func timeline(_ id:String, expected:ReviewInput? = nil) async throws -> Response? {
-        let summary = try await run(["timeline",id])
+        let check = expected.map { ["--if-revision",$0.revision] } ?? []
+        let summary = try await run(["timeline",id] + check)
         if let expected { try verify(expected,summary) }
         guard canReview(idle:phase == .idle,observed:id,saved:summary.id) else { return nil }
         return summary

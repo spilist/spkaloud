@@ -304,6 +304,7 @@ These examples use ${version}. Check your installed build with \`spka --version 
 |---|---|
 | Start / annotate / stop | \`spka start --pick window\` · \`spka annotate "$ID"\` · \`spka stop "$ID"\` |
 | Pin build for a host | \`spka --version --json\` |
+| Open a reviewed moment | \`spka open "$ID" --if-revision "$REV" 00:01.958\` |
 | Review entire recording | \`spka review "$ID" --all [--flac] --out pages\` |
 | Zoom after recording | \`spka review "$ID" --crop pick --all --out focused\` |
 | Inspect one moment | \`spka around "$ID" 00:01.958 --out incident\` |
@@ -354,6 +355,7 @@ ${reviewHelp}
 |---|---|
 | 녹화 시작 · 메모 · 중지 | \`spka start --pick window\` · \`spka annotate "$ID"\` · \`spka stop "$ID"\` |
 | 호스트용 빌드 고정 | \`spka --version --json\` |
+| 검토한 녹화의 해당 시점 열기 | \`spka open "$ID" --if-revision "$REV" 00:01.958\` |
 | 전체 한 번에 검토 | \`spka review "$ID" --all [--flac] --out pages\` |
 | 녹화 후 특정 영역 확대 | \`spka review "$ID" --crop pick --all --out focused\` |
 | 한 시점 앞뒤 추출 | \`spka around "$ID" 00:01.958 --out incident\` |

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { bytes, diagnostics, ffmpeg, has, json, output, probe, rejects, rows, temporary } from "./Support.ts";
 import type { Env } from "./Support.ts";
@@ -19,6 +19,7 @@ function checkHandoff() {
   assert.equal(runtime.executable, cli);
   assert.equal(runtime.home, sample);
   assert.ok(runtime.capabilities.includes("stop-on-stdin-eof"));
+  assert.ok(runtime.capabilities.includes("open-if-revision"));
   assert.ok(runtime.capabilities.includes("compare-if-revision"));
   assert.ok(runtime.capabilities.includes("compare-manifest-revisions"));
   assert.equal(runtime.build.length, 64);
@@ -136,7 +137,17 @@ function checkPages() {
   assert.equal(output(spka, first.events), output(spka, ["events", input, ...first.contextMs.map(String)]));
   const events = at("review/events.jsonl");
   assert.equal(output(spka, ["events", input, ...guard]), output(spka, ["events", input]));
+  const launcher = at("spka");
+  copyFileSync(spka, launcher);
+  symlinkSync(resolve("target/release/spka-capture"), at("spka-capture"));
+  writeFileSync(at("spkaloud"), '#!/bin/sh\n[ "$1" = --review ] && cat >> opened.json\n', { mode: 0o700 });
+  output(launcher, ["open", input, ...guard, "33000"], {}, out);
+  const opened = text(at("opened.json"));
+  const window = JSON.parse(opened);
+  assert.deepEqual([window.id, window.inputRevision, window.focusMs], [inspection.id, revision, 33000]);
   writeFileSync(events, text(events).replace("Shortcut", "Replaced"));
+  assert.ok(rejects(launcher, ["open", input, ...guard], {}, 1, out).includes("Recording changed"));
+  assert.equal(text(at("opened.json")), opened);
   for (const command of [
     inspection.next, inspection.sequential, sampled.next, sampled.sequential,
     first.next, first.events, compact.requests, ...first.annotations,

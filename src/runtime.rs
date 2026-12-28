@@ -84,7 +84,7 @@ pub fn describe(root: &Path) -> Result<()> {
         "executable":cli,
         "home":home,
         "build":build.id,
-        "capabilities":["stop-on-stdin-eof","saved-annotation-ms","annotation-outcomes","review-all","review-user-notes","export-if-revision","review-if-revision","compare-if-revision","compare-manifest-revisions"]
+        "capabilities":["stop-on-stdin-eof","saved-annotation-ms","annotation-outcomes","review-all","review-user-notes","export-if-revision","review-if-revision","compare-if-revision","compare-manifest-revisions","open-if-revision"]
     });
     println!("{info}");
     Ok(())

@@ -23,6 +23,8 @@ import AVFoundation
         precondition(durationLabel(3_750_004) == label("1시간 2분 30.004초","1h 2m 30.004s"))
         precondition(durationLabel(480,exact:false) == label("1초 미만","Under 1s"))
         precondition(RecordingLabel.title("/tmp/example.mov") == "example.mov")
+        let session = "2026-12-17-06-04-46-633"
+        precondition(RecordingLabel.title("/tmp/"+session) == RecordingLabel.title(session))
         precondition(RecordingLabel.details(5000,nil) == durationLabel(5000))
         var updates = [Response]()
         let final = Response.readSession(input(replies)) { updates.append($0) }

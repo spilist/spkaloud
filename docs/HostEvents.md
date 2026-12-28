@@ -53,6 +53,11 @@ if the next shell has a different PATH or home. A movie alone stays a movie.
 Keep these paths private. If the executable changed, recheck the capabilities
 and the pinned input before proceeding. Never retry with `latest`.
 
+For an interactive review, wait for the user to choose Open. With
+`open-if-revision`, run `open INPUT --if-revision VALUE [TIME]` using the
+inspected path and revision. A changed input stops before the window opens.
+The command waits for the window to close. Keep the host responsive while it runs.
+
 When exporting an approved excerpt later, check for `export-if-revision` and retain
 the original `inputRevision` from `inspect`. Append `["--if-revision", inputRevision]`
 after the destination argument to `frame`, `clip`, `video`, `silent` or `audio`. Match

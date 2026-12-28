@@ -19,8 +19,9 @@ import UniformTypeIdentifiers
     }()
 
     static func title(_ id:String) -> String {
-        if let start = session.date(from:id) { return date.string(from:start) }
-        return URL(fileURLWithPath:id).lastPathComponent
+        let name = (id as NSString).lastPathComponent
+        if let start = session.date(from:name) { return date.string(from:start) }
+        return name
     }
 
     static func details(_ duration:Int,_ bytes:Int64?) -> String {

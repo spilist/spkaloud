@@ -119,7 +119,7 @@ pub fn analyze(operation: &str, video: &str, args: &[String]) -> Result<Value> {
     Ok(serde_json::from_slice(&result.stdout)?)
 }
 
-pub fn read(root: &Path, id: &str) -> Result<Value> {
+fn read(root: &Path, id: &str) -> Result<Value> {
     let summary = load(root, id)?;
     check_revision(&summary, "opening")?;
     Ok(summary)

@@ -80,7 +80,7 @@ fn main() -> Result<()> {
     };
     let expected = match args.as_slice() {
         [
-            "moments" | "overview" | "around" | "events" | "review",
+            "moments" | "overview" | "around" | "events" | "review" | "open" | "timeline",
             _,
             "--if-revision",
             ..,
@@ -168,7 +168,7 @@ fn main() -> Result<()> {
         ["events", id, rest @ ..] => evidence::events(input(id)?, rest),
         ["moments", id] | ["moments", id, _, _] => evidence::moments(input(id)?, &args[2..]),
         ["timeline", id] => {
-            println!("{}", evidence::timeline(&root, id, None)?);
+            println!("{}", evidence::timeline(input(id)?, None)?);
             Ok(())
         }
         ["open", id] | ["open", id, _] => {
@@ -177,7 +177,7 @@ fn main() -> Result<()> {
                 .map(|t| review::time(t))
                 .transpose()?
                 .unwrap_or(0);
-            let summary = evidence::timeline(&root, id, Some(time))?;
+            let summary = evidence::timeline(input(id)?, Some(time))?;
             let mut child = runtime::sibling("spkaloud")?
                 .arg("--review")
                 .stdin(std::process::Stdio::piped())
@@ -259,7 +259,7 @@ Record
   --app NAME | --window ID | --display ID|main | --region x,y,w,h
 
 Find the moment
-  spka inspect INPUT | open INPUT [TIME]
+  spka inspect INPUT | open INPUT [--if-revision VALUE] [TIME]
   spka moments INPUT [START END] | overview INPUT [SHEET.png]    Samples only
   spka review INPUT [--crop pick|X,Y,W,H] [--if-revision VALUE] [START END] [--at TIME] [--all] [[--flac] --out DIR]    One minute at a time
   spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [--if-revision VALUE] [START END] [--requests]
@@ -270,7 +270,7 @@ Save only what you need
   spka clip INPUT START END NEW_FOLDER    Movie and available events, reusable as INPUT
   spka video|silent INPUT START END FILE.mp4    No events, silent also omits sound
   Use inspect's inputRevision as --if-revision VALUE to require the same input.
-  For moments, overview, around, review and events, put it after INPUT and any crop.
+  For open, moments, overview, around, review and events, put it after INPUT and any crop.
   For frame, audio, clip, video and silent, put it after the destination.
 
 Manage
