@@ -22,6 +22,11 @@ func meterSlice(_ ticks:Int, _ width:Int) -> (index:Int, frames:Int) {
     (ticks / width, (width - ticks % width + 999) / 1000)
 }
 
+func playedCell(_ index:Int, _ length:Int, _ columns:Int) -> Range<Int> {
+    let column = Int128(index), span = Int128(length), width = Int128(columns)
+    return Int(((column * span) / width))..<Int((((((column * span) + span) - 1) / width) + 1))
+}
+
 func retryPlayback(paused:Bool, running:Bool, previous:Int?, now:Int?) -> Bool {
     (paused || running && now != nil && previous == now)
 }

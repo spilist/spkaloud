@@ -165,6 +165,31 @@ theorem retryOnInterruption (paused running : Prop) (previous now : Option Nat) 
       paused ∨ running ∧ ∃ ms, previous = some ms ∧ now = some ms := by
   cases now <;> simp [retryPlayback]
 
+def playedCell {N : Type} (add sub mul div : N → N → N) (column span width one : N) :=
+  let left := mul column span
+  (div left width, add (div (sub (add left span) one) width) one)
+
+theorem playedCellBounds (column span width : Nat) (valid : column < width) (positive : 0 < span) :
+    let cell := playedCell (· + ·) (· - ·) (· * ·) (· / ·) column span width 1
+    cell.1 < cell.2 ∧ cell.2 ≤ span := by
+  have stop := Nat.mul_le_mul_right span (Nat.succ_le_of_lt valid)
+  rw [Nat.succ_mul, Nat.mul_comm width span] at stop
+  have last : (column * span + span - 1) / width < span :=
+    (Nat.div_lt_iff_lt_mul (by omega)).2 (by omega)
+  have ordered : column * span / width ≤ (column * span + span - 1) / width :=
+    Nat.div_le_div_right (by omega)
+  simp only [playedCell]
+  omega
+
+theorem playedCellExact (column span width ms : Nat) (valid : column < width) (positive : 0 < span) :
+    let cell := playedCell (· + ·) (· - ·) (· * ·) (· / ·) column span width 1
+    cell.1 ≤ ms ∧ ms < cell.2 ↔
+      column * span < (ms + 1) * width ∧ ms * width < (column + 1) * span := by
+  have w : 0 < width := by omega
+  simp only [playedCell, Nat.lt_succ_iff, Nat.div_le_iff_le_mul w, Nat.le_div_iff_mul_le w,
+    Nat.add_mul, Nat.one_mul]
+  omega
+
 def playbackStep {N : Type} {B : Sort _} (both : B → B → B)
     (le lt : N → N → B) (sub : N → N → N)
     (moving unmuted : B) (lo previous now hi limit : N) :=
@@ -474,6 +499,11 @@ def main (args : List String) : IO Unit := do
       (fun a b => a ++ " / " ++ b) (fun a b => a ++ " % " ++ b) "ticks" "width" "999" "1000"
     IO.println "func meterSlice(_ ticks:Int, _ width:Int) -> (index:Int, frames:Int) {"
     IO.println ("    (" ++ slice.1 ++ ", " ++ slice.2 ++ ")\n}\n")
+    let cell := playedCell (fun a b : String => s!"({a} + {b})") (fun a b => s!"({a} - {b})")
+      (fun a b => s!"({a} * {b})") (fun a b => s!"({a} / {b})") "column" "span" "width" "1"
+    IO.println "func playedCell(_ index:Int, _ length:Int, _ columns:Int) -> Range<Int> {"
+    IO.println "    let column = Int128(index), span = Int128(length), width = Int128(columns)"
+    IO.println ("    return Int(" ++ cell.1 ++ ")..<Int(" ++ cell.2 ++ ")\n}\n")
     let retry := retryPlayback both either (· ++ " != nil") (fun a b => a ++ " == " ++ b)
       "paused" "running" "previous" "now"
     IO.println "func retryPlayback(paused:Bool, running:Bool, previous:Int?, now:Int?) -> Bool {"

@@ -229,8 +229,12 @@ struct Tick: Decodable {
         let columns = Int(usable)
         var left = 0, state = SoundProgress.State.unplayed
         for column in 0...columns {
-            let x = CGFloat(column)+8
-            let next = column == columns ? .unplayed : sound.state(in:point(x)..<point(x+1))
+            let next:SoundProgress.State
+            if column == columns { next = .unplayed }
+            else {
+                let cell = playedCell(column,span,columns)
+                next = sound.state(in:(origin+cell.lowerBound)..<(origin+cell.upperBound))
+            }
             if next == state { continue }
             if state != .unplayed {
                 NSRect(x:CGFloat(left)+8,y:21,width:CGFloat(column-left),height:state == .played ? 3 : 1).fill()

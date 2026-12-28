@@ -1,5 +1,11 @@
 Experiments and incidents behind the claims in [verification](../Verification.md). An entry describes the build of its time and can disagree with the current one. An entry without a date or build carries the date of its commit.
 
+## Played sound on a short track
+
+At 776 points wide, Track has 760 columns. On 08b6b68, rounding both edges left 260 blank columns in a fully played 500 ms clip. Computing positive overlap filled all 760 in each of ten fixtures from 50 to 180,000 ms. In a bitmap of the half-played clip, excluding the handles, 246 of 374 expected columns were filled before and all 374 after. Neither version marked the second half. Counting a millisecond that only touches the right edge failed both Lean proofs.
+
+On an eight-hour synthetic track with alternating one-second marks and 1,344 columns, median drawing time across 100 runs was 0.49 ms before and 0.47 ms after. The bitmap and timing probes draw supplied playback history offscreen. They cannot verify the audio output.
+
 ## A picture with no audio samples
 
 On 2026-12-28, `around --out` and `compare --out` on c978364 failed for a moment after the last audio sample. With audio on only part of a 16-second synthetic movie, the new command kept three frames each at 100 ms and 11,800 ms, marked the full gaps and omitted the WAV files. A partial three-second interval kept the 44.1 kHz WAV. The comparison displayed missing times in both languages. WebKit and Chromium loaded reports with zero, one and two players at widths of 320, 390, 641 and 1,280 pixels.

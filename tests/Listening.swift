@@ -61,7 +61,26 @@ extension MenuFlow {
         precondition(pending.sound.played.isEmpty && interrupted.sound.played.isEmpty)
     }
 
+    static func checkPlayedStrip() throws {
+        let data = Data(#"{"microphone":true,"soundMs":[[0,500]]}"#.utf8)
+        let track = Track(try JSONDecoder().decode(Response.self,from:data),500,nil)
+        track.setFrameSize(NSSize(width:776,height:52))
+        track.sound.record(0..<250)
+        let strip = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:776,pixelsHigh:52,bitsPerSample:8,
+            samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:strip)!
+        NSColor.clear.setFill()
+        track.bounds.fill(using:.copy)
+        track.draw(track.bounds)
+        for x in 14..<762 {
+            precondition((strip.colorAt(x:x,y:29)!.alphaComponent > 0.5) == (x < 388))
+        }
+    }
+
     static func checkPlayback(_ menu:Menu) async throws {
+        try checkPlayedStrip()
         let folder = ProcessInfo.processInfo.environment["SPKA_HOME"]!+"/player"
         let summary = try await menu.timeline(folder)!
         async let delays:Void = checkPlayerDelays(summary,folder+"/noaudio.mp4")
