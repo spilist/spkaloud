@@ -7,6 +7,7 @@ mod review;
 mod runtime;
 mod session;
 mod timeline;
+mod transcribe;
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -59,7 +60,7 @@ fn start(root: PathBuf, args: &[&str]) -> Result<()> {
     )
 }
 
-fn main() -> Result<()> {
+fn run() -> Result<()> {
     unsafe {
         libc::umask(0o077);
     }
@@ -219,6 +220,7 @@ A null nextAtMs ends extraction. Only claim coverage for pages you actually chec
         ["around", id, at, rest @ ..] => {
             evidence::around(input(id)?, review::time(at)?, rest, crop)
         }
+        ["transcribe", rest @ ..] => transcribe::run(&root, rest),
         ["compare", before, after, ..] => evidence::compare(&root, before, after, &args[3..]),
         ["overview", id, rest @ ..] if rest.len() <= 1 => {
             review::overview(input(id)?, rest.first().copied(), crop)
@@ -265,6 +267,11 @@ Find the moment
   spka around INPUT TIME [START END] [--out NEW_FOLDER] | events INPUT [--if-revision VALUE] [START END] [--requests]
   spka compare BEFORE AFTER [--if-revision BEFORE_REV AFTER_REV] [--event KIND | TIME_BEFORE TIME_AFTER] [--out NEW_FOLDER]
 
+Transcribe with a local adapter
+  spka transcribe --adapter PATH --status | --prepare
+  spka transcribe INPUT [START END] [--if-revision VALUE] [--adapter PATH]
+  Select the executable with --adapter or SPKA_ASR. See spka transcribe --help.
+
 Save only what you need
   spka frame INPUT TIME FILE.png | audio INPUT START END FILE.wav
   spka clip INPUT START END NEW_FOLDER    Movie and available events, reusable as INPUT
@@ -277,11 +284,26 @@ Manage
   spka home | actions [on|off] | latest | recent | list | recover ID NEW_FILE.mp4 | --version
 
 To zoom in, put --crop pick after INPUT for review, overview, around or frame.
-INPUT: ID, latest, recording or clip folder, or a local MP4 or MOV without events.
+INPUT: ID, latest, recording or clip folder, or a local audio or movie file.
 Times in milliseconds or M:SS.mmm. End is exclusive."
             );
             Ok(())
         }
         _ => bail!("See spka --help"),
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            let code = if error.is::<transcribe::MissingModel>() {
+                42
+            } else {
+                1
+            };
+            eprintln!("Error: {error:?}");
+            std::process::ExitCode::from(code)
+        }
     }
 }

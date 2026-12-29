@@ -109,7 +109,13 @@ struct Response: Decodable {
     private var actions: Response?
     private var setting = false
     private var preferenceRevision = 0
+    private(set) var settingsCompletions = 0
+    #if FIXTURE
+    private(set) var notices:[String] = []
+    #endif
     private var actionEntry: NSMenuItem?
+    private var requestEntry: NSMenuItem?
+    private var inputRequestFailed = false
     private var micEntry: NSMenuItem?
     private var micBlocked: Bool {
         #if FIXTURE
@@ -199,7 +205,8 @@ struct Response: Decodable {
             refresh()
         }
         render()
-        readSettings(CommandLine.arguments.dropFirst().first == "--request-input" ? "on" : nil)
+        let request = CommandLine.arguments.dropFirst().first == "--request-input"
+        readSettings(request ? "on" : nil, retry:request)
     }
 
     func menuWillOpen(_ menu:NSMenu) {
@@ -225,16 +232,19 @@ struct Response: Decodable {
         if menu === recentEntry?.submenu { previews?.cancel() }
     }
 
-    private func readSettings(_ change:String? = nil) {
+    private func readSettings(_ change:String? = nil, retry:Bool = false) {
         guard !setting else { return }
         preferenceRevision += 1
         let expected = preferenceRevision
         setting = change != nil
         applySettings()
         Task {
+            var refused = false
             do {
                 let value = try await run(change.map { ["actions",$0] } ?? ["actions"])
                 guard expected == preferenceRevision else { return }
+                refused = retry && change == "on" && value.enabled == true && value.granted == false
+                if refused { inputRequestFailed = true }
                 actions = value
             } catch {
                 guard expected == preferenceRevision else { return }
@@ -243,6 +253,11 @@ struct Response: Decodable {
             }
             setting = false
             applySettings()
+            settingsCompletions += 1
+            if refused {
+                alert(label("입력 모니터링이 아직 허용되지 않았습니다. 시스템 설정에서 이 앱을 확인한 뒤 다시 실행하세요.",
+                    "Input Monitoring is still unavailable for this app. Check System Settings and relaunch."))
+            }
         }
     }
 
@@ -251,6 +266,7 @@ struct Response: Decodable {
         micEntry?.state = unavailable ? .mixed : (mic ? .on : .off)
         micEntry?.subtitle = unavailable ? label("마이크 접근 불가","Microphone unavailable") : nil
         let enabled = actions?.enabled == true
+        if actions?.granted == true || !enabled { inputRequestFailed = false }
         let blocked = enabled && actions?.granted != true
         actionEntry?.title = label("조작 기록","Interactions") + (actions?.configured == false ? "…" : "")
         actionEntry?.state = blocked ? .mixed : (enabled ? .on : .off)
@@ -269,14 +285,18 @@ struct Response: Decodable {
                     (label("조작 기록 끄기","Turn Off Interactions"),#selector(review))
                 ] {
                     if selector == #selector(review) { options.addItem(.separator()) }
-                    options.addItem(withTitle:title,action:selector,keyEquivalent:"").target = self
+                    let item = options.addItem(withTitle:title,action:selector,keyEquivalent:"")
+                    item.target = self
+                    if selector == #selector(requestInput) { requestEntry = item }
                 }
                 entry.submenu = options
             } else if !blocked && entry.submenu != nil {
                 entry.submenu = nil
+                requestEntry = nil
                 entry.target = self
                 entry.action = #selector(review)
             }
+            if blocked { requestEntry?.isHidden = inputRequestFailed }
         }
         actionEntry?.isHidden = actions?.supported == false
         for item in menu.items where item.action == #selector(start(_:)) {
@@ -482,6 +502,7 @@ struct Response: Decodable {
         signal = nil
         micEntry = nil
         actionEntry = nil
+        requestEntry = nil
         copyEntry = nil
         lastEntry = nil
         warning = nil
@@ -843,7 +864,7 @@ struct Response: Decodable {
         openPrivacy(problem == .microphone ? "Microphone" : "ScreenCapture")
     }
 
-    @objc private func requestInput() { readSettings("on") }
+    @objc private func requestInput() { readSettings("on", retry:true) }
 
     @objc private func inputSettings() { openPrivacy("ListenEvent") }
 
@@ -864,6 +885,11 @@ struct Response: Decodable {
         let lines = message.split(separator:"\n").filter { !$0.hasPrefix("Recording (") }
         let detail = lines.first.map(String.init) ?? label("녹화를 완료하지 못했습니다. 녹화 폴더를 확인하세요.","Recording could not finish. Check the recordings folder.")
         #if FIXTURE
+        if ProcessInfo.processInfo.environment["EXPECT_ALERT"] == "1" {
+            notices.append(detail)
+            print("Alert",detail)
+            return
+        }
         fputs("Unexpected alert: \(detail)\n",stderr)
         exit(6)
         #else

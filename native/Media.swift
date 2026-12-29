@@ -144,7 +144,7 @@ struct Media {
         let start = range.start.convertScale(scale,method:.roundTowardPositiveInfinity)
         let end = range.end.convertScale(scale,method:.roundTowardPositiveInfinity)
         reader.timeRange = CMTimeRange(start:start,end:end)
-        let rate = use == .page ? min(16000,format.sampleRate) : format.sampleRate
+        let rate = use == .page ? 16000 : format.sampleRate
         guard let target = AVAudioFormat(commonFormat:.pcmFormatInt16,sampleRate:rate,channels:1,interleaved:true) else { throw Failure("Unsupported output rate") }
         let flac = file.pathExtension == "flac"
         let settings = flac
@@ -245,6 +245,14 @@ struct Media {
         try check(start >= 0 && end > start,"Invalid time range")
         let range = CMTimeRange(start:CMTime(value:start,timescale:1000),end:CMTime(value:end,timescale:1000))
         return try await audio(range,URL(fileURLWithPath:path),.incident)
+    }
+
+    func transcribeAudio(_ start:Int64,_ end:Int64,_ path:String) async throws -> AudioCoverage {
+        try check(start >= 0 && end > start,"Invalid time range")
+        let range = CMTimeRange(start:CMTime(value:start,timescale:1000),end:CMTime(value:end,timescale:1000))
+        let coverage = try await audio(range,URL(fileURLWithPath:path),.page)
+        try check(coverage.sourceSamples > 0,"No readable audio in this interval")
+        return coverage
     }
 
     private func voice(_ plan:ReviewPlan) async throws -> AudioCoverage? {

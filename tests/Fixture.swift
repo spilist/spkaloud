@@ -64,7 +64,7 @@ func expect(_ passed:Bool,_ message:String = "Check failed",file:StaticString = 
         left.performClick(nil)
         expect(!left.isEnabled && right.isEnabled)
         let hint = view.subviews.compactMap { $0 as? NSTextField }.first { !$0.isHidden && !$0.isEditable }
-        expect(hint?.stringValue.hasPrefix(label("0.75초 전","0.75s ago")) == true)
+        expect(hint?.stringValue.hasPrefix(label("0.8초 전","0.8s ago")) == true)
         func mouse(_ type:NSEvent.EventType,_ x:CGFloat,_ y:CGFloat,_ view:AnnotationView) -> NSEvent {
             let p = view.convert(CGPoint(x:x*view.bounds.width,y:y*view.bounds.height),to:nil)
             return NSEvent.mouseEvent(with:type,location:p,modifierFlags:[],timestamp:0,windowNumber:view.window!.windowNumber,context:nil,eventNumber:0,clickCount:1,pressure:1)!
@@ -75,6 +75,15 @@ func expect(_ passed:Bool,_ message:String = "Check failed",file:StaticString = 
         let field = view.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable }!
         expect(!field.isHidden && view.bounds.contains(field.frame))
         let editor = field.currentEditor() as! NSTextView
+        editor.insertText("첫줄",replacementRange:NSRange(location:0,length:0))
+        view.keyEvent = {
+            NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:.shift,timestamp:0,windowNumber:0,
+                context:nil,characters:"\r",charactersIgnoringModifiers:"\r",isARepeat:false,keyCode:36)!
+        }
+        expect(view.control(field,textView:editor,doCommandBy:#selector(NSResponder.insertNewline(_:))))
+        expect(result == nil && replies == 0 && editor.string.contains("\n"))
+        view.keyEvent = nil
+        editor.string = ""
         editor.insertText("여기",replacementRange:NSRange(location:0,length:0))
         editor.doCommand(by:#selector(NSResponder.insertNewline(_:)))
         view.cancelOperation(nil)

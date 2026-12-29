@@ -85,7 +85,7 @@ These illustrations simplify the macOS and app prompts. Check **System Settings 
 - **Voice** · The menu icon responds to microphone level. During a menu recording, look for a warning after 30 seconds of very low input or when less than 256 MiB is free. System audio is excluded. With Reduce Motion or a CLI-initiated recording, the icon stays still.
 - **Interactions** · Optional on macOS 15.2+. Logs pointer actions and, for apps and windows, selected commands and typing activity. Automatic events omit typed characters and clipboard contents. The movie may still show private documents or notifications.
 
-The development and installed apps have separate Input Monitoring permissions. Choose **Interactions → Request Access for This App…**. If no prompt appears, use **Show This App in Finder**, allow that copy in System Settings and relaunch it. During recording, `input: off` in `spka status` means that session has no interaction log.
+The development and installed apps have separate Input Monitoring permissions. Copies that share a bundle ID also share one permission record, so remove or unregister stale copies before requesting access. Choose **Interactions → Request Access for This App…**. If no prompt appears, the menu reports that monitoring is still unavailable and hides the retry for that run. Use **Show This App in Finder**, allow that copy in System Settings and relaunch it. If an older copy still owns the permission, reset only this app with `tccutil reset ListenEvent com.spilist.spkaloud`. During recording, `input: off` in `spka status` means that session has no interaction log.
 
 </details>
 
@@ -147,6 +147,7 @@ The preview closes at **00:01.958** in the original and **00:00.408** in the cli
 | Omit sound and events | `spka silent "$ID" 00:01 00:03 cut.mp4` |
 | Compare sampled changes, actions and mic levels in up to 12 windows | `spka overview "$ID" sheet.png` |
 | Listen to the microphone alone | `spka audio "$ID" 0:01 0:04 voice.wav` |
+| Transcribe with a local adapter of your choice | `spka transcribe "$ID" 0:01 0:04 --adapter /absolute/path` |
 | Save video and events relative to the start of the excerpt | `spka clip "$ID" 0:01 0:04 excerpt` |
 
 Use `spka events ./excerpt` to read the rebased events. A movie path alone excludes adjacent files. See [command design](docs/CommandDesign.md).
@@ -162,6 +163,8 @@ Use `spka events ./excerpt` to read the rebased events. A movie path alone exclu
 **Review in one pass.** `spka review "$ID" --all --out pages` prints one private JSON line per page. Read `userNotes` for the person's own words. The final line includes `hostReport` when the [connected app](docs/HostEvents.md) reported request activity. Compare its claims with the actual screen. Neither field is saved in the page manifest.
 
 Match each column in `timeline` to the same time window. Check `audioWithoutIndexedChangeMs` for sound over a still screen. A × count groups identical samples. Review audio defaults to mono WAV at up to 16 kHz. If the reviewer accepts FLAC, use `spka review "$ID" --all --flac --out pages` to compress the same samples without losing speech or pauses. Pages under 4.608 seconds including context use WAV. Read the `audio` path in each result. Check `paddedMs` and `captureGapsMs` for gaps. Use `spka audio` for the original rate.
+
+**Transcribe locally when you choose an adapter.** `spka transcribe "$ID" 0:01 0:04 --adapter /absolute/path` decodes a recording, clip, movie or audio file to 16 kHz mono PCM16 in a private temporary folder and gives it to a local executable selected by `--adapter` or `SPKA_ASR`. The adapter receives `status`, `prepare` or `run`; `status` reports a missing model with exit code 42, and `prepare` is only run when requested. `run` receives one JSON object on stdin and prints JSON lines with `ms`, `until`, `text` and an optional `digest`. Spka validates ordering, overlap, answer boundaries and cached digests, rebases times to the original recording and prints one JSON object. Hosts can use `--job-stdin` to send boundaries and cached digests and receive validated segment lines before the final result, so an interrupted job can resume. The model, its download and its network policy belong to the chosen executable. No model runs by default and recording/review do not need one. Run `spka transcribe --help` for the complete contract.
 
 **Focus on one area after recording.** Run `spka review "$ID" --crop pick --all --out focused`. Drag across the recorded frame. Esc cancels. The rectangle stays fixed even when the window moves. The original, audio and event log stay unchanged. Check those separately before sharing.
 

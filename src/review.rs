@@ -165,6 +165,25 @@ fn load(root: &Path, id: &str) -> Result<Value> {
     movie(&path, None)
 }
 
+pub fn external_media(path: &Path) -> Result<Value> {
+    let path = path
+        .canonicalize()
+        .context("Recording or media file not found")?;
+    ensure!(path.is_file(), "Choose a media file");
+    let name = path.to_str().context("Invalid file name")?;
+    let mut summary = analyze("probe", name, &[])?;
+    ensure!(
+        summary["microphone"] == true,
+        "Media has no audio track to transcribe"
+    );
+    summary["inputRevision"] = archive::revision(std::iter::once(path.as_path()))?.into();
+    summary["id"] = json!(name);
+    summary["video"] = json!(name);
+    summary["external"] = json!(true);
+    summary["notes"] = json!(["externalMedia"]);
+    Ok(summary)
+}
+
 fn movie(file: &Path, events: Option<&Path>) -> Result<Value> {
     let revision = archive::revision(std::iter::once(file).chain(events))?;
     let name = file.to_str().context("Invalid file name")?;

@@ -151,6 +151,12 @@ struct Capture {
             case "levels" where args.count == 3:
                 guard let interval = Int(args[2]), interval >= 50 else { throw Failure("Invalid peak interval") }
                 try await Media(args[1]).levels(interval)
+            #if !FIXTURE
+            case "transcribe-audio" where args.count == 5:
+                guard let from = Int64(args[2]), let to = Int64(args[3]), from >= 0, to > from else { throw Failure("Invalid time range") }
+                let coverage = try await Media(args[1]).transcribeAudio(from,to,args[4])
+                FileHandle.standardOutput.write(try JSONEncoder().encode(coverage))
+            #endif
             case "probe" where args.count == 2: try await Media(args[1]).probe()
             case "scan" where args.count == 4:
                 guard let start = Int64(args[2]), let end = Int64(args[3]) else { throw Failure("Invalid scan") }

@@ -226,4 +226,4 @@ checkCancelledStart();
 checkActions();
 console.log(output("target/test/menu-flow", []).trim());
 await checkFailure(first);
-console.log(output("target/test/menu-flow", [], { REOPEN: "1", MIC_DENIED: "1", NO_PERMISSION: "1" }).trim());
+console.log(output("target/test/menu-flow", [], { REOPEN: "1", MIC_DENIED: "1", NO_PERMISSION: "1", EXPECT_ALERT: "1" }).trim());

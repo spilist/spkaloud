@@ -5,7 +5,8 @@ A menu, a terminal and an optional host use the same local command interface. Th
     Menu ───┐
     Shell ──┼─ spka ─┬─ session ── capture helper ── ScreenCaptureKit / AVFoundation
     Host ───┘        ├─ archive ── local files
-                     └─ review ─── media helper ──── AVFoundation / AppKit
+                     ├─ review ─── media helper ──── AVFoundation / AppKit
+                     └─ transcribe ─ local adapter executable (optional)
 
 | Owner | Responsibility |
 |---|---|
@@ -16,6 +17,7 @@ A menu, a terminal and an optional host use the same local command interface. Th
 | [review.rs](../src/review.rs) | Diagnostics, time windows, event offsets, overview and publication of excerpts |
 | [comparison.rs](../src/comparison.rs) | Offline comparison report, human-readable recording positions and paired frame selection |
 | [evidence.rs](../src/evidence.rs) | Candidate ranking, action alignment, media references and incident folders |
+| [transcribe.rs](../src/transcribe.rs) | Optional local transcription adapter discovery, process contract, transcript validation and time rebasing |
 | [Visual.swift](../native/Visual.swift) | One change detector for capture buffers and local movies |
 | [Annotation.swift](../native/Annotation.swift) | A frozen frame from the active recording |
 | [RangePicker.swift](../native/RangePicker.swift) | Review window, jump menus and export choices |
@@ -44,9 +46,15 @@ The recording indicator combines elapsed time with the note shortcut when regist
 
 The menu process supplies its PID at start. A window filter or a verified different app allows a nonactivating, click-through indicator while the menu bar is hidden. The helper reports eligibility on readiness. Display, region and unknown app scopes never opt in. The menu still checks session ownership, recording phase and shortcut availability.
 
+Input Monitoring feedback owns its blocked transition. A user-initiated request that returns without a grant shows one notice and hides its own submenu item for the rest of that menu process. System Settings, show-app and turn-off remain available. An observed grant or relaunch clears the suppression. The menu verifies what the helper observed; it cannot prove whether macOS displayed a prompt or which copy of a shared bundle ID owns the TCC record.
+
 On a detected change the previous accepted picture may enter a volatile preview buffer. Only one compression job runs, with a minimum 500 ms between attempts. At most ten previews of up to 512 KiB each are retained. Only previews from the preceding five seconds are selectable. The capture queue skips work under load. The note view reads the completed snapshots without waiting for JPEG encoding. A static screen may have no earlier preview.
 
 Return sends a single explicit note. Rust checks both axes in ten-thousandths before publishing normalized coordinates, the selected frame time (ms), freeze time (markedMs), submission time (untilMs) and up to 4096 UTF-8 bytes of text. Host events can arrive during composition. The log is in commit order, so interval readers scan past later timestamps. Review sorts by event time.
+
+## Optional transcription adapter
+
+The CLI owns an optional local transcription boundary. `spka transcribe` selects an executable through `--adapter` or `SPKA_ASR`, requires an absolute executable path and never selects a model itself. It accepts a recording, clip, movie or audio file and decodes it to a 16 kHz mono PCM16 WAV in a private temporary folder. The adapter receives `status`, `prepare` or `run`. `status` reports readiness with exit code 0 and a missing model with 42. `prepare` may fetch a model and is never called implicitly. `run` receives the WAV path and one JSON object `{"boundaries":[],"cached":[]}` on stdin. It prints JSON lines with `ms`, `until`, `text` and an optional `digest` relative to that WAV. `transcribe-adapter-v2` adds `--job-stdin`: the caller supplies boundaries and cached digests, and spka streams each validated segment line before a final `complete` line. Segments must be ordered, non-overlapping, inside the requested range and clear of answer boundaries. A null text is accepted only for a digest supplied in `cached`, which lets a host resume from its own checkpoint store. The output carries a `cacheIdentity` derived from the adapter executable and an adapter digest when supplied; without one, spka derives a digest from the input, adapter, interval and text. The recording is checked before extraction and again before output. Malformed, overlapping, out-of-range or failed adapter output leaves no transcript. The adapter runs from `/` with only home, temporary, locale and path variables, so its network behavior and model choice stay its own. Recording and review work without it. A host such as Jangpyo keeps recording selection, answer boundaries, checkpoints, cancellation and WebVTT publication while spkaloud owns adapter execution and validation.
 
 ## Optional host contract
 

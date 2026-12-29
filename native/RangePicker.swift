@@ -333,7 +333,7 @@ struct Recent: Decodable {
     }
 
     private func remainingLabel(_ seconds:Int) -> String {
-        label("미재생 소리 ","Unplayed sound ")+durationLabel(.seconds(seconds),precision:0)
+        label("남은 소리 ","Unplayed sound ")+durationLabel(.seconds(seconds),precision:0)
     }
 
     private func ceilingSeconds(_ ms:Int) -> Int {
@@ -351,9 +351,9 @@ struct Recent: Decodable {
         let status:String
         switch progress {
         case .none: return missingAudio(progress)
-        case .played: status = missing ? label("재생 가능 구간 모두 재생됨","All available audio played") : label("재생됨","Played")
-        case .partial: status = label("일부 재생","Partly played")
-        case .unplayed: status = label("미재생","Unplayed")
+        case .played: status = missing ? label("재생 가능한 소리 모두 재생됨","All available audio played") : label("재생됨","Played")
+        case .partial: status = label("일부만 재생","Partly played")
+        case .unplayed: status = label("재생 전","Unplayed")
         }
         return missing ? status+"  ·  "+missingAudio(progress) : status
     }

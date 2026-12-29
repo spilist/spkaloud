@@ -83,11 +83,12 @@ struct Visual {
 
 extension Media {
     func probe() async throws {
-        guard let track = try await asset.loadTracks(withMediaType:.video).first else { throw Failure("Missing video") }
-        let duration = try await track.load(.timeRange).end.seconds
-        try check(duration.isFinite && duration > 0 && duration < 604800,"Unsupported video duration")
-        let audio = try await !asset.loadTracks(withMediaType:.audio).isEmpty
-        let data = try JSONSerialization.data(withJSONObject:["durationMs":Int(duration*1000),"microphone":audio] as [String:Any])
+        let video = try await asset.loadTracks(withMediaType:.video).first
+        let audio = try await asset.loadTracks(withMediaType:.audio).first
+        guard video != nil || audio != nil else { throw Failure("Missing media") }
+        let duration = try await asset.load(.duration).seconds
+        try check(duration.isFinite && duration > 0 && duration < 604800,"Unsupported media duration")
+        let data = try JSONSerialization.data(withJSONObject:["durationMs":Int(duration*1000),"microphone":audio != nil] as [String:Any])
         FileHandle.standardOutput.write(data)
     }
 

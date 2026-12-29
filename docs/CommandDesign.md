@@ -62,7 +62,7 @@ The cut is a first-class review input. An explicit folder includes its event log
 
 ## Decide where to spend complexity
 
-Use a single legible whole-frame recording. A moving high-resolution patch can miss a tooltip away from the pointer and complicates review. Test small text during motion before spending more bytes. Keep the original intact. Omit a built-in masking editor. A fixed rectangle cannot guarantee that a moving secret, spoken name or event payload is hidden. Scope and sharing remain user choices. Keep transcription, application-specific interpretation and upload policy outside the recorder.
+Use a single legible whole-frame recording. A moving high-resolution patch can miss a tooltip away from the pointer and complicates review. Test small text during motion before spending more bytes. Keep the original intact. Omit a built-in masking editor. A fixed rectangle cannot guarantee that a moving secret, spoken name or event payload is hidden. Scope and sharing remain user choices. Keep transcription engines, application-specific interpretation and upload policy outside the recorder; the optional local adapter boundary belongs to `spka transcribe`, not capture, and is never required for recording or review.
 
 Prove pure interval and selection rules in Lean and consume their generated implementations. Explore publication, refresh and stale selection orderings in TLA+. Check the actual file, pasteboard, picker and media boundaries with synthetic inputs. A model cannot detect a miswired button or a codec dropping the last picture. See [ownership](Architecture.md) and [limits](Verification.md).
 

@@ -87,13 +87,33 @@ import AVFoundation
                 _ = await find(recent)
                 precondition(!menu.items.contains { !$0.isHidden && $0.title == label("녹화 검토…","Review Recording…") })
                 let options = row.submenu!
-                let retry = options.indexOfItem(withTitle:label("이 앱에 권한 요청…","Request Access for This App…"))
-                precondition(retry >= 0)
+                let retryTitle = label("이 앱에 권한 요청…","Request Access for This App…")
+                let retry = options.indexOfItem(withTitle:retryTitle)
+                precondition(retry >= 0 && !options.items[retry].isHidden)
+                let completed = delegate.settingsCompletions
                 options.performActionForItem(at:retry)
-                _ = await find(actions,state:.mixed)
-                let disable = options.indexOfItem(withTitle:label("조작 기록 끄기","Turn Off Interactions"))
+                await waitUntil { delegate.settingsCompletions > completed }
+                let notice = label("입력 모니터링이 아직 허용되지 않았습니다. 시스템 설정에서 이 앱을 확인한 뒤 다시 실행하세요.",
+                    "Input Monitoring is still unavailable for this app. Check System Settings and relaunch.")
+                precondition(delegate.notices == [notice])
+                let (failedMenu,failedIndex) = await find(actions,state:.mixed)
+                let failedOptions = failedMenu.items[failedIndex].submenu!
+                let hiddenRetry = failedOptions.indexOfItem(withTitle:retryTitle)
+                precondition(hiddenRetry >= 0 && failedOptions.items[hiddenRetry].isHidden)
+                for title in [label("시스템 설정 열기…","Open System Settings…"),label("Finder에서 이 앱 보기","Show This App in Finder"),label("조작 기록 끄기","Turn Off Interactions")] {
+                    let index = failedOptions.indexOfItem(withTitle:title)
+                    precondition(index >= 0 && !failedOptions.items[index].isHidden)
+                }
+                let refreshed = delegate.settingsCompletions
+                delegate.menuWillOpen(failedMenu)
+                await waitUntil { delegate.settingsCompletions > refreshed }
+                precondition(delegate.notices == [notice])
+                let (afterMenu,afterIndex) = await find(actions,state:.mixed)
+                let afterOptions = afterMenu.items[afterIndex].submenu!
+                precondition(afterOptions.items[afterOptions.indexOfItem(withTitle:retryTitle)].isHidden)
+                let disable = afterOptions.indexOfItem(withTitle:label("조작 기록 끄기","Turn Off Interactions"))
                 precondition(disable >= 0)
-                options.performActionForItem(at:disable)
+                afterOptions.performActionForItem(at:disable)
                 let (updated,i) = await find(actions,state:.off)
                 precondition(updated.items[i].subtitle == nil && updated.items[i].submenu == nil)
                 await click(microphone)

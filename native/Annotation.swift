@@ -40,6 +40,7 @@ struct Annotation: Encodable {
     private let opened:Double
     private var previous:NSRunningApplication?
     private var panel:RegionPanel?
+    var keyEvent:(() -> NSEvent?)? = { NSApp.currentEvent }
     private var start:CGPoint?
     private var box = CGRect.zero
     private let field = NSTextField()
@@ -88,10 +89,12 @@ struct Annotation: Encodable {
             }
         }
         updateHint()
-        field.placeholderString = label("메모 없이도 ↩ 저장 · Esc 취소","Optional note · ↩ Save · Esc Cancel")
+        field.placeholderString = label("메모 없이도 ↩ 저장 · ⇧↩ 줄바꿈 · Esc 취소","Optional note · ↩ Save · ⇧↩ Newline · Esc Cancel")
         field.delegate = self
         field.isHidden = true
-        field.usesSingleLineMode = true
+        field.usesSingleLineMode = false
+        field.lineBreakMode = .byWordWrapping
+        field.maximumNumberOfLines = 3
         field.bezelStyle = .roundedBezel
         field.font = .systemFont(ofSize:14)
         field.focusRingType = .none
@@ -113,7 +116,7 @@ struct Annotation: Encodable {
     private func updateHint() {
         var parts:[String] = []
         if !history.isEmpty {
-            let scene = selected == history.count ? label("지금","Now") : durationLabel(ms-stamp)+label(" 전"," ago")
+            let scene = selected == history.count ? label("지금","Now") : durationLabel(.milliseconds(ms-stamp),precision:1)+label(" 전"," ago")
             parts.append(scene)
         }
         parts.append(selecting ? label("드래그로 검토 영역 선택 · Esc 취소","Drag to select the review area · Esc cancels")
@@ -188,9 +191,10 @@ struct Annotation: Encodable {
         }
         if selecting { finish(""); return }
         let width = min(310,bounds.width)
+        let height:CGFloat = 72
         let x = box.maxX+8+width <= bounds.width ? box.maxX+8 : max(0,min(box.minX,bounds.width-width))
-        let y = x > box.maxX ? box.minY : box.maxY+40 <= bounds.height ? box.maxY+8 : box.minY-40
-        field.frame = CGRect(x:x,y:max(0,min(y,bounds.height-32)),width:width,height:32)
+        let y = x > box.maxX ? box.minY : box.maxY+8+height <= bounds.height ? box.maxY+8 : box.minY-height
+        field.frame = CGRect(x:x,y:max(0,min(y,bounds.height-height)),width:width,height:height)
         field.isHidden = false
         window?.makeFirstResponder(field)
     }
@@ -200,8 +204,16 @@ struct Annotation: Encodable {
     func control(_ control:NSControl,textView:NSTextView,doCommandBy command:Selector) -> Bool {
         switch command {
         case #selector(cancelOperation(_:)): close(nil)
+        case #selector(insertNewlineIgnoringFieldEditor(_:)):
+            guard !field.isHidden else { return false }
+            textView.insertNewlineIgnoringFieldEditor(nil)
+            return true
         case #selector(insertNewline(_:)):
             guard !field.isHidden else { return false }
+            if keyEvent?()?.modifierFlags.contains(.shift) == true {
+                textView.insertNewlineIgnoringFieldEditor(nil)
+                return true
+            }
             let text = textView.string.trimmingCharacters(in:.whitespacesAndNewlines)
             guard text.utf8.count <= 4096 else {
                 hint.stringValue = label("메모를 줄여 주세요 (4 KB)","Shorten the note (4 KB)")

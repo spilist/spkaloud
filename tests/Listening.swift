@@ -197,7 +197,7 @@ extension MenuFlow {
             track.select(4500,1)
             let sounds = picker.jumps(title)
             precondition(sounds.items[0].title == label("소리 구간 3개","Sound (3)"))
-            precondition(sounds.items[1].title.hasSuffix(label("미재생","Unplayed")))
+            precondition(sounds.items[1].title.hasSuffix(label("재생 전","Unplayed")))
             sounds.performActionForItem(at:1)
             precondition(track.cursor == 0 && track.selection == 500..<4500)
             precondition(track.sound.remaining(in:track.selection) == 2620)
@@ -239,7 +239,7 @@ extension MenuFlow {
             track.select(2100,1)
             let next = track.sound.next(in:track.selection)!
             precondition(!track.sound.played.contains(next))
-            precondition(picker.jumps(title).items[1].title.hasSuffix(label("일부 재생","Partly played")))
+            precondition(picker.jumps(title).items[1].title.hasSuffix(label("일부만 재생","Partly played")))
             track.select(3500)
             remaining.performClick(nil)
             precondition(track.cursor == next)
@@ -332,7 +332,7 @@ extension MenuFlow {
             precondition(t.sound.remaining(in:t.selection) == 500)
             let cues = label("소리 ","Sound ")
             let available = partial.jumps(cues).items[1]
-            precondition(available.title.hasSuffix(label("미재생","Unplayed")+"  ·  "+warning))
+            precondition(available.title.hasSuffix(label("재생 전","Unplayed")+"  ·  "+warning))
             remaining.performClick(nil)
             precondition(t.cursor == 250 && t.selection == 0..<1000)
             await waitUntil { t.cursor > 800 && !remaining.isEnabled }
@@ -340,7 +340,7 @@ extension MenuFlow {
             precondition(t.sound.timelineState(in:t.selection) == .partial)
             let finished = partial.jumps(cues).items[1]
             precondition(finished === available)
-            precondition(finished.title.hasSuffix(label("재생 가능 구간 모두 재생됨","All available audio played")+"  ·  "+warning))
+            precondition(finished.title.hasSuffix(label("재생 가능한 소리 모두 재생됨","All available audio played")+"  ·  "+warning))
             t.select(250,1)
             precondition(partial.shows(label("소리 재생 불가","Audio unavailable")))
             t.select(750,1)

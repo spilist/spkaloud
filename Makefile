@@ -87,6 +87,7 @@ check: lint rust-check check-generated check-focus check-model bundle test-binar
 	$(MAKE) -j3 check-review check-export check-bundle
 	node tests/SiteVersion.ts
 	node tests/Session.ts
+	node tests/Transcribe.ts
 	node tests/Cleanup.ts 'mic --display main' tests/Session.ts
 	node tests/Listening.ts
 
